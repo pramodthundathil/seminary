@@ -1725,7 +1725,7 @@
             createOrder: function(data, actions) {
                 return fetch("/student/create-paypal-order/", {
                     method: "POST",
-                    body: JSON.stringify({ amount: amount }),
+                    body: JSON.stringify({ student_exam_id: studentExamId, amount: amount }),
                     headers: {
                         "Content-Type": "application/json",
                         "X-CSRFToken": "{{ csrf_token }}"

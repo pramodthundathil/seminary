@@ -1391,49 +1391,281 @@ class Students(models.Model):
             parts.append(self.last_name)
         return ' '.join(parts)
 
+    @staticmethod
+    def get_payment_original_amount(payment):
+        """Return the pre-discount amount for a Payments record."""
+        if not payment:
+            return 0.0
+        import re
+        if payment.message and "Discount applied:" in payment.message:
+            match = re.search(r'Original:\s*\$?([0-9]+(?:\.[0-9]+)?)', payment.message)
+            if match:
+                return float(match.group(1))
+        return float(payment.amount or 0)
+
+    def get_registration_payment(self):
+        """Return the primary registration payment record, excluding admin/retest/ad-hoc payments."""
+        return (
+            self.payments.filter(subjects_id__isnull=True, deleted_at__isnull=True)
+            .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
+            .exclude(code__startswith='RETEST-')
+            .order_by('created_at', 'id')
+            .first()
+        )
+
     def get_course_fee_at_registration(self):
         """Get the frozen course fee at the time of student registration"""
-        p_reg = self.payments.filter(subjects_id__isnull=True, deleted_at__isnull=True).order_by('created_at').first()
+        p_reg = self.get_registration_payment()
+        course_fee_val = float(self.course_applied.fees or 0) if self.course_applied else 0.0
         if p_reg:
-            import re
-            if p_reg.message and "Discount applied:" in p_reg.message:
-                match = re.search(r'Original:\s*\$?([0-9.]+)', p_reg.message)
-                if match:
-                    return float(match.group(1))
-            return float(p_reg.amount or 0)
-        return float(self.course_applied.fees or 0) if self.course_applied else 0.0
+            # Ignore legacy ad-hoc $0/$1 checkout attempts (code=None) when the course itself has no fee
+            # unless an admin explicitly adjusted/discounted it.
+            msg = p_reg.message or ""
+            is_adjusted = ("Discount applied:" in msg) or ("Added $" in msg)
+            if p_reg.code is None and course_fee_val <= 0 and not is_adjusted:
+                return 0.0
+            return self.get_payment_original_amount(p_reg)
+        return course_fee_val
 
     def get_discount(self):
         """Calculate the total discount applied to this student from payments messages"""
-        import re
         discount = 0.0
         payments = self.payments.filter(deleted_at__isnull=True)
         for p in payments:
             if p.message and "Discount applied:" in p.message:
-                match = re.search(r'Original:\s*\$?([0-9.]+)', p.message)
-                if match:
-                    original_amount = float(match.group(1))
-                    discount += max(0.0, original_amount - float(p.amount or 0))
+                original_amount = self.get_payment_original_amount(p)
+                discount += max(0.0, original_amount - float(p.amount or 0))
         return discount
+
+    def get_financial_summary(self):
+        """Calculate consistent financial totals and outstanding items for this student."""
+        from home.models import StudentsSubjects, StudentsExams
+
+        subjects = list(
+            StudentsSubjects.objects.filter(student=self, deleted_at__isnull=True).select_related('subject')
+        )
+        retest_exams = list(
+            StudentsExams.objects.filter(
+                student=self,
+                is_retest=True,
+                retest_fee__gt=0,
+                deleted_at__isnull=True,
+            ).select_related('exam', 'subject', 'course')
+        )
+        payments = list(
+            self.payments.filter(deleted_at__isnull=True)
+            .select_related('subjects_id')
+            .order_by('-created_at', '-id')
+        )
+
+        course_fee = self.get_course_fee_at_registration()
+
+        # Map subject & retest payments (prefer paid or newest)
+        subject_payments = {}
+        retest_payments = {}
+        for p in payments:
+            if p.subjects_id_id:
+                existing = subject_payments.get(p.subjects_id_id)
+                if not existing or (p.is_paid and not existing.is_paid):
+                    subject_payments[p.subjects_id_id] = p
+            if p.code and p.code.startswith('RETEST-'):
+                existing_r = retest_payments.get(p.code)
+                if not existing_r or (p.is_paid and not existing_r.is_paid):
+                    retest_payments[p.code] = p
+
+        subject_fees_total = 0.0
+        for ss in subjects:
+            if not ss.subject:
+                continue
+            p_sub = subject_payments.get(ss.subject_id)
+            if p_sub:
+                subject_fees_total += self.get_payment_original_amount(p_sub)
+            else:
+                subject_fees_total += float(ss.subject.fees or 0)
+
+        retest_fees_total = 0.0
+        for se in retest_exams:
+            p_ret = retest_payments.get(f"RETEST-{se.id}")
+            if p_ret:
+                retest_fees_total += self.get_payment_original_amount(p_ret)
+            else:
+                retest_fees_total += float(se.retest_fee or 0)
+
+        admin_fees_total = sum(
+            self.get_payment_original_amount(p) for p in payments if p.code == "ADMIN_FEE"
+        )
+        total_fee_expected = course_fee + subject_fees_total + retest_fees_total + admin_fees_total
+        discount = self.get_discount()
+        total_paid = sum(float(p.amount or 0) for p in payments if p.is_paid)
+        balance_due = max(0.0, total_fee_expected - discount - total_paid)
+
+        # Build selectable outstanding items for admin adjustments/discounts
+        outstanding_items = []
+        for p in payments:
+            amt = float(p.amount or 0)
+            if not p.is_paid and amt > 0:
+                if p.subjects_id:
+                    category = "Subject Tuition"
+                    label = f"Subject: {p.subjects_id.subject_name}"
+                elif p.code == "ADMIN_FEE":
+                    category = "Additional Fee"
+                    short_msg = (p.message or "Additional Fee").split(" | ")[0][:50]
+                    label = f"Admin Fee: {short_msg}"
+                elif p.code and "RETEST" in p.code:
+                    category = "Retest Exam"
+                    short_msg = (p.message or "Retest Fee").split(" | ")[0][:50]
+                    label = f"Retest: {short_msg}"
+                else:
+                    category = "Program / General Fee"
+                    label = f"Program Fee ({p.code or 'REG'})"
+                outstanding_items.append({
+                    'key': f"payment:{p.id}",
+                    'payment_id': p.id,
+                    'category': category,
+                    'label': label,
+                    'amount': amt,
+                    'code': p.code or 'REG',
+                })
+
+        if not self.is_paid and course_fee > 0 and not self.get_registration_payment():
+            course_name = self.course_applied.course_name if self.course_applied else "Program Registration"
+            outstanding_items.append({
+                'key': 'course_reg',
+                'payment_id': None,
+                'category': 'Program Registration',
+                'label': f"Program Fee: {course_name}",
+                'amount': course_fee,
+                'code': 'REG',
+            })
+
+        for ss in subjects:
+            if ss.subject and float(ss.subject.fees or 0) > 0 and ss.subject_id not in subject_payments:
+                outstanding_items.append({
+                    'key': f"subject:{ss.subject_id}",
+                    'payment_id': None,
+                    'category': 'Subject Tuition',
+                    'label': f"Subject: {ss.subject.subject_name}",
+                    'amount': float(ss.subject.fees or 0),
+                    'code': 'SUBJECT',
+                })
+
+        unpaid_payments = [p for p in payments if not p.is_paid]
+        discounted_items = []
+        for p in unpaid_payments:
+            if p.message and "Discount applied:" in p.message:
+                orig_amt = self.get_payment_original_amount(p)
+                curr_amt = float(p.amount or 0)
+                disc_amt = max(0.0, orig_amt - curr_amt)
+                if disc_amt > 0:
+                    if p.subjects_id:
+                        label = f"Subject: {p.subjects_id.subject_name}"
+                    elif p.code == "ADMIN_FEE":
+                        short_msg = (p.message or "Additional Fee").split(" | ")[0][:50]
+                        label = f"Admin Fee: {short_msg}"
+                    elif p.code and "RETEST" in p.code:
+                        short_msg = (p.message or "Retest Fee").split(" | ")[0][:50]
+                        label = f"Retest: {short_msg}"
+                    else:
+                        label = f"Program Fee ({p.code or 'REG'})"
+                    discounted_items.append({
+                        'payment_id': p.id,
+                        'label': label,
+                        'current_amount': curr_amt,
+                        'original_amount': orig_amt,
+                        'discount_amount': disc_amt,
+                    })
+
+        return {
+            'subjects': subjects,
+            'retest_exams': retest_exams,
+            'payments': payments,
+            'unpaid_payments': unpaid_payments,
+            'outstanding_items': outstanding_items,
+            'discounted_items': discounted_items,
+            'course_fee': course_fee,
+            'subject_fees_total': subject_fees_total,
+            'retest_fees_total': retest_fees_total,
+            'admin_fees_total': admin_fees_total,
+            'total_fee_expected': total_fee_expected,
+            'discount': discount,
+            'total_paid': total_paid,
+            'balance_due': balance_due,
+        }
 
     def get_balance_due(self):
         """Calculate outstanding balance due for this student"""
-        course_fee = self.get_course_fee_at_registration()
-        
-        # Calculate subject fees
-        from home.models import StudentsSubjects
-        subjects = StudentsSubjects.objects.filter(student=self, deleted_at__isnull=True)
-        subject_fees_total = sum(float(ss.subject.fees or 0) for ss in subjects if ss.subject)
-        
-        total_fee_expected = course_fee + subject_fees_total
-        discount = self.get_discount()
-        
-        # Calculate paid amount
-        payments = self.payments.filter(deleted_at__isnull=True)
-        total_paid = sum(float(p.amount or 0) for p in payments if p.is_paid)
-        
-        balance = total_fee_expected - discount - total_paid
-        return max(0.0, balance)
+        return self.get_financial_summary()['balance_due']
+
+    def resolve_or_create_outstanding_payment(self, item_key):
+        """Resolve an outstanding item key (payment:<id>, course_reg, subject:<id>) to an unpaid Payments row."""
+        from decimal import Decimal
+        from home.models import Payments, StudentsSubjects
+
+        if not item_key:
+            return None
+        item_key = str(item_key).strip()
+
+        if item_key.startswith("payment:") or item_key.isdigit():
+            pid_str = item_key.split(":", 1)[1] if ":" in item_key else item_key
+            if not pid_str.isdigit():
+                return None
+            return Payments.objects.filter(
+                id=int(pid_str),
+                student=self,
+                is_paid=False,
+                deleted_at__isnull=True,
+            ).first()
+
+        if item_key == "course_reg":
+            existing = self.get_registration_payment()
+            if existing and not existing.is_paid:
+                return existing
+            course_fee = self.get_course_fee_at_registration()
+            if course_fee <= 0:
+                return None
+            return Payments.objects.create(
+                name=f"{self.first_name} {self.last_name or ''}".strip(),
+                email=self.email or '',
+                phone=self.phone_number or '',
+                person_group="student",
+                amount=Decimal(f"{course_fee:.2f}"),
+                is_paid=False,
+                student=self,
+            )
+
+        if item_key.startswith("subject:"):
+            sid_str = item_key.split(":", 1)[1]
+            if not sid_str.isdigit():
+                return None
+            sid = int(sid_str)
+            existing = Payments.objects.filter(
+                student=self,
+                subjects_id_id=sid,
+                is_paid=False,
+                deleted_at__isnull=True,
+            ).first()
+            if existing:
+                return existing
+            ss = StudentsSubjects.objects.filter(
+                student=self,
+                subject_id=sid,
+                deleted_at__isnull=True,
+            ).select_related('subject').first()
+            if not ss or not ss.subject or float(ss.subject.fees or 0) <= 0:
+                return None
+            return Payments.objects.create(
+                name=f"{self.first_name} {self.last_name or ''}".strip(),
+                email=self.email or '',
+                phone=self.phone_number or '',
+                person_group="student",
+                amount=Decimal(f"{float(ss.subject.fees):.2f}"),
+                message=f"Subject Tuition: {ss.subject.subject_name}",
+                is_paid=False,
+                student=self,
+                subjects_id=ss.subject,
+            )
+
+        return None
 
 
 class StudentsAssignment(models.Model):

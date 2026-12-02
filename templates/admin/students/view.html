@@ -864,7 +864,7 @@
                     </span>
                     
                     <!-- Delete Profile Action -->
-                    <button onclick="deleteStudent({{ student.id }})" class="action-btn action-btn-danger">
+                    <button type="button" onclick="deleteStudent({{ student.id }}, this)" class="action-btn action-btn-danger">
                         <i class="fas fa-trash-alt"></i> Delete Record
                     </button>
                     
@@ -1481,7 +1481,7 @@
                                 <tr>
                                     <th>Transaction Ref</th>
                                     <th>Payer & Payment Category</th>
-                                    <th>Amount Paid</th>
+                                    <th>Amount</th>
                                     <th>Collection State</th>
                                     <th>Timestamp</th>
                                 </tr>
@@ -1494,11 +1494,15 @@
                                         <span class="font-weight-bold text-dark">{{ p.name }}</span><br>
                                         <span class="text-muted small">
                                             {% if p.subjects_id %}
-                                            Subject Tuition: <strong>{{ p.subjects_id.subject_name }}</strong>
+                                            Subject Tuition: <strong>{{ p.subjects_id.subject_name }}</strong>{% if p.message %}<br><span class="text-muted">{{ p.message }}</span>{% endif %}
                                             {% elif p.code and "RETEST" in p.code %}
                                             Retest Exam: <strong>{{ p.message }}</strong>
+                                            {% elif p.code == "ADMIN_FEE" %}
+                                            Additional / Admin Fee: <strong>{{ p.message|default:"Additional Fee" }}</strong>
+                                            {% elif p.code == "STUDENT_PAY" %}
+                                            Online / Direct Payment{% if p.message %}: <strong>{{ p.message }}</strong>{% endif %}
                                             {% else %}
-                                            General Program Registration Fees
+                                            General Program Registration Fees{% if p.message %}<br><span class="text-muted">{{ p.message }}</span>{% endif %}
                                             {% endif %}
                                         </span>
                                     </td>
@@ -1515,6 +1519,14 @@
                                                     Mark Paid
                                                 </button>
                                             </form>
+                                            {% if p.message and "Discount applied:" in p.message %}
+                                            <form action="{% url 'manual_revert_discount' student.id p.id %}" method="POST" onsubmit="return confirm('Revert the discount applied to this payment item and restore its original amount?')">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-xs btn-outline-danger font-weight-bold" style="font-size: 0.68rem; padding: 2px 8px; border-radius: 6px;">
+                                                    <i class="fas fa-undo me-1"></i> Revert Discount
+                                                </button>
+                                            </form>
+                                            {% endif %}
                                         </div>
                                         {% endif %}
                                     </td>
@@ -1540,17 +1552,44 @@
                                 <h5 class="text-dark font-weight-bold mb-3 d-flex align-items-center gap-2" style="font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.05em;">
                                     <i class="fas fa-check-circle text-success"></i> Log Offline Payment
                                 </h5>
-                                <p class="text-muted small mb-4">If the applicant paid offline (cash, check, or direct bank transfer), log the transaction details below to update their balances.</p>
+                                <p class="text-muted small mb-3">If the applicant paid offline (cash, check, or direct bank transfer), select the payment item(s) and log the transaction details below.</p>
                                 
-                                {% if balance_due > 0 or not student.is_paid %}
-                                <form action="{% url 'manual_mark_paid' student.id %}" method="POST" onsubmit="return confirm('Are you sure you want to mark this student as paid manually?')">
+                                {% if outstanding_items or not student.is_paid %}
+                                <form action="{% url 'manual_mark_paid' student.id %}" method="POST" id="offlinePaymentForm" onsubmit="return confirm('Are you sure you want to mark the selected payment item(s) as paid manually?')">
                                     {% csrf_token %}
+                                    {% if outstanding_items %}
                                     <div class="mb-3">
-                                        <label class="form-label-custom">Payment Reference / Note</label>
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <label class="form-label-custom mb-0">Select Payment Item(s) <span class="text-danger">*</span></label>
+                                            {% if outstanding_items|length > 1 %}
+                                            <div class="form-check form-check-inline mb-0">
+                                                <input class="form-check-input" type="checkbox" id="selectAllOfflineItems">
+                                                <label class="form-check-label small text-muted" for="selectAllOfflineItems">Select All</label>
+                                            </div>
+                                            {% endif %}
+                                        </div>
+                                        <div class="border rounded bg-white p-2" style="max-height: 160px; overflow-y: auto;">
+                                            {% for item in outstanding_items %}
+                                            <label class="d-flex align-items-center justify-content-between gap-2 p-2 rounded mb-1 border-bottom" style="cursor: pointer;">
+                                                <span class="d-flex align-items-center gap-2">
+                                                    <input type="checkbox" name="payment_items" value="{{ item.key }}" class="form-check-input offline-item-checkbox mt-0" {% if outstanding_items|length == 1 %}checked{% endif %}>
+                                                    <span class="small">
+                                                        <span class="badge bg-light text-dark border me-1">{{ item.category }}</span>
+                                                        <strong class="text-dark">{{ item.label }}</strong>
+                                                    </span>
+                                                </span>
+                                                <span class="badge bg-success-subtle text-success border border-success font-weight-bold">${{ item.amount|floatformat:2 }}</span>
+                                            </label>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    {% endif %}
+                                    <div class="mb-3">
+                                        <label class="form-label-custom">Payment Reference / Note <span class="text-danger">*</span></label>
                                         <input type="text" name="payment_note" class="form-control form-control-custom w-100" placeholder="e.g. Bank Transfer, Cash, Check #104" required>
                                     </div>
                                     <button type="submit" class="btn-custom btn-custom-success w-100 py-3">
-                                        <i class="fas fa-check-double"></i> Mark Registration Paid
+                                        <i class="fas fa-check-double"></i> {% if outstanding_items %}Mark Selected Paid{% else %}Mark Registration Paid{% endif %}
                                     </button>
                                 </form>
                                 {% else %}
@@ -1567,24 +1606,85 @@
                                 <h5 class="text-dark font-weight-bold mb-3 d-flex align-items-center gap-2" style="font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.05em;">
                                     <i class="fas fa-percentage text-primary"></i> Apply Fee Override / Discount
                                 </h5>
-                                <p class="text-muted small mb-4">Adjust the expected program tuition. Applying a discount will modify the active registration invoice amount.</p>
-                                
-                                <form action="{% url 'manual_apply_discount' student.id %}" method="POST">
+                                <p class="text-muted small mb-3">Select one or more outstanding payment items, provide a reason, and enter a dollar or percentage discount.</p>
+
+                                {% if outstanding_items %}
+                                <form action="{% url 'manual_apply_discount' student.id %}" method="POST" id="applyDiscountForm">
                                     {% csrf_token %}
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <label class="form-label-custom mb-0">Select Outstanding Item(s) <span class="text-danger">*</span></label>
+                                            {% if outstanding_items|length > 1 %}
+                                            <div class="form-check form-check-inline mb-0">
+                                                <input class="form-check-input" type="checkbox" id="selectAllDiscountItems">
+                                                <label class="form-check-label small text-muted" for="selectAllDiscountItems">Select All</label>
+                                            </div>
+                                            {% endif %}
+                                        </div>
+                                        <div class="border rounded bg-white p-2" style="max-height: 160px; overflow-y: auto;">
+                                            {% for item in outstanding_items %}
+                                            <label class="d-flex align-items-center justify-content-between gap-2 p-2 rounded mb-1 border-bottom" style="cursor: pointer;">
+                                                <span class="d-flex align-items-center gap-2">
+                                                    <input type="checkbox" name="payment_items" value="{{ item.key }}" class="form-check-input discount-item-checkbox mt-0" {% if outstanding_items|length == 1 %}checked{% endif %}>
+                                                    <span class="small">
+                                                        <span class="badge bg-light text-dark border me-1">{{ item.category }}</span>
+                                                        <strong class="text-dark">{{ item.label }}</strong>
+                                                    </span>
+                                                </span>
+                                                <span class="badge bg-warning text-dark font-weight-bold">${{ item.amount|floatformat:2 }}</span>
+                                            </label>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label-custom">Reason for Discount <span class="text-danger">*</span></label>
+                                        <input type="text" name="discount_reason" class="form-control form-control-custom w-100" placeholder="e.g. Merit Scholarship, Financial Aid, Pastor Grant" required>
+                                    </div>
                                     <div class="row g-3 mb-4">
                                         <div class="col-6">
                                             <label class="form-label-custom">Discount Value ($)</label>
-                                            <input type="number" name="discount_amount" step="0.01" min="0" class="form-control form-control-custom w-100" placeholder="e.g. 50.00">
+                                            <input type="number" name="discount_amount" id="discountAmountInput" step="0.01" min="0.01" class="form-control form-control-custom w-100" placeholder="e.g. 50.00">
                                         </div>
                                         <div class="col-6">
                                             <label class="form-label-custom">Discount (%)</label>
-                                            <input type="number" name="discount_percent" min="0" max="100" class="form-control form-control-custom w-100" placeholder="e.g. 10">
+                                            <input type="number" name="discount_percent" id="discountPercentInput" step="0.01" min="0.01" max="100" class="form-control form-control-custom w-100" placeholder="e.g. 10">
                                         </div>
                                     </div>
                                     <button type="submit" class="btn-custom btn-custom-primary w-100 py-3">
                                         <i class="fas fa-tag"></i> Apply Price Adjustment
                                     </button>
                                 </form>
+                                {% else %}
+                                <div class="alert alert-info py-3 px-3 mb-0 small text-center" style="border-radius: 12px;" role="alert">
+                                    <i class="fas fa-info-circle me-1"></i> No outstanding payment items available for discount.
+                                </div>
+                                {% endif %}
+
+                                {% if discounted_items %}
+                                <hr class="my-3" style="opacity: 0.15;">
+                                <div class="mt-2">
+                                    <label class="form-label-custom text-danger mb-2"><i class="fas fa-undo me-1"></i> Revert Active Discount(s)</label>
+                                    <div class="border rounded bg-white p-2">
+                                        {% for d_item in discounted_items %}
+                                        <div class="d-flex align-items-center justify-content-between gap-2 p-2 border-bottom">
+                                            <div class="small">
+                                                <strong class="text-dark d-block">{{ d_item.label }}</strong>
+                                                <span class="text-muted">
+                                                    Payable: <strong>${{ d_item.current_amount|floatformat:2 }}</strong>
+                                                    (Original: ${{ d_item.original_amount|floatformat:2 }}, Discount: -${{ d_item.discount_amount|floatformat:2 }})
+                                                </span>
+                                            </div>
+                                            <form action="{% url 'manual_revert_discount' student.id d_item.payment_id %}" method="POST" onsubmit="return confirm('Revert the ${{ d_item.discount_amount|floatformat:2 }} discount on {{ d_item.label|escapejs }}?')">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-sm btn-outline-danger font-weight-bold text-nowrap" style="border-radius: 8px;">
+                                                    <i class="fas fa-undo me-1"></i> Revert
+                                                </button>
+                                            </form>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                                {% endif %}
                             </div>
                         </div>
                     </div>
@@ -1596,17 +1696,39 @@
                                 <h5 class="text-dark font-weight-bold mb-3 d-flex align-items-center gap-2" style="font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.05em;">
                                     <i class="fas fa-plus-circle text-info"></i> Add Payable Amount
                                 </h5>
-                                <p class="text-muted small mb-4">Add an extra fee/amount payable by this student. This will be reflected in their account.</p>
+                                <p class="text-muted small mb-3">Choose whether to add this amount as a new payment row or add it onto an existing unpaid payment item.</p>
                                 
-                                <form action="{% url 'admin_add_student_fee' student.id %}" method="POST">
+                                <form action="{% url 'admin_add_student_fee' student.id %}" method="POST" id="addFeeForm">
                                     {% csrf_token %}
+                                    <div class="mb-3">
+                                        <label class="form-label-custom">Addition Option</label>
+                                        <div class="d-flex flex-column gap-2 bg-white p-2 rounded border">
+                                            <label class="d-flex align-items-center gap-2 mb-0 small" style="cursor: pointer;">
+                                                <input type="radio" name="add_mode" value="new" class="form-check-input mt-0" checked onchange="toggleAddFeeMode()">
+                                                <span><strong>Add as New Payment</strong> (creates a new row in transaction log)</span>
+                                            </label>
+                                            <label class="d-flex align-items-center gap-2 mb-0 small {% if not outstanding_items %}text-muted{% endif %}" style="cursor: pointer;">
+                                                <input type="radio" name="add_mode" value="existing" class="form-check-input mt-0" {% if not outstanding_items %}disabled{% endif %} onchange="toggleAddFeeMode()">
+                                                <span><strong>Add to Existing Payment</strong> (updates an unpaid payment row){% if not outstanding_items %} — <em>none pending</em>{% endif %}</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3 d-none" id="existingPaymentSelectGroup">
+                                        <label class="form-label-custom">Select Existing Unpaid Payment <span class="text-danger">*</span></label>
+                                        <select name="target_payment_id" id="targetPaymentSelect" class="form-control form-control-custom w-100">
+                                            <option value="">-- Choose an unpaid payment --</option>
+                                            {% for item in outstanding_items %}
+                                            <option value="{{ item.key }}">{{ item.label }} (Current: ${{ item.amount|floatformat:2 }})</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
                                     <div class="row g-3 mb-4">
                                         <div class="col-12">
-                                            <label class="form-label-custom">Amount ($)</label>
+                                            <label class="form-label-custom">Amount ($) <span class="text-danger">*</span></label>
                                             <input type="number" name="amount" step="0.01" min="0.01" class="form-control form-control-custom w-100" placeholder="e.g. 50.00" required>
                                         </div>
                                         <div class="col-12">
-                                            <label class="form-label-custom">Reason / Message</label>
+                                            <label class="form-label-custom">Reason / Message <span class="text-danger">*</span></label>
                                             <input type="text" name="reason" class="form-control form-control-custom w-100" placeholder="e.g. Late Fee, Graduation Fee" required>
                                         </div>
                                     </div>
@@ -1714,8 +1836,54 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
-    function deleteStudent(id) {
+    function setAllActionButtonsDisabled(disabled, activeButton = null) {
+        const scopeSelectors = '.student-actions-bar button, .student-actions-bar a.action-btn, #studentProfileTabsContent button, #studentProfileTabsContent input[type="submit"], #studentProfileTabsContent a.btn';
+        const elements = document.querySelectorAll(scopeSelectors);
+
+        elements.forEach(el => {
+            if (disabled) {
+                if (el.dataset.origDisabled === undefined) {
+                    el.dataset.origDisabled = el.disabled ? '1' : '0';
+                }
+                if (el.tagName === 'BUTTON' || el.tagName === 'INPUT') {
+                    el.disabled = true;
+                } else {
+                    el.classList.add('disabled');
+                    el.setAttribute('aria-disabled', 'true');
+                }
+                el.style.pointerEvents = 'none';
+                el.style.opacity = '0.65';
+            } else {
+                if (el.tagName === 'BUTTON' || el.tagName === 'INPUT') {
+                    el.disabled = (el.dataset.origDisabled === '1');
+                } else {
+                    el.classList.remove('disabled');
+                    el.removeAttribute('aria-disabled');
+                }
+                el.style.pointerEvents = '';
+                el.style.opacity = '';
+                delete el.dataset.origDisabled;
+            }
+        });
+
+        if (activeButton) {
+            if (disabled) {
+                if (activeButton.dataset.origHtml === undefined) {
+                    activeButton.dataset.origHtml = activeButton.innerHTML;
+                }
+                if (activeButton.tagName === 'BUTTON') {
+                    activeButton.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Processing...';
+                }
+            } else if (activeButton.dataset.origHtml !== undefined) {
+                activeButton.innerHTML = activeButton.dataset.origHtml;
+                delete activeButton.dataset.origHtml;
+            }
+        }
+    }
+
+    function deleteStudent(id, btnEl) {
         if (confirm('Are you sure you want to delete this student? This cannot be undone.')) {
+            setAllActionButtonsDisabled(true, btnEl || null);
             fetch(`/menu/admin/students/delete/${id}/`, {
                 method: 'POST',
                 headers: {
@@ -1727,8 +1895,13 @@
                     if (data.success) {
                         window.location.href = "{% url 'student_list' %}";
                     } else {
+                        setAllActionButtonsDisabled(false, btnEl || null);
                         alert('Error: ' + data.message);
                     }
+                })
+                .catch(() => {
+                    setAllActionButtonsDisabled(false, btnEl || null);
+                    alert('An error occurred while deleting the student.');
                 });
         }
     }
@@ -1861,5 +2034,103 @@
             }
         });
     }
+
+    function toggleAddFeeMode() {
+        const selectedMode = document.querySelector('input[name="add_mode"]:checked')?.value || 'new';
+        const group = document.getElementById('existingPaymentSelectGroup');
+        const select = document.getElementById('targetPaymentSelect');
+        if (!group || !select) return;
+        if (selectedMode === 'existing') {
+            group.classList.remove('d-none');
+            select.required = true;
+        } else {
+            group.classList.add('d-none');
+            select.required = false;
+            select.value = '';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const selectAll = document.getElementById('selectAllDiscountItems');
+        const itemBoxes = document.querySelectorAll('.discount-item-checkbox');
+        if (selectAll && itemBoxes.length) {
+            selectAll.addEventListener('change', function() {
+                itemBoxes.forEach(cb => { cb.checked = selectAll.checked; });
+            });
+            itemBoxes.forEach(cb => {
+                cb.addEventListener('change', function() {
+                    selectAll.checked = Array.from(itemBoxes).every(box => box.checked);
+                });
+            });
+        }
+
+        const discAmt = document.getElementById('discountAmountInput');
+        const discPct = document.getElementById('discountPercentInput');
+        if (discAmt && discPct) {
+            discAmt.addEventListener('input', function() {
+                if (this.value) discPct.value = '';
+            });
+            discPct.addEventListener('input', function() {
+                if (this.value) discAmt.value = '';
+            });
+        }
+
+        const discountForm = document.getElementById('applyDiscountForm');
+        if (discountForm) {
+            discountForm.addEventListener('submit', function(e) {
+                const anyChecked = Array.from(document.querySelectorAll('.discount-item-checkbox')).some(cb => cb.checked);
+                if (!anyChecked) {
+                    e.preventDefault();
+                    alert('Please select at least one outstanding payment item.');
+                    return;
+                }
+                const amtVal = discAmt ? parseFloat(discAmt.value) : 0;
+                const pctVal = discPct ? parseFloat(discPct.value) : 0;
+                if (!(amtVal > 0) && !(pctVal > 0)) {
+                    e.preventDefault();
+                    alert('Please enter either a Discount Value ($) or a Discount (%).');
+                }
+            });
+        }
+
+        const selectAllOffline = document.getElementById('selectAllOfflineItems');
+        const offlineBoxes = document.querySelectorAll('.offline-item-checkbox');
+        if (selectAllOffline && offlineBoxes.length) {
+            selectAllOffline.addEventListener('change', function() {
+                offlineBoxes.forEach(cb => { cb.checked = selectAllOffline.checked; });
+            });
+            offlineBoxes.forEach(cb => {
+                cb.addEventListener('change', function() {
+                    selectAllOffline.checked = Array.from(offlineBoxes).every(box => box.checked);
+                });
+            });
+        }
+
+        const offlineForm = document.getElementById('offlinePaymentForm');
+        if (offlineForm && offlineBoxes.length) {
+            offlineForm.addEventListener('submit', function(e) {
+                const anyChecked = Array.from(offlineBoxes).some(cb => cb.checked);
+                if (!anyChecked) {
+                    e.preventDefault();
+                    alert('Please select at least one payment item to mark as paid.');
+                }
+            });
+        }
+
+        // Disable all page action buttons whenever any form actually submits until navigation completes
+        const actionForms = document.querySelectorAll('.student-actions-bar form, #studentProfileTabsContent form');
+        actionForms.forEach(form => {
+            form.addEventListener('submit', function(e) {
+                if (e.defaultPrevented) return;
+                const submitBtn = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+                setAllActionButtonsDisabled(true, submitBtn);
+            });
+        });
+
+        window.addEventListener('pageshow', function() {
+            const processingBtn = document.querySelector('[data-orig-html]');
+            setAllActionButtonsDisabled(false, processingBtn);
+        });
+    });
 </script>
 {% endblock %}

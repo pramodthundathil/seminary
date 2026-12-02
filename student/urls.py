@@ -47,6 +47,8 @@ urlpatterns = [
     path("register/", views.signup_student, name="signup_student"),
     path('application/success/<str:student_id>/', views.student_application_success, name='student_application_success'),
     path("inactive/", views.student_inactive, name="student_inactive"),
+    path("inactive/paypal/create-order/", views.inactive_create_paypal_order, name="inactive_create_paypal_order"),
+    path("inactive/paypal/capture-order/", views.inactive_capture_paypal_order, name="inactive_capture_paypal_order"),
 
     # API
     path("get-exams/<int:subject_id>/", views.get_exams, name="get_exams"),

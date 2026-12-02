@@ -31,6 +31,9 @@ dotenv.load_dotenv(BASE_DIR / '.env')
 
 PAYPAL_CLIENT_ID = os.environ.get("PAYPAL_CLIENT_ID", "")
 PAYPAL_CLIENT_SECRET = os.environ.get("PAYPAL_CLIENT_SECRET", "")
+PAYPAL_MODE = os.environ.get("PAYPAL_MODE", "sandbox")
+PAYPAL_API_BASE = os.environ.get("PAYPAL_API_BASE", "")
+PAYPAL_WEBHOOK_ID = os.environ.get("PAYPAL_WEBHOOK_ID", "")
 
 
 # Quick-start development settings - unsuitable for production

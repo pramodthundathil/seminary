@@ -3071,37 +3071,26 @@ def student_detail(request, student_id):
         total_marks__isnull=False
     ).select_related('assignment')
     
-    # 4. Payments/Fees structure
-    payments = Payments.objects.filter(
-        student=student,
-        deleted_at__isnull=True
-    ).select_related('subjects_id')
-    
-    # Calculate fee totals
-    course_fee = student.get_course_fee_at_registration()
-    subject_fees_total = sum(float(ss.subject.fees or 0) for ss in subjects if ss.subject)
-    retest_fees_total = sum(float(se.retest_fee or 0) for se in exams if se.is_retest and se.retest_fee and se.retest_fee > 0)
-    admin_fees_total = sum(float(p.amount or 0) for p in payments if p.code == "ADMIN_FEE")
-    total_fee_expected = course_fee + subject_fees_total + retest_fees_total + admin_fees_total
-    
-    discount = student.get_discount()
-    total_paid = sum(float(p.amount or 0) for p in payments if p.is_paid)
-    balance_due = max(0.0, total_fee_expected - discount - total_paid)
+    # 4. Payments/Fees structure (shared single source of truth)
+    summary = student.get_financial_summary()
 
     context = {
         'student': student,
-        'subjects': subjects,
+        'subjects': summary['subjects'],
         'exams': exams,
         'assignments': assignments,
-        'payments': payments,
-        'course_fee': course_fee,
-        'subject_fees_total': subject_fees_total,
-        'retest_fees_total': retest_fees_total,
-        'admin_fees_total': admin_fees_total,
-        'total_fee_expected': total_fee_expected,
-        'discount': discount,
-        'total_paid': total_paid,
-        'balance_due': balance_due,
+        'payments': summary['payments'],
+        'unpaid_payments': summary['unpaid_payments'],
+        'outstanding_items': summary['outstanding_items'],
+        'discounted_items': summary['discounted_items'],
+        'course_fee': summary['course_fee'],
+        'subject_fees_total': summary['subject_fees_total'],
+        'retest_fees_total': summary['retest_fees_total'],
+        'admin_fees_total': summary['admin_fees_total'],
+        'total_fee_expected': summary['total_fee_expected'],
+        'discount': summary['discount'],
+        'total_paid': summary['total_paid'],
+        'balance_due': summary['balance_due'],
     }
     return render(request, 'admin/students/view.html', context)
 
@@ -3340,54 +3329,13 @@ def admin_student_score_card(request, student_id):
     return render(request, "student/score_card.html", context)
 
 
-@login_required
-@require_POST
-def manual_mark_paid(request, student_id):
-    student = get_object_or_404(Students, id=student_id)
-    payment_note = request.POST.get('payment_note', 'Manual payment marking')
-    
-    # 1. Update student payment status
-    student.is_paid = True
-    student.save()
-    
-    # 2. Update/create associated Payments record(s) to is_paid=True
-    from home.models import Payments
-    payment = Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True).first()
-    if not payment:
-        course_fee = student.course_applied.fees if (student.course_applied and student.course_applied.fees) else 0.00
-        payment = Payments.objects.create(
-            name=f"{student.first_name} {student.last_name or ''}".strip(),
-            email=student.email,
-            phone=student.phone_number,
-            person_group="student",
-            amount=course_fee,
-            is_paid=True,
-            student=student,
-            message=payment_note
-        )
-    else:
-        payment.is_paid = True
-        payment.message = f"{payment.message or ''} | Manually marked paid: {payment_note}".strip(' | ')
-        payment.save()
-        
-    try:
-        send_payment_receipt_email(payment, student=student)
-        notify_admin_payment(payment, payment_status="Manually Marked Paid by Admin")
-    except Exception as e:
-        logger.error(f"Error sending manual mark paid notifications for student {student.id}: {e}")
-
-    messages.success(request, "Student registration marked as PAID successfully.")
-    return redirect('student_detail', student_id=student_id)
-
-
-@login_required
-@require_POST
-def manual_mark_payment_paid(request, payment_id):
-    from home.models import Payments
-    payment = get_object_or_404(Payments, id=payment_id)
+def _finalize_manual_payment_paid(payment, note=None):
+    """Mark a single payment record paid, sync linked exam/student/church statuses, and send notifications."""
     payment.is_paid = True
+    if note:
+        payment.message = f"{payment.message or ''} | Manually marked paid: {note}".strip(' | ')
     payment.save()
-    
+
     # If this was a retest payment, update the exam record as well
     if payment.code and payment.code.startswith("RETEST-"):
         try:
@@ -3398,11 +3346,14 @@ def manual_mark_payment_paid(request, payment_id):
             student_exam.is_approved = True
             student_exam.retest_status = 'approved'
             student_exam.save()
-            
-            # Send approval email to student
+
             subject = "Retest Exam Request Approved"
-            message = f"Hello {student_exam.student.first_name},\n\nYour payment for the retest fee has been received/marked, and your retest request for the exam '{student_exam.exam.exam_name}' has been approved.\n\nYou can now take the exam at the scheduled time.\n\nBest regards,\nTrinity Theological Seminary"
-            
+            message = (
+                f"Hello {student_exam.student.first_name},\n\n"
+                f"Your payment for the retest fee has been received/marked, and your retest request for the exam "
+                f"'{student_exam.exam.exam_name}' has been approved.\n\n"
+                f"You can now take the exam at the scheduled time.\n\nBest regards,\nTrinity Theological Seminary"
+            )
             from django.core.mail import send_mail
             from django.conf import settings
             send_mail(
@@ -3414,13 +3365,14 @@ def manual_mark_payment_paid(request, payment_id):
             )
         except Exception as e:
             logger.error(f"Error updating student exam for retest payment mark paid: {e}")
-            
+
     # If this was a general/registration payment, also update student status
-    elif not payment.subjects_id and payment.student:
+    elif not payment.subjects_id and payment.student and payment.code not in ('ADMIN_FEE', 'STUDENT_PAY'):
         student = payment.student
-        student.is_paid = True
-        student.save()
-        
+        if not student.is_paid:
+            student.is_paid = True
+            student.save()
+
     # If this was a church admin payment, update church admin status
     if payment.church_admin:
         try:
@@ -3436,54 +3388,223 @@ def manual_mark_payment_paid(request, payment_id):
     except Exception as e:
         logger.error(f"Error sending manual mark payment paid notifications for payment {payment.id}: {e}")
 
-    messages.success(request, "Transaction marked as PAID successfully.")
-    if payment.student:
-        return redirect('student_detail', student_id=payment.student.id)
-    return redirect('admin_index')
-
 
 @login_required
 @require_POST
-def manual_apply_discount(request, student_id):
+def manual_mark_paid(request, student_id):
     student = get_object_or_404(Students, id=student_id)
-    discount_amount = request.POST.get('discount_amount', '')
-    discount_percent = request.POST.get('discount_percent', '')
-    
+    payment_note = (request.POST.get('payment_note') or '').strip() or 'Manual payment marking'
+    selected_items = request.POST.getlist('payment_items')
+    if not selected_items and request.POST.get('payment_item'):
+        selected_items = [request.POST.get('payment_item')]
+
+    if selected_items:
+        marked_count = 0
+        seen_ids = set()
+        for item_key in selected_items:
+            p = _resolve_or_create_outstanding_payment(student, item_key)
+            if p and p.id not in seen_ids:
+                seen_ids.add(p.id)
+                _finalize_manual_payment_paid(p, note=payment_note)
+                marked_count += 1
+
+        if marked_count == 0:
+            messages.error(request, "No valid unpaid payment items were found for the selection.")
+            return redirect('student_detail', student_id=student_id)
+
+        if not student.is_paid and student.get_balance_due() <= 0:
+            student.is_paid = True
+            student.save()
+
+        messages.success(request, f"Marked {marked_count} selected payment item(s) as PAID successfully.")
+        return redirect('student_detail', student_id=student_id)
+
+    # Fallback: mark registration paid when no specific items were selected (e.g., $0 course or legacy flow)
+    student.is_paid = True
+    student.save()
+
     from home.models import Payments
-    payment = Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True).first()
+    payment = (
+        Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
+        .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
+        .exclude(code__startswith='RETEST-')
+        .first()
+    )
     if not payment:
         course_fee = student.course_applied.fees if (student.course_applied and student.course_applied.fees) else 0.00
-        if course_fee <= 0:
-            messages.error(request, "This student has no pending course fee to discount.")
-            return redirect('student_detail', student_id=student_id)
-            
         payment = Payments.objects.create(
             name=f"{student.first_name} {student.last_name or ''}".strip(),
             email=student.email,
             phone=student.phone_number,
             person_group="student",
             amount=course_fee,
-            is_paid=False,
-            student=student
+            is_paid=True,
+            student=student,
+            message=payment_note
         )
-    
-    original_amount = float(payment.amount or 0)
-    final_amount = original_amount
-    
-    if discount_amount:
-        final_amount -= float(discount_amount)
-    elif discount_percent:
-        final_amount -= original_amount * (float(discount_percent) / 100.0)
-        
-    if final_amount < 0:
-        final_amount = 0.00
-        
-    payment.amount = final_amount
-    discount_detail = f"${discount_amount}" if discount_amount else f"{discount_percent}%"
-    payment.message = f"{payment.message or ''} | Discount applied: {discount_detail} (Original: ${original_amount:.2f})".strip(' | ')
+        _finalize_manual_payment_paid(payment)
+    else:
+        _finalize_manual_payment_paid(payment, note=payment_note)
+
+    messages.success(request, "Student registration marked as PAID successfully.")
+    return redirect('student_detail', student_id=student_id)
+
+
+@login_required
+@require_POST
+def manual_mark_payment_paid(request, payment_id):
+    from home.models import Payments
+    payment = get_object_or_404(Payments, id=payment_id)
+    _finalize_manual_payment_paid(payment)
+
+    messages.success(request, "Transaction marked as PAID successfully.")
+    if payment.student:
+        return redirect('student_detail', student_id=payment.student.id)
+    return redirect('admin_index')
+
+
+def _resolve_or_create_outstanding_payment(student, item_key):
+    """Resolve an outstanding item key (payment:<id>, course_reg, subject:<id>) to an unpaid Payments row."""
+    return student.resolve_or_create_outstanding_payment(item_key)
+
+
+@login_required
+@require_POST
+def manual_apply_discount(request, student_id):
+    from decimal import Decimal, InvalidOperation
+    student = get_object_or_404(Students, id=student_id)
+    discount_amount_raw = (request.POST.get('discount_amount') or '').strip()
+    discount_percent_raw = (request.POST.get('discount_percent') or '').strip()
+    discount_reason = (request.POST.get('discount_reason') or '').strip()
+    selected_items = request.POST.getlist('payment_items')
+    if not selected_items and request.POST.get('payment_item'):
+        selected_items = [request.POST.get('payment_item')]
+
+    if not discount_reason:
+        messages.error(request, "Please provide a reason for the discount.")
+        return redirect('student_detail', student_id=student_id)
+
+    if not selected_items:
+        messages.error(request, "Please select at least one outstanding payment item to apply the discount.")
+        return redirect('student_detail', student_id=student_id)
+
+    discount_amount = None
+    discount_percent = None
+    try:
+        if discount_amount_raw:
+            discount_amount = Decimal(discount_amount_raw).quantize(Decimal('0.01'))
+            if discount_amount <= 0:
+                messages.error(request, "Discount amount must be greater than zero.")
+                return redirect('student_detail', student_id=student_id)
+        elif discount_percent_raw:
+            discount_percent = Decimal(discount_percent_raw)
+            if discount_percent <= 0 or discount_percent > 100:
+                messages.error(request, "Discount percentage must be between 0 and 100.")
+                return redirect('student_detail', student_id=student_id)
+        else:
+            messages.error(request, "Please enter either a discount amount or percentage.")
+            return redirect('student_detail', student_id=student_id)
+    except (InvalidOperation, ValueError):
+        messages.error(request, "Please enter a valid numeric discount value.")
+        return redirect('student_detail', student_id=student_id)
+
+    target_payments = []
+    seen_ids = set()
+    for item_key in selected_items:
+        p = _resolve_or_create_outstanding_payment(student, item_key)
+        if p and p.id not in seen_ids and float(p.amount or 0) > 0:
+            seen_ids.add(p.id)
+            target_payments.append(p)
+
+    if not target_payments:
+        messages.error(request, "No valid unpaid payment items were found for the selection.")
+        return redirect('student_detail', student_id=student_id)
+
+    remaining_fixed = discount_amount
+    total_discounted = Decimal('0.00')
+    updated_count = 0
+
+    for payment in target_payments:
+        curr_amount = Decimal(str(round(float(payment.amount or 0), 2)))
+        if curr_amount <= 0:
+            continue
+
+        if discount_amount is not None:
+            if remaining_fixed <= 0:
+                break
+            item_disc = min(curr_amount, remaining_fixed)
+            remaining_fixed -= item_disc
+            discount_detail = f"${item_disc:.2f}"
+        else:
+            item_disc = (curr_amount * (discount_percent / Decimal('100'))).quantize(Decimal('0.01'))
+            item_disc = min(curr_amount, item_disc)
+            discount_detail = f"{discount_percent}% (${item_disc:.2f})"
+
+        if item_disc <= 0:
+            continue
+
+        true_original = Decimal(str(round(student.get_payment_original_amount(payment), 2)))
+        new_amount = max(Decimal('0.00'), curr_amount - item_disc)
+        payment.amount = new_amount
+
+        existing_msg = (payment.message or '').strip()
+        if "Discount applied:" in existing_msg and "Original:" in existing_msg:
+            note = f"Discount applied: {discount_detail} (Reason: {discount_reason})"
+        else:
+            note = f"Discount applied: {discount_detail} (Original: ${true_original:.2f}, Reason: {discount_reason})"
+        payment.message = f"{existing_msg} | {note}".strip(' | ')
+        payment.save()
+
+        total_discounted += item_disc
+        updated_count += 1
+
+    if updated_count == 0:
+        messages.error(request, "Could not apply discount to the selected payment items.")
+        return redirect('student_detail', student_id=student_id)
+
+    messages.success(
+        request,
+        f"Discount of ${total_discounted:.2f} applied across {updated_count} item(s). Reason: {discount_reason}",
+    )
+    return redirect('student_detail', student_id=student_id)
+
+
+@login_required
+@require_POST
+def manual_revert_discount(request, student_id, payment_id):
+    """Revert previously applied discount(s) on an unpaid payment record."""
+    from decimal import Decimal
+    from home.models import Payments
+
+    student = get_object_or_404(Students, id=student_id)
+    payment = get_object_or_404(Payments, id=payment_id, student=student, deleted_at__isnull=True)
+
+    if payment.is_paid:
+        messages.error(request, "Cannot revert discount on an already paid transaction.")
+        return redirect('student_detail', student_id=student_id)
+
+    msg = payment.message or ""
+    if "Discount applied:" not in msg:
+        messages.info(request, "No active discount found on this payment item.")
+        return redirect('student_detail', student_id=student_id)
+
+    original_amount = Decimal(str(round(student.get_payment_original_amount(payment), 2)))
+    current_amount = Decimal(str(round(float(payment.amount or 0), 2)))
+    reverted_discount = max(Decimal('0.00'), original_amount - current_amount)
+
+    cleaned_parts = [
+        part.strip()
+        for part in msg.split(" | ")
+        if part.strip() and not part.strip().startswith("Discount applied:")
+    ]
+    payment.amount = original_amount
+    payment.message = " | ".join(cleaned_parts)
     payment.save()
-    
-    messages.success(request, f"Discount applied successfully. New amount: ${final_amount:.2f}")
+
+    messages.success(
+        request,
+        f"Discount of ${reverted_discount:.2f} reverted. Payable amount restored to ${original_amount:.2f}.",
+    )
     return redirect('student_detail', student_id=student_id)
 
 
@@ -5919,9 +6040,11 @@ def sync_retest_payments_in_db():
                     student=re.student,
                 )
             else:
-                # Synchronize if out of sync
+                # Synchronize if out of sync (preserve admin-adjusted/discounted amounts)
                 changed = False
-                if payment.amount != re.retest_fee:
+                msg = payment.message or ""
+                is_admin_adjusted = ("Discount applied:" in msg) or ("Added $" in msg)
+                if not is_admin_adjusted and payment.amount != re.retest_fee:
                     payment.amount = re.retest_fee
                     changed = True
                 if payment.is_paid != re.retest_paid:
@@ -11168,6 +11291,8 @@ def uploads_bulk_delete(request):
 
 @login_required
 def admin_add_student_fee(request, student_id):
+    from decimal import Decimal, InvalidOperation
+    import re
     from home.models import Students, Payments, Notifications
     from django.core.mail import send_mail
     from django.conf import settings
@@ -11176,42 +11301,94 @@ def admin_add_student_fee(request, student_id):
 
     if request.method == 'POST':
         student = get_object_or_404(Students, id=student_id)
-        amount = request.POST.get('amount')
-        reason = request.POST.get('reason')
-        
-        if amount and reason:
-            # Create payment record
+        amount_raw = (request.POST.get('amount') or '').strip()
+        reason = (request.POST.get('reason') or '').strip()
+        add_mode = (request.POST.get('add_mode') or 'new').strip()
+        target_payment_key = (request.POST.get('target_payment_id') or '').strip()
+
+        if not amount_raw or not reason:
+            messages.error(request, "Amount and reason are required.")
+            return redirect('student_detail', student_id=student_id)
+
+        try:
+            added_amount = Decimal(amount_raw).quantize(Decimal('0.01'))
+            if added_amount <= 0:
+                messages.error(request, "Amount must be greater than zero.")
+                return redirect('student_detail', student_id=student_id)
+        except (InvalidOperation, ValueError):
+            messages.error(request, "Please enter a valid numeric amount.")
+            return redirect('student_detail', student_id=student_id)
+
+        if add_mode == 'existing':
+            payment = _resolve_or_create_outstanding_payment(student, target_payment_key)
+            if not payment:
+                messages.error(request, "Please select a valid unpaid payment to add this amount to.")
+                return redirect('student_detail', student_id=student_id)
+
+            current_amount = Decimal(str(round(float(payment.amount or 0), 2)))
+            payment.amount = current_amount + added_amount
+
+            msg = (payment.message or '').strip()
+            if "Discount applied:" in msg and "Original:" in msg:
+                orig_match = re.search(r'Original:\s*\$?([0-9]+(?:\.[0-9]+)?)', msg)
+                if orig_match:
+                    new_orig = Decimal(orig_match.group(1)) + added_amount
+                    msg = re.sub(
+                        r'Original:\s*\$?[0-9]+(?:\.[0-9]+)?',
+                        f'Original: ${new_orig:.2f}',
+                        msg,
+                        count=1,
+                    )
+            payment.message = f"{msg} | Added ${added_amount:.2f}: {reason}".strip(' | ')
+            payment.save()
+
+            email_body = (
+                f"Dear {student.first_name},\n\n"
+                f"An additional amount of ${added_amount:.2f} has been added to your existing payable item "
+                f"({payment.code or f'Payment #{payment.id}'}) for the following reason:\n{reason}\n\n"
+                f"Updated payable amount for this item: ${payment.amount:.2f}\n\n"
+                f"Please log in to your account to view and pay this amount.\n\nThank you."
+            )
+            notif_msg = f"An amount of ${added_amount:.2f} was added to your existing payment for: {reason}"
+            success_msg = f"Successfully added ${added_amount:.2f} to existing payment (#{payment.id}) for {student.first_name}."
+        else:
             Payments.objects.create(
                 student=student,
                 code="ADMIN_FEE",
                 name=f"{student.first_name} {student.last_name or ''}".strip(),
-                email=student.email,
+                email=student.email or '',
+                phone=student.phone_number or '',
                 person_group="student",
-                amount=amount,
+                amount=added_amount,
                 message=reason,
-                is_paid=False
+                is_paid=False,
             )
-            
-            # Send Email
-            subject = "New Fee Added to Your Account"
-            message = f"Dear {student.first_name},\n\nAn amount of ${amount} has been added to your payable balance for the following reason:\n{reason}\n\nPlease log in to your account to pay this amount.\n\nThank you."
-            try:
-                send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [student.email], fail_silently=True)
-            except Exception as e:
-                logger.error(f"Failed to send fee addition email: {e}")
-                
-            # Send notification
-            try:
-                Notifications.objects.create(
-                    student=student,
-                    notification_type="Fee Addition",
-                    message=f"An amount of ${amount} has been added for: {reason}"
-                )
-            except Exception as e:
-                logger.error(f"Failed to create notification: {e}")
-                
-            messages.success(request, f"Successfully added fee of ${amount} to {student.first_name}'s account and notified them.")
-        else:
-            messages.error(request, "Amount and reason are required.")
-            
+            email_body = (
+                f"Dear {student.first_name},\n\n"
+                f"An amount of ${added_amount:.2f} has been added to your payable balance for the following reason:\n{reason}\n\n"
+                f"Please log in to your account to pay this amount.\n\nThank you."
+            )
+            notif_msg = f"An amount of ${added_amount:.2f} has been added for: {reason}"
+            success_msg = f"Successfully added new payable fee of ${added_amount:.2f} to {student.first_name}'s account and notified them."
+
+        # Send Email
+        subject = "New Fee Added to Your Account"
+        try:
+            if student.email:
+                send_mail(subject, email_body, settings.DEFAULT_FROM_EMAIL, [student.email], fail_silently=True)
+        except Exception as e:
+            logger.error(f"Failed to send fee addition email: {e}")
+
+        # Send notification
+        try:
+            Notifications.objects.create(
+                student=student,
+                notification_type="Fee Addition",
+                message=notif_msg,
+            )
+        except Exception as e:
+            logger.error(f"Failed to create notification: {e}")
+
+        messages.success(request, success_msg)
+
     return redirect('student_detail', student_id=student_id)

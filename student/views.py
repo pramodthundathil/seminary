@@ -2309,7 +2309,7 @@ def student_confirm_payment(request):
     
     context={
         "payment": payment,
-        "PAYPAL_CLIENT_ID": getattr(settings, "PAYPAL_CLIENT_ID", "") or "sb", 
+        "PAYPAL_CLIENT_ID": getattr(settings, "PAYPAL_CLIENT_ID", ""),
     }
     return render(request, "student/confirm_payment.html", context)
 
@@ -2323,31 +2323,10 @@ def student_my_payments(request):
     except Students.DoesNotExist:
         return render(request, "student/my_payments.html", {"error": "Student not found"})
     
-    # 1. Subjects
-    subjects = StudentsSubjects.objects.filter(
-        student=student, 
-        deleted_at__isnull=True
-    ).select_related('subject')
+    # 1. Financial Summary (shared single source of truth)
+    summary = student.get_financial_summary()
     
-    # 2. Payments/Fees structure
-    payments = Payments.objects.filter(
-        student=student,
-        deleted_at__isnull=True
-    ).select_related('subjects_id').order_by('-created_at')
-    
-    # Calculate fee totals
-    course_fee = student.get_course_fee_at_registration()
-    subject_fees_total = sum(float(ss.subject.fees or 0) for ss in subjects if ss.subject)
-    # Fetch all retest exams for this student
-    retest_fees_total = sum(float(se.retest_fee or 0) for se in StudentsExams.objects.filter(student=student, is_retest=True, retest_fee__gt=0, deleted_at__isnull=True))
-    admin_fees_total = sum(float(p.amount or 0) for p in payments if p.code == "ADMIN_FEE")
-    total_fee_expected = course_fee + subject_fees_total + retest_fees_total + admin_fees_total
-    
-    discount = student.get_discount()
-    total_paid = sum(float(p.amount or 0) for p in payments if p.is_paid)
-    balance_due = max(0.0, total_fee_expected - discount - total_paid)
-    
-    # 3. Notifications & Instructor
+    # 2. Notifications & Instructor
     try:
         notifications = Notifications.objects.filter(student_id=student.id)
     except Exception:
@@ -2363,15 +2342,15 @@ def student_my_payments(request):
         
     context = {
         'student': student,
-        'payments': payments,
-        'course_fee': course_fee,
-        'subject_fees_total': subject_fees_total,
-        'retest_fees_total': retest_fees_total,
-        'admin_fees_total': admin_fees_total,
-        'total_fee_expected': total_fee_expected,
-        'discount': discount,
-        'total_paid': total_paid,
-        'balance_due': balance_due,
+        'payments': summary['payments'],
+        'course_fee': summary['course_fee'],
+        'subject_fees_total': summary['subject_fees_total'],
+        'retest_fees_total': summary['retest_fees_total'],
+        'admin_fees_total': summary['admin_fees_total'],
+        'total_fee_expected': summary['total_fee_expected'],
+        'discount': summary['discount'],
+        'total_paid': summary['total_paid'],
+        'balance_due': summary['balance_due'],
         'notifications': list(notifications),
         'instructor_name': instructor_name,
     }
@@ -2390,6 +2369,10 @@ def student_repay_invoice(request, payment_id):
 
     if payment_obj.is_paid:
         messages.info(request, "This invoice has already been paid.")
+        return redirect("student_my_payments")
+
+    if float(payment_obj.amount or 0) <= 0:
+        messages.info(request, "This invoice has a $0.00 balance due.")
         return redirect("student_my_payments")
 
     full_name = f"{student.first_name} {student.last_name or ''}".strip() or payment_obj.name
@@ -2492,6 +2475,7 @@ def make_payment(request):
         student = request.user.student.first()  # Logged-in student
 
         payment_obj = Payments.objects.create(
+            code="STUDENT_PAY",
             name=request.POST.get("name"),
             email=request.POST.get("email"),
             phone=request.POST.get("phone"),
@@ -2534,6 +2518,7 @@ def save_payment_temp(request):
     # Create a pending payment in the database linked to this specific student
     from home.models import Payments
     payment_obj = Payments.objects.create(
+        code="STUDENT_PAY",
         name=data["name"],
         email=data["email"],
         phone=data["phone"],
@@ -2559,181 +2544,154 @@ def save_payment_temp(request):
 
 
 @csrf_exempt
+@require_POST
 def create_paypal_order(request):
+    from decimal import Decimal, InvalidOperation
+    from home.models import Payments
+    from home.paypal_utils import create_paypal_order_api
+
     try:
-        data = json.loads(request.body.decode('utf-8'))
+        data = json.loads(request.body.decode('utf-8') or '{}')
     except Exception:
         data = {}
 
-    raw_amount = data.get("amount")
+    # Always resolve expected amount & custom_id from DB when session/exam context exists
+    amount_val = None
+    reference_id = "TTS-ORDER"
+    custom_id = "general"
+    description = "Trinity Theological Seminary Payment"
+
+    student_exam_id = data.get("student_exam_id")
+    payment_temp = request.session.get("payment_temp")
+    reg_payment_id = request.session.get("registration_payment_id")
+
+    if student_exam_id and request.user.is_authenticated:
+        student_exam = get_object_or_404(StudentsExams, id=student_exam_id)
+        existing_retest_pay = Payments.objects.filter(
+            code=f"RETEST-{student_exam.id}", deleted_at__isnull=True
+        ).first()
+        fee_source = existing_retest_pay.amount if existing_retest_pay else student_exam.retest_fee
+        amount_val = Decimal(str(round(float(fee_source or 0), 2))).quantize(Decimal("0.01"))
+        reference_id = f"RETEST-{student_exam.id}"
+        custom_id = f"retest:{student_exam.id}"
+        description = f"Retest Fee: {student_exam.exam.exam_name if student_exam.exam else 'Exam'}"
+    elif payment_temp and payment_temp.get("id"):
+        payment_obj = get_object_or_404(Payments, id=payment_temp["id"], deleted_at__isnull=True)
+        amount_val = Decimal(str(round(float(payment_obj.amount or 0), 2))).quantize(Decimal("0.01"))
+        reference_id = f"PAY-{payment_obj.id}"
+        custom_id = f"payment:{payment_obj.id}"
+        description = f"Invoice #{payment_obj.id}"
+    elif reg_payment_id:
+        payment_obj = get_object_or_404(Payments, id=reg_payment_id, deleted_at__isnull=True)
+        amount_val = Decimal(str(round(float(payment_obj.amount or 0), 2))).quantize(Decimal("0.01"))
+        reference_id = f"REG-{payment_obj.id}"
+        custom_id = f"payment:{payment_obj.id}"
+        description = "Registration Fee"
+    else:
+        raw_amount = data.get("amount")
+        try:
+            amount_val = Decimal(str(raw_amount)).quantize(Decimal("0.01"))
+        except (InvalidOperation, ValueError, TypeError):
+            return JsonResponse({"error": True, "details": "Invalid payment amount."}, status=400)
+
+    if amount_val <= Decimal("0.00"):
+        return JsonResponse({"error": True, "details": "Payable amount must be greater than zero."}, status=400)
+
     try:
-        amount_val = float(raw_amount)
-        if amount_val <= 0:
-            amount_val = 10.00
-    except (ValueError, TypeError):
-        amount_val = 10.00
-    amount = f"{amount_val:.2f}"
-
-    CLIENT_ID = getattr(settings, "PAYPAL_CLIENT_ID", "") or "sb"
-    CLIENT_SECRET = getattr(settings, "PAYPAL_CLIENT_SECRET", "") or "sb"
-
-    # 1) Get Access Token
-    token_url = "https://api-m.sandbox.paypal.com/v1/oauth2/token"
-    token_headers = {
-        "Accept": "application/json",
-        "Accept-Language": "en_US"
-    }
-    token_data = {"grant_type": "client_credentials"}
-
-    try:
-        token_response = requests.post(
-            token_url,
-            headers=token_headers,
-            data=token_data,
-            auth=(CLIENT_ID, CLIENT_SECRET),
-            timeout=10
+        ok, order_id, result = create_paypal_order_api(
+            amount_decimal=amount_val,
+            reference_id=reference_id,
+            custom_id=custom_id,
+            description=description,
         )
-        token_json = token_response.json()
-        access_token = token_json.get("access_token")
-        if not access_token:
-            logger.error(f"PayPal Auth Error: {token_json}")
-            return JsonResponse({"error": True, "details": "PayPal API authentication failed."}, status=400)
-    except Exception as e:
-        logger.error(f"PayPal Token Request Exception: {e}")
-        return JsonResponse({"error": True, "details": f"Connection error: {str(e)}"}, status=500)
+        if not ok:
+            return JsonResponse({"error": True, "details": result}, status=400)
 
-    # 2) Create Order
-    order_url = "https://api-m.sandbox.paypal.com/v2/checkout/orders"
-    order_headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {access_token}"
-    }
-
-    body = {
-        "intent": "CAPTURE",
-        "purchase_units": [
-            {
-                "amount": {
-                    "currency_code": "USD",
-                    "value": str(amount)
-                }
-            }
-        ]
-    }
-
-    try:
-        order_response = requests.post(order_url, json=body, headers=order_headers, timeout=10)
-        order_json = order_response.json()
-
-        if "id" in order_json:
-            return JsonResponse({"orderID": order_json["id"]})
-        else:
-            logger.error(f"PayPal Create Order Error: {order_json}")
-            return JsonResponse({
-                "error": True,
-                "details": order_json
-            }, status=400)
+        request.session["paypal_expected_order"] = {
+            "order_id": order_id,
+            "amount": f"{amount_val:.2f}",
+        }
+        request.session.modified = True
+        return JsonResponse({"orderID": order_id})
     except Exception as e:
         logger.error(f"PayPal Order Creation Exception: {e}")
         return JsonResponse({"error": True, "details": f"Order creation error: {str(e)}"}, status=500)
 
 
 @csrf_exempt
+@require_POST
 def capture_paypal_order(request):
+    from decimal import Decimal
+    from home.models import Payments
+    from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
+
     try:
-        data = json.loads(request.body.decode('utf-8'))
+        data = json.loads(request.body.decode('utf-8') or '{}')
     except Exception:
         data = {}
-    order_id = data.get("orderID")
+    order_id = (data.get("orderID") or "").strip()
+    if not order_id:
+        return JsonResponse({"status": "failed", "message": "Missing orderID"}, status=400)
 
-    CLIENT_ID = getattr(settings, "PAYPAL_CLIENT_ID", "") or "sb"
-    CLIENT_SECRET = getattr(settings, "PAYPAL_CLIENT_SECRET", "") or "sb"
+    payment_data = request.session.get("payment_temp")
+    if not payment_data or 'id' not in payment_data:
+        return JsonResponse({"status": "failed", "message": "No active payment session found."}, status=400)
 
-    # 1) Get Access Token
-    token_url = "https://api-m.sandbox.paypal.com/v1/oauth2/token"
-    token_headers = {
-        "Accept": "application/json",
-        "Accept-Language": "en_US"
-    }
-    token_data = {"grant_type": "client_credentials"}
+    payment_id = payment_data['id']
+    payment_obj = get_object_or_404(Payments, id=payment_id, deleted_at__isnull=True)
+    expected_amount = Decimal(str(round(float(payment_obj.amount or 0), 2))).quantize(Decimal("0.01"))
 
     try:
-        token_response = requests.post(
-            token_url,
-            headers=token_headers,
-            data=token_data,
-            auth=(CLIENT_ID, CLIENT_SECRET),
-            timeout=10
+        ok, capture_id, capture_json, err_msg = capture_and_verify_paypal_order(
+            order_id=order_id,
+            expected_amount_decimal=expected_amount,
+            expected_currency="USD",
+            idempotency_key=f"pay-{payment_obj.id}-{order_id}",
         )
-        access_token = token_response.json().get("access_token")
-        if not access_token:
-            return JsonResponse({"status": "failed", "message": "PayPal auth failed"}, status=400)
     except Exception as e:
-        logger.error(f"PayPal Auth Exception on Capture: {e}")
+        logger.error(f"PayPal Capture Exception: {e}")
         return JsonResponse({"status": "failed", "message": str(e)}, status=500)
 
-    # 2) Capture order
-    capture_url = f"https://api-m.sandbox.paypal.com/v2/checkout/orders/{order_id}/capture"
-    capture_headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {access_token}"
-    }
+    if not ok:
+        return JsonResponse({"status": "failed", "message": err_msg, "details": capture_json}, status=400)
 
-    capture_response = requests.post(capture_url, headers=capture_headers)
-    capture_json = capture_response.json()
+    try:
+        with transaction.atomic():
+            locked_payment = Payments.objects.select_for_update().get(id=payment_obj.id)
+            already_paid = locked_payment.is_paid
+            locked_payment.is_paid = True
+            record_paypal_reference_on_payment(locked_payment, order_id=order_id, capture_id=capture_id)
+            locked_payment.save()
 
-    # SUCCESS?
-    status = capture_json.get("status")
+            if locked_payment.student and not locked_payment.student.is_paid and locked_payment.student.get_balance_due() <= 0:
+                locked_payment.student.is_paid = True
+                locked_payment.student.save()
 
-    if status == "COMPLETED":
-        # Save payment in your DB here
-        try:
-            # Get payment data from session
-            payment_data = request.session.get("payment_temp")
-            if payment_data and 'id' in payment_data:
-                payment_id = payment_data['id']
-                from home.models import Payments
-                payment_obj = Payments.objects.get(id=payment_id)
-                payment_obj.is_paid = True
-                payment_obj.save()
-                
+            if locked_payment.code and locked_payment.code.startswith("RETEST-"):
                 try:
-                    send_admin_payment_notification(payment_obj)
-                    send_payment_receipt_email(payment_obj, student=payment_obj.student)
-                except Exception as e:
-                    logger.error(f"Failed to send admin/student payment notification: {e}")
+                    exam_id = int(locked_payment.code.replace("RETEST-", ""))
+                    student_exam = StudentsExams.objects.filter(id=exam_id).first()
+                    if student_exam:
+                        student_exam.retest_paid = True
+                        student_exam.is_approved = True
+                        student_exam.retest_status = 'approved'
+                        student_exam.save()
+                except Exception as retest_err:
+                    logger.error(f"Error updating retest exam status: {retest_err}")
 
-                if payment_obj.student:
-                    try:
-                        payment_obj.student.is_paid = True
-                        payment_obj.student.save()
-                    except Exception as st_err:
-                        logger.error(f"Error updating student is_paid: {st_err}")
+        if not already_paid:
+            try:
+                send_admin_payment_notification(locked_payment)
+                send_payment_receipt_email(locked_payment, student=locked_payment.student)
+            except Exception as e:
+                logger.error(f"Failed to send admin/student payment notification: {e}")
 
-                if payment_obj.code and payment_obj.code.startswith("RETEST-"):
-                    try:
-                        exam_id = payment_obj.code.replace("RETEST-", "")
-                        from home.models import StudentsExams
-                        student_exam = StudentsExams.objects.filter(id=exam_id).first()
-                        if student_exam:
-                            student_exam.retest_paid = True
-                            student_exam.is_approved = True
-                            student_exam.retest_status = 'approved'
-                            student_exam.save()
-                    except Exception as retest_err:
-                        logger.error(f"Error updating retest exam status: {retest_err}")
-
-                # Clear session
-                request.session.pop("payment_temp", None)
-            else:
-                 logger.warning("Payment completed but no session data found to update DB.")
-                 
-        except Exception as e:
-            logger.error(f"Error updating payment status: {e}")
-
-        return JsonResponse({"status": "success", "details": capture_json})
-
-    return JsonResponse({"status": "failed", "details": capture_json})
+        request.session.pop("payment_temp", None)
+        request.session.pop("paypal_expected_order", None)
+        return JsonResponse({"status": "success", "transaction_id": capture_id, "details": capture_json})
+    except Exception as e:
+        logger.error(f"Error updating payment status: {e}")
+        return JsonResponse({"status": "failed", "message": str(e)}, status=500)
 
 
 @csrf_exempt
@@ -2741,6 +2699,9 @@ def capture_paypal_order(request):
 def process_direct_payment(request):
     if request.method != "POST":
         return JsonResponse({"status": "error", "message": "Method not allowed"}, status=405)
+
+    if not getattr(settings, "ALLOW_DIRECT_PAYMENT_BYPASS", False):
+        return JsonResponse({"status": "error", "message": "Direct payment bypass is disabled."}, status=403)
 
     try:
         payment_data = request.session.get("payment_temp")
@@ -2761,17 +2722,15 @@ def process_direct_payment(request):
         if not payment_obj:
             return JsonResponse({"status": "error", "message": "No active payment found to process."}, status=400)
 
-        # Mark payment cleared
         payment_obj.is_paid = True
         payment_obj.save()
-        
+
         try:
             send_admin_payment_notification(payment_obj)
             send_payment_receipt_email(payment_obj, student=payment_obj.student)
         except Exception as e:
             logger.error(f"Failed to send admin/student payment notification: {e}")
 
-        # Mark student paid
         if payment_obj.student:
             try:
                 payment_obj.student.is_paid = True
@@ -2779,7 +2738,6 @@ def process_direct_payment(request):
             except Exception as st_err:
                 logger.error(f"Error marking student is_paid: {st_err}")
 
-        # If retest exam payment, sync StudentsExams
         if payment_obj.code and payment_obj.code.startswith("RETEST-"):
             try:
                 exam_id = payment_obj.code.replace("RETEST-", "")
@@ -2793,7 +2751,6 @@ def process_direct_payment(request):
             except Exception as retest_err:
                 logger.error(f"Error updating retest exam status: {retest_err}")
 
-        # Clear payment session
         request.session.pop("payment_temp", None)
         return JsonResponse({"status": "success", "redirect_url": "/student/payment-success/"})
 
@@ -2805,71 +2762,68 @@ def process_direct_payment(request):
 @csrf_exempt
 @login_required
 def capture_retest_payment(request):
+    from decimal import Decimal
+    from home.models import Payments
+    from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
+
     if request.method != 'POST':
         return JsonResponse({"status": "failed", "message": "Method not allowed"}, status=405)
-        
+
     try:
         data = json.loads(request.body)
-        order_id = data.get("orderID")
+        order_id = (data.get("orderID") or "").strip()
         student_exam_id = data.get("student_exam_id")
-        
+
         if not order_id or not student_exam_id:
             return JsonResponse({"status": "failed", "message": "Missing orderID or student_exam_id"}, status=400)
-            
+
         student_exam = get_object_or_404(StudentsExams, id=student_exam_id)
-        
-        # 1) Get Access Token
-        CLIENT_ID = settings.PAYPAL_CLIENT_ID
-        CLIENT_SECRET = settings.PAYPAL_CLIENT_SECRET
-        
-        token_url = "https://api-m.sandbox.paypal.com/v1/oauth2/token"
-        token_headers = {
-            "Accept": "application/json",
-            "Accept-Language": "en_US"
-        }
-        token_data = {"grant_type": "client_credentials"}
-        
-        token_response = requests.post(
-            token_url,
-            headers=token_headers,
-            data=token_data,
-            auth=(CLIENT_ID, CLIENT_SECRET)
+        existing_payment = Payments.objects.filter(
+            code=f"RETEST-{student_exam.id}", deleted_at__isnull=True
+        ).first()
+        expected_amount = Decimal(
+            str(round(float((existing_payment.amount if existing_payment else student_exam.retest_fee) or 0), 2))
+        ).quantize(Decimal("0.01"))
+
+        ok, capture_id, capture_json, err_msg = capture_and_verify_paypal_order(
+            order_id=order_id,
+            expected_amount_decimal=expected_amount,
+            expected_currency="USD",
+            idempotency_key=f"retest-{student_exam.id}-{order_id}",
         )
-        access_token = token_response.json()["access_token"]
-        
-        # 2) Capture order
-        capture_url = f"https://api-m.sandbox.paypal.com/v2/checkout/orders/{order_id}/capture"
-        capture_headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {access_token}"
-        }
-        
-        capture_response = requests.post(capture_url, headers=capture_headers)
-        capture_json = capture_response.json()
-        
-        # SUCCESS?
-        status = capture_json.get("status")
-        if status == "COMPLETED":
-            # 1. Update StudentsExams to approved and paid
+        if not ok:
+            return JsonResponse({"status": "failed", "message": err_msg, "details": capture_json}, status=400)
+
+        with transaction.atomic():
+            student_exam = StudentsExams.objects.select_for_update().get(id=student_exam.id)
+            already_paid = student_exam.retest_paid
             student_exam.retest_paid = True
             student_exam.is_approved = True
             student_exam.retest_status = 'approved'
             student_exam.save()
-            
-            # 2. Log in Payments table
-            from home.models import Payments
-            payment_obj = Payments.objects.create(
-                code=f"RETEST-{student_exam.id}",
-                name=student_exam.student.get_full_name(),
-                email=student_exam.student.email or '',
-                phone=student_exam.student.phone_number or '',
-                person_group="student",
-                amount=student_exam.retest_fee,
-                message=f"Retest payment for exam: {student_exam.exam.exam_name}",
-                is_paid=True,
-                student=student_exam.student,
-            )
-            
+
+            payment_obj = Payments.objects.select_for_update().filter(
+                code=f"RETEST-{student_exam.id}", deleted_at__isnull=True
+            ).first()
+            if not payment_obj:
+                payment_obj = Payments.objects.create(
+                    code=f"RETEST-{student_exam.id}",
+                    name=student_exam.student.get_full_name(),
+                    email=student_exam.student.email or '',
+                    phone=student_exam.student.phone_number or '',
+                    person_group="student",
+                    amount=expected_amount,
+                    message=f"Retest payment for exam: {student_exam.exam.exam_name}",
+                    is_paid=True,
+                    student=student_exam.student,
+                )
+            else:
+                payment_obj.is_paid = True
+
+            record_paypal_reference_on_payment(payment_obj, order_id=order_id, capture_id=capture_id)
+            payment_obj.save()
+
+        if not already_paid:
             try:
                 send_admin_payment_notification(payment_obj)
                 send_payment_receipt_email(
@@ -2879,10 +2833,10 @@ def capture_retest_payment(request):
                 )
             except Exception as e:
                 logger.error(f"Failed to send retest payment notifications: {e}")
-            
-            return JsonResponse({"status": "success", "details": capture_json})
-            
-        return JsonResponse({"status": "failed", "details": capture_json}, status=400)
+
+        request.session.pop("paypal_expected_order", None)
+        return JsonResponse({"status": "success", "transaction_id": capture_id, "details": capture_json})
+
     except Exception as e:
         logger.error(f"Error capturing retest payment: {e}")
         return JsonResponse({"status": "error", "message": str(e)}, status=500)
@@ -3266,8 +3220,12 @@ def student_application_success(request, student_id):
 
 @login_required
 def student_inactive(request):
+    from menu.views import sync_retest_payments_in_db
+    from home.paypal_utils import get_paypal_api_config
+    sync_retest_payments_in_db()
+
     try:
-        student = Students.objects.filter(user=request.user).first()
+        student = Students.objects.select_related("course_applied").filter(user=request.user).first()
     except Exception as e:
         logger.error(f"Failed to fetch student in inactive view: {e}")
         student = None
@@ -3276,42 +3234,205 @@ def student_inactive(request):
         messages.error(request, "Student profile not found.")
         return redirect("signin")
 
+    summary = student.get_financial_summary()
+
+    if not student.is_paid and summary["balance_due"] <= 0:
+        student.is_paid = True
+        student.save()
+
     # If the student is active and paid, redirect them to dashboard
     if student.is_paid and student.active:
         return redirect("student_home")
 
-    # If the student has not paid, redirect to payment screen
-    if not student.is_paid:
-        from home.models import Payments, StudentsSubjects
-        payment = Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True).first()
-        if payment:
-            balance_due = float(payment.amount or 0)
-        else:
-            balance_due = student.get_balance_due()
-            
-            if balance_due > 0:
-                payment = Payments.objects.create(
-                    name=f"{student.first_name} {student.last_name or ''}".strip(),
-                    email=student.email,
-                    phone=student.phone_number,
-                    person_group="student",
-                    amount=balance_due,
-                    is_paid=False,
-                    student=student
-                )
-        
-        if payment and balance_due > 0:
-            request.session['registration_payment_id'] = payment.id
-            messages.warning(request, f"Please complete your registration payment of ${balance_due:.2f} to proceed.")
-            return redirect('registration_payment')
-        else:
+    _, client_id, client_secret = get_paypal_api_config()
+
+    context = {
+        "student": student,
+        "outstanding_items": summary["outstanding_items"],
+        "payments": summary["payments"],
+        "total_fee_expected": summary["total_fee_expected"],
+        "discount": summary["discount"],
+        "total_paid": summary["total_paid"],
+        "balance_due": summary["balance_due"],
+        "PAYPAL_CLIENT_ID": client_id,
+        "paypal_configured": bool(client_id and client_secret),
+    }
+    return render(request, "student/inactive.html", context)
+
+
+@login_required
+@require_POST
+def inactive_create_paypal_order(request):
+    """Create a PayPal v2 order using server-verified outstanding amounts only."""
+    from decimal import Decimal
+    from home.paypal_utils import create_paypal_order_api
+
+    student = Students.objects.filter(user=request.user).first()
+    if not student:
+        return JsonResponse({"error": True, "message": "Student profile not found."}, status=404)
+
+    try:
+        data = json.loads(request.body.decode("utf-8") or "{}")
+    except Exception:
+        return JsonResponse({"error": True, "message": "Invalid JSON payload."}, status=400)
+
+    item_keys = data.get("item_keys")
+    if not isinstance(item_keys, list) or not item_keys:
+        return JsonResponse({"error": True, "message": "Please select at least one pending payment item."}, status=400)
+
+    resolved_payments = []
+    seen_ids = set()
+    for raw_key in item_keys:
+        payment = student.resolve_or_create_outstanding_payment(raw_key)
+        if payment and payment.id not in seen_ids and not payment.is_paid and float(payment.amount or 0) > 0:
+            seen_ids.add(payment.id)
+            resolved_payments.append(payment)
+
+    if not resolved_payments:
+        return JsonResponse({"error": True, "message": "No valid unpaid payment items found."}, status=400)
+
+    total_amount = sum(
+        Decimal(str(round(float(p.amount or 0), 2))) for p in resolved_payments
+    ).quantize(Decimal("0.01"))
+
+    if total_amount <= Decimal("0.00"):
+        return JsonResponse({"error": True, "message": "Total payable amount must be greater than zero."}, status=400)
+
+    payment_ids = [p.id for p in resolved_payments]
+    try:
+        ok, order_id, result = create_paypal_order_api(
+            amount_decimal=total_amount,
+            reference_id=f"STU-{student.id}",
+            custom_id=f"student:{student.id}:items:{','.join(str(pid) for pid in payment_ids)}",
+            description=f"Trinity Theological Seminary Tuition/Fees ({len(payment_ids)} item(s))",
+        )
+    except Exception as e:
+        logger.error(f"Inactive PayPal order creation exception: {e}")
+        return JsonResponse({"error": True, "message": "Unable to reach PayPal right now."}, status=502)
+
+    if not ok:
+        msg = result if isinstance(result, str) else "Failed to create PayPal order."
+        return JsonResponse({"error": True, "message": msg}, status=400)
+
+    request.session["inactive_paypal_checkout"] = {
+        "order_id": order_id,
+        "student_id": student.id,
+        "payment_ids": payment_ids,
+        "expected_amount": f"{total_amount:.2f}",
+    }
+    request.session.modified = True
+
+    return JsonResponse({"orderID": order_id, "amount": f"{total_amount:.2f}"})
+
+
+@login_required
+@require_POST
+def inactive_capture_paypal_order(request):
+    """Capture and strictly verify PayPal payment before marking student invoices paid."""
+    from decimal import Decimal
+    from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
+
+    student = Students.objects.filter(user=request.user).first()
+    if not student:
+        return JsonResponse({"status": "failed", "message": "Student profile not found."}, status=404)
+
+    try:
+        data = json.loads(request.body.decode("utf-8") or "{}")
+    except Exception:
+        return JsonResponse({"status": "failed", "message": "Invalid JSON payload."}, status=400)
+
+    order_id = (data.get("orderID") or "").strip()
+    if not order_id:
+        return JsonResponse({"status": "failed", "message": "Missing PayPal orderID."}, status=400)
+
+    checkout = request.session.get("inactive_paypal_checkout")
+    if (
+        not checkout
+        or checkout.get("student_id") != student.id
+        or checkout.get("order_id") != order_id
+        or not checkout.get("payment_ids")
+    ):
+        logger.warning(f"Inactive PayPal session/order mismatch for student {student.id}, order {order_id}")
+        return JsonResponse({"status": "failed", "message": "Checkout session expired or does not match this order."}, status=400)
+
+    expected_value = Decimal(str(checkout["expected_amount"])).quantize(Decimal("0.01"))
+    try:
+        ok, capture_id, _, err_msg = capture_and_verify_paypal_order(
+            order_id=order_id,
+            expected_amount_decimal=expected_value,
+            expected_currency="USD",
+            idempotency_key=f"capture-{student.id}-{order_id}",
+        )
+    except Exception as e:
+        logger.error(f"Inactive PayPal capture request exception for student {student.id}: {e}")
+        return JsonResponse({"status": "failed", "message": "Unable to verify payment with PayPal."}, status=502)
+
+    if not ok:
+        return JsonResponse({"status": "failed", "message": err_msg}, status=400)
+
+    paid_payments = []
+    with transaction.atomic():
+        locked_payments = list(
+            Payments.objects.select_for_update().filter(
+                id__in=checkout["payment_ids"],
+                student=student,
+                deleted_at__isnull=True,
+            )
+        )
+        if len(locked_payments) != len(checkout["payment_ids"]):
+            return JsonResponse({"status": "failed", "message": "One or more payment items no longer exist."}, status=400)
+
+        unpaid_locked = [p for p in locked_payments if not p.is_paid]
+        if not unpaid_locked:
+            request.session.pop("inactive_paypal_checkout", None)
+            return JsonResponse({"status": "success", "transaction_id": capture_id, "amount": f"{expected_value:.2f}"})
+
+        current_sum = sum(
+            Decimal(str(round(float(p.amount or 0), 2))) for p in unpaid_locked
+        ).quantize(Decimal("0.01"))
+        if current_sum != expected_value:
+            logger.error(
+                f"Inactive DB amount changed during PayPal checkout for student {student.id}: "
+                f"db={current_sum}, expected={expected_value}"
+            )
+            return JsonResponse({"status": "failed", "message": "Invoice amount changed during checkout."}, status=400)
+
+        for payment_obj in unpaid_locked:
+            payment_obj.is_paid = True
+            record_paypal_reference_on_payment(payment_obj, order_id=order_id, capture_id=capture_id)
+            payment_obj.save()
+            paid_payments.append(payment_obj)
+
+            if payment_obj.code and payment_obj.code.startswith("RETEST-"):
+                try:
+                    exam_id = int(payment_obj.code.split("-", 1)[1])
+                    student_exam = StudentsExams.objects.filter(id=exam_id).first()
+                    if student_exam:
+                        student_exam.retest_paid = True
+                        student_exam.is_approved = True
+                        student_exam.retest_status = "approved"
+                        student_exam.save()
+                except Exception as retest_err:
+                    logger.error(f"Error updating retest exam status on inactive PayPal capture: {retest_err}")
+
+        if not student.is_paid and student.get_balance_due() <= 0:
             student.is_paid = True
             student.save()
-            if student.active:
-                return redirect("student_home")
 
-    # Render the inactive view
-    return render(request, "student/inactive.html", {"student": student})
+    request.session.pop("inactive_paypal_checkout", None)
+
+    for payment_obj in paid_payments:
+        try:
+            send_admin_payment_notification(payment_obj)
+            send_payment_receipt_email(payment_obj, student=student)
+        except Exception as notify_err:
+            logger.error(f"Failed sending notifications for inactive PayPal payment {payment_obj.id}: {notify_err}")
+
+    return JsonResponse({
+        "status": "success",
+        "transaction_id": capture_id,
+        "amount": f"{expected_value:.2f}",
+    })
 
 
 @login_required

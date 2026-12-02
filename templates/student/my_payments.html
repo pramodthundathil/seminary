@@ -317,11 +317,15 @@
                                 <span class="font-weight-bold text-dark d-block">{{ p.name }}</span>
                                 <span class="text-muted small">
                                     {% if p.subjects_id %}
-                                    Subject Tuition: <strong>{{ p.subjects_id.subject_name }}</strong>
+                                    Subject Tuition: <strong>{{ p.subjects_id.subject_name }}</strong>{% if p.message %}<br><span class="text-muted">{{ p.message }}</span>{% endif %}
                                     {% elif p.code and "RETEST" in p.code %}
                                     Retest Exam: <strong>{{ p.message }}</strong>
+                                    {% elif p.code == "ADMIN_FEE" %}
+                                    Additional / Admin Fee: <strong>{{ p.message|default:"Additional Fee" }}</strong>
+                                    {% elif p.code == "STUDENT_PAY" %}
+                                    Online / Direct Payment{% if p.message %}: <strong>{{ p.message }}</strong>{% endif %}
                                     {% else %}
-                                    General Program Registration Fees
+                                    General Program Registration Fees{% if p.message %}<br><span class="text-muted">{{ p.message }}</span>{% endif %}
                                     {% endif %}
                                 </span>
                             </td>
@@ -344,9 +348,15 @@
                             </td>
                             <td>
                                 {% if not p.is_paid %}
-                                <a href="{% url 'student_repay_invoice' p.id %}" class="btn btn-sm text-white font-weight-bold px-3 py-1 d-inline-flex align-items-center gap-1 shadow-sm" style="background: var(--gradient-primary); border-radius: 20px; font-size: 0.8rem; border: none; text-decoration: none;">
-                                    <i class="bi bi-arrow-repeat"></i> Pay Again
-                                </a>
+                                    {% if p.amount > 0 %}
+                                    <a href="{% url 'student_repay_invoice' p.id %}" class="btn btn-sm text-white font-weight-bold px-3 py-1 d-inline-flex align-items-center gap-1 shadow-sm" style="background: var(--gradient-primary); border-radius: 20px; font-size: 0.8rem; border: none; text-decoration: none;">
+                                        <i class="bi bi-arrow-repeat"></i> Pay Again
+                                    </a>
+                                    {% else %}
+                                    <span class="text-success small d-inline-flex align-items-center gap-1">
+                                        <i class="bi bi-tag-fill"></i> Covered / Waived
+                                    </span>
+                                    {% endif %}
                                 {% else %}
                                 <span class="text-muted small d-inline-flex align-items-center gap-1">
                                     <i class="bi bi-check-circle-fill text-success"></i> Paid

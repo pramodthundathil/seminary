@@ -546,7 +546,12 @@ def signin(request):
                 if student:
                     if not student.is_paid:
                         # Look for existing unpaid registration payment
-                        payment = Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True).first()
+                        payment = (
+                            Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
+                            .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
+                            .exclude(code__startswith='RETEST-')
+                            .first()
+                        )
                         
                         if payment:
                             balance_due = float(payment.amount or 0)
@@ -1341,7 +1346,12 @@ def registration_payment(request):
         # Self-healing check for logged-in student who direct-navigates
         student = Students.objects.filter(user=request.user).first()
         if student and not student.is_paid:
-            payment = Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True).first()
+            payment = (
+                Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
+                .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
+                .exclude(code__startswith='RETEST-')
+                .first()
+            )
             if payment:
                 balance_due = float(payment.amount or 0)
             else:
@@ -1385,11 +1395,13 @@ def registration_payment(request):
     return render(request, "site_pages/registration_payment.html", context)
 
 @csrf_exempt
+@require_POST
 def capture_registration_payment(request):
-    import json
+    from decimal import Decimal
+    from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
     try:
         data = json.loads(request.body)
-        order_id = data.get("orderID")
+        order_id = (data.get("orderID") or "").strip()
         if not order_id:
             return JsonResponse({"status": "failed", "message": "Order ID missing"}, status=400)
 
@@ -1397,83 +1409,64 @@ def capture_registration_payment(request):
         if not payment_id:
             return JsonResponse({"status": "failed", "message": "No pending payment session"}, status=400)
 
-        payment_obj = get_object_or_404(Payments, id=payment_id)
+        payment_obj = get_object_or_404(Payments, id=payment_id, deleted_at__isnull=True)
+        expected_amount = Decimal(str(round(float(payment_obj.amount or 0), 2))).quantize(Decimal("0.01"))
 
-        # 1) PayPal API Credentials
-        CLIENT_ID = settings.PAYPAL_CLIENT_ID
-        CLIENT_SECRET = settings.PAYPAL_CLIENT_SECRET
-
-        # Get Access Token from PayPal Sandbox
-        token_url = "https://api-m.sandbox.paypal.com/v1/oauth2/token"
-        token_headers = {
-            "Accept": "application/json",
-            "Accept-Language": "en_US"
-        }
-        token_data = {"grant_type": "client_credentials"}
-        token_response = requests.post(
-            token_url,
-            headers=token_headers,
-            data=token_data,
-            auth=(CLIENT_ID, CLIENT_SECRET),
-            timeout=10
+        ok, capture_id, capture_json, err_msg = capture_and_verify_paypal_order(
+            order_id=order_id,
+            expected_amount_decimal=expected_amount,
+            expected_currency="USD",
+            idempotency_key=f"reg-{payment_obj.id}-{order_id}",
         )
-        access_token = token_response.json()["access_token"]
+        if not ok:
+            return JsonResponse({"status": "failed", "message": err_msg or "PayPal capture did not complete"}, status=400)
 
-        # Capture Order
-        capture_url = f"https://api-m.sandbox.paypal.com/v2/checkout/orders/{order_id}/capture"
-        capture_headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {access_token}"
-        }
-        capture_response = requests.post(capture_url, headers=capture_headers, timeout=10)
-        capture_json = capture_response.json()
-        status = capture_json.get("status")
+        with transaction.atomic():
+            locked_payment = Payments.objects.select_for_update().get(id=payment_obj.id)
+            already_paid = locked_payment.is_paid
+            locked_payment.is_paid = True
+            record_paypal_reference_on_payment(locked_payment, order_id=order_id, capture_id=capture_id)
+            locked_payment.save()
 
-        if status == "COMPLETED":
-            with transaction.atomic():
-                payment_obj.is_paid = True
-                payment_obj.save()
+            redirect_url = "/"
 
-                redirect_url = "/"
+            if locked_payment.student:
+                student = locked_payment.student
+                student.is_paid = True
+                student.save()
 
-                if payment_obj.student:
-                    student = payment_obj.student
-                    student.is_paid = True
-                    student.save()
-
-                    # Send Official Receipt Email to Student
+                if not already_paid:
                     try:
-                        send_payment_receipt_email(payment_obj, student=student, is_registration=True)
+                        send_payment_receipt_email(locked_payment, student=student, is_registration=True)
                     except Exception as e:
                         logger.error(f"Failed to send student confirmation email: {e}")
 
-                    # Send Email to Admin (admin@mytts.org)
                     notify_admin_payment(
-                        payment_obj,
+                        locked_payment,
                         payment_status="Paid (Student Registration)",
                         extra_details=[
                             ("Course", student.course_applied.course_name if student.course_applied else "N/A"),
                         ],
                     )
 
-                    if request.user.is_authenticated:
-                        redirect_url = "/student/"
-                    else:
-                        redirect_url = f"/student/application/success/{student.student_id}/"
+                if request.user.is_authenticated:
+                    redirect_url = "/student/"
+                else:
+                    redirect_url = f"/student/application/success/{student.student_id}/"
 
-                elif payment_obj.church_admin:
-                    church_admin = payment_obj.church_admin
-                    church_admin.is_paid = True
-                    church_admin.save()
+            elif locked_payment.church_admin:
+                church_admin = locked_payment.church_admin
+                church_admin.is_paid = True
+                church_admin.save()
 
-                    # Send Official Receipt & Welcome Email to Church Admin
+                if not already_paid:
                     try:
-                        send_payment_receipt_email(payment_obj, church_admin=church_admin, is_registration=True)
+                        send_payment_receipt_email(locked_payment, church_admin=church_admin, is_registration=True)
                     except Exception as e:
                         logger.error(f"Failed to send church admin confirmation email: {e}")
 
                     notify_admin_payment(
-                        payment_obj,
+                        locked_payment,
                         payment_status="Paid (Church Admin Registration)",
                         extra_details=[
                             ("Church Name", church_admin.name_of_church or "N/A"),
@@ -1481,21 +1474,156 @@ def capture_registration_payment(request):
                         ],
                     )
 
-                    if request.user.is_authenticated:
-                        redirect_url = "/church-admin/dashboard/"
-                    else:
-                        redirect_url = f"/church-admin/success/{church_admin.student.student_id}/"
+                if request.user.is_authenticated:
+                    redirect_url = "/church-admin/dashboard/"
+                else:
+                    redirect_url = f"/church-admin/success/{church_admin.student.student_id}/"
 
-                # Clear session payment ID
-                request.session.pop("registration_payment_id", None)
-                
-                return JsonResponse({"status": "success", "redirect_url": redirect_url})
-        else:
-            return JsonResponse({"status": "failed", "message": "PayPal capture did not complete"}, status=400)
+            request.session.pop("registration_payment_id", None)
+            request.session.pop("paypal_expected_order", None)
+
+            return JsonResponse({"status": "success", "redirect_url": redirect_url, "transaction_id": capture_id})
 
     except Exception as e:
         logger.error(f"Error capturing registration payment: {e}")
         return JsonResponse({"status": "failed", "message": str(e)}, status=500)
+
+
+@csrf_exempt
+@require_POST
+def paypal_webhook(request):
+    """Receive and cryptographically verify PayPal webhook notifications."""
+    from decimal import Decimal, InvalidOperation
+    from home.models import StudentsExams
+    from home.paypal_utils import verify_paypal_webhook_signature, record_paypal_reference_on_payment
+    from home.emails import send_admin_notification
+
+    try:
+        event = json.loads(request.body.decode("utf-8") or "{}")
+    except Exception:
+        return JsonResponse({"status": "invalid payload"}, status=400)
+
+    if not verify_paypal_webhook_signature(request.headers, event):
+        logger.warning("Rejected unverified PayPal webhook event type=%s", event.get("event_type"))
+        return JsonResponse({"status": "invalid signature"}, status=400)
+
+    event_type = event.get("event_type", "")
+    resource = event.get("resource") or {}
+    capture_id = resource.get("id")
+    order_id = ((resource.get("supplementary_data") or {}).get("related_ids") or {}).get("order_id")
+    custom_id = (resource.get("custom_id") or "").strip()
+
+    if event_type == "PAYMENT.CAPTURE.COMPLETED":
+        amount_obj = resource.get("amount") or {}
+        currency = amount_obj.get("currency_code")
+        try:
+            captured_val = Decimal(str(amount_obj.get("value"))).quantize(Decimal("0.01"))
+        except (InvalidOperation, TypeError):
+            return JsonResponse({"status": "ignored", "reason": "invalid amount"}, status=200)
+
+        if currency != "USD":
+            logger.warning("PayPal webhook non-USD currency=%s for capture=%s", currency, capture_id)
+            return JsonResponse({"status": "ignored", "reason": "non-USD"}, status=200)
+
+        payment_ids = []
+        retest_exam_id = None
+        if custom_id.startswith("student:") and ":items:" in custom_id:
+            try:
+                items_part = custom_id.split(":items:", 1)[1]
+                payment_ids = [int(x) for x in items_part.split(",") if x.isdigit()]
+            except Exception:
+                payment_ids = []
+        elif custom_id.startswith("payment:"):
+            pid_part = custom_id.split(":", 1)[1]
+            if pid_part.isdigit():
+                payment_ids = [int(pid_part)]
+        elif custom_id.startswith("retest:"):
+            eid_part = custom_id.split(":", 1)[1]
+            if eid_part.isdigit():
+                retest_exam_id = int(eid_part)
+
+        newly_paid = []
+        with transaction.atomic():
+            if retest_exam_id:
+                se = StudentsExams.objects.select_for_update().filter(id=retest_exam_id).first()
+                if se and not se.retest_paid:
+                    p = Payments.objects.select_for_update().filter(code=f"RETEST-{se.id}", deleted_at__isnull=True).first()
+                    expected = Decimal(str(round(float((p.amount if p else se.retest_fee) or 0), 2))).quantize(Decimal("0.01"))
+                    if expected == captured_val:
+                        se.retest_paid = True
+                        se.is_approved = True
+                        se.retest_status = "approved"
+                        se.save()
+                        if not p:
+                            p = Payments.objects.create(
+                                code=f"RETEST-{se.id}",
+                                name=se.student.get_full_name(),
+                                email=se.student.email or "",
+                                phone=se.student.phone_number or "",
+                                person_group="student",
+                                amount=expected,
+                                message=f"Retest payment for exam: {se.exam.exam_name}",
+                                is_paid=True,
+                                student=se.student,
+                            )
+                        else:
+                            p.is_paid = True
+                        record_paypal_reference_on_payment(p, order_id=order_id, capture_id=capture_id)
+                        p.save()
+                        newly_paid.append(p)
+            elif payment_ids:
+                locked = list(
+                    Payments.objects.select_for_update().filter(id__in=payment_ids, deleted_at__isnull=True)
+                )
+                unpaid = [p for p in locked if not p.is_paid]
+                if unpaid:
+                    unpaid_sum = sum(
+                        Decimal(str(round(float(p.amount or 0), 2))) for p in unpaid
+                    ).quantize(Decimal("0.01"))
+                    if unpaid_sum == captured_val:
+                        for p in unpaid:
+                            p.is_paid = True
+                            record_paypal_reference_on_payment(p, order_id=order_id, capture_id=capture_id)
+                            p.save()
+                            newly_paid.append(p)
+                            if p.code and p.code.startswith("RETEST-"):
+                                eid = p.code.split("-", 1)[1]
+                                if eid.isdigit():
+                                    StudentsExams.objects.filter(id=int(eid)).update(
+                                        retest_paid=True, is_approved=True, retest_status="approved"
+                                    )
+                            if p.student and not p.student.is_paid and p.student.get_balance_due() <= 0:
+                                p.student.is_paid = True
+                                p.student.save()
+                            if p.church_admin and not p.church_admin.is_paid:
+                                p.church_admin.is_paid = True
+                                p.church_admin.save()
+
+        for p in newly_paid:
+            try:
+                send_payment_receipt_email(p, student=p.student, church_admin=p.church_admin)
+                notify_admin_payment(p, payment_status="Paid via PayPal Webhook")
+            except Exception as notify_err:
+                logger.error("Webhook notification error for payment %s: %s", p.id, notify_err)
+
+    elif event_type in ("PAYMENT.CAPTURE.DENIED", "PAYMENT.CAPTURE.REFUNDED", "PAYMENT.CAPTURE.REVERSED"):
+        logger.warning("PayPal webhook alert event=%s capture=%s custom_id=%s", event_type, capture_id, custom_id)
+        try:
+            send_admin_notification(
+                subject=f"PayPal Alert: {event_type}",
+                title=f"PayPal Event: {event_type}",
+                subtitle="A PayPal payment requires administrative review.",
+                details=[
+                    ("Event Type", event_type),
+                    ("Capture ID", capture_id or "N/A"),
+                    ("Order ID", order_id or "N/A"),
+                    ("Custom Reference", custom_id or "N/A"),
+                ],
+            )
+        except Exception as e:
+            logger.error("Failed sending webhook alert email: %s", e)
+
+    return JsonResponse({"status": "ok"})
 
 
 from django.views.decorators.csrf import csrf_exempt

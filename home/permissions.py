@@ -18,7 +18,12 @@ def student_only(view_func):
         if student:
             # 1. If payment is not done, check balance and redirect to payment screen
             if not student.is_paid:
-                payment = Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True).first()
+                payment = (
+                    Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
+                    .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
+                    .exclude(code__startswith='RETEST-')
+                    .first()
+                )
                 if payment:
                     balance_due = float(payment.amount or 0)
                 else:
@@ -71,7 +76,12 @@ def student_or_church_user(view_func):
             if student:
                 # 1. If payment is not done, check balance and redirect to payment screen
                 if not student.is_paid:
-                    payment = Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True).first()
+                    payment = (
+                    Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
+                    .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
+                    .exclude(code__startswith='RETEST-')
+                    .first()
+                )
                     if payment:
                         balance_due = float(payment.amount or 0)
                     else:

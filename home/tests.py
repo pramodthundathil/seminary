@@ -1029,3 +1029,580 @@ class AdminEmailNotificationSystemTests(TestCase):
         self.assertNotEqual(self.church_admin.is_paid, initial_paid)
         self.assertEqual(len(self._admin_emails()), 1)
         self.assertIn("Church Admin Payment Status", self._admin_emails()[0].subject)
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    ADMIN_EMAIL="admin@mytts.org",
+    DEFAULT_FROM_EMAIL="mytrinitytheologicalseminary@gmail.com",
+    SITE_URL="https://mytts.org/",
+    PASSWORD_HASHERS=["django.contrib.auth.hashers.PBKDF2PasswordHasher"],
+)
+class StudentPaymentLedgerTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.role_student = Roles.objects.create(name="Student", guard_name="web")
+        self.role_admin = Roles.objects.create(name="Admin", guard_name="web")
+
+        self.admin_user = Users.objects.create(
+            name="Super Admin",
+            email="admin@mytts.org",
+            username="admin@mytts.org",
+            is_active=True,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.admin_user.set_password("secret123")
+        self.admin_user.save()
+        RoleUsers.objects.create(user=self.admin_user, role=self.role_admin)
+
+        self.language = Languages.objects.create(
+            language_name="English",
+            status=True,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+        self.qualification = Qualifications.objects.create(
+            qualification_name="Master",
+            display_order=1,
+            status=True,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+        self.branch = Branches.objects.create(
+            branch_name="Main",
+            branch_code="MAIN",
+            is_associate_degree=True,
+            status=True,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+        self.course_free = Courses.objects.create(
+            course_code="MDIV",
+            course_name="Master of Divinity (M.Div.)",
+            highest_qualification=self.qualification,
+            credit_hours=90,
+            fees=None,
+            status=1,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+        self.subject_paid = Subjects.objects.create(
+            subject_code="SUB100",
+            subject_name="Biblical Greek",
+            branches=self.branch,
+            no_of_exams=1,
+            class_hours=Decimal("10.00"),
+            fees=100.0,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+
+        self.student_user = Users.objects.create(
+            name="Pramod Student",
+            email="pramod@example.com",
+            username="pramod@example.com",
+            is_active=True,
+        )
+        self.student_user.set_password("secret123")
+        self.student_user.save()
+        RoleUsers.objects.create(user=self.student_user, role=self.role_student)
+
+        self.student = Students.objects.create(
+            student_id="TTSMDIV123",
+            user=self.student_user,
+            first_name="Pramod",
+            last_name="Test",
+            email="pramod@example.com",
+            timezone="UTC",
+            language=self.language,
+            course_applied=self.course_free,
+            status=True,
+            active=True,
+            is_paid=True,
+        )
+
+    def test_admin_fee_not_double_counted_in_admin_and_student_views(self):
+        self.client.force_login(self.admin_user)
+        res = self.client.post(
+            reverse("admin_add_student_fee", args=[self.student.id]),
+            {"add_mode": "new", "amount": "9000.00", "reason": "Graduation fee"},
+        )
+        self.assertEqual(res.status_code, 302)
+
+        summary = self.student.get_financial_summary()
+        self.assertEqual(summary["course_fee"], 0.0)
+        self.assertEqual(summary["admin_fees_total"], 9000.0)
+        self.assertEqual(summary["total_fee_expected"], 9000.0)
+        self.assertEqual(summary["balance_due"], 9000.0)
+        self.assertEqual(len(summary["payments"]), 1)
+
+        admin_res = self.client.get(reverse("student_detail", args=[self.student.id]))
+        self.assertEqual(admin_res.status_code, 200)
+        self.assertEqual(admin_res.context["total_fee_expected"], 9000.0)
+        self.assertEqual(admin_res.context["balance_due"], 9000.0)
+        self.assertContains(admin_res, "Graduation fee")
+        self.assertNotContains(admin_res, "$18000.00")
+
+        self.client.force_login(self.student_user)
+        stu_res = self.client.get(reverse("student_my_payments"))
+        self.assertEqual(stu_res.status_code, 200)
+        self.assertEqual(stu_res.context["total_fee_expected"], 9000.0)
+        self.assertEqual(stu_res.context["balance_due"], 9000.0)
+        self.assertContains(stu_res, "Graduation fee")
+        self.assertNotContains(stu_res, "$18000.00")
+
+    def test_add_fee_new_vs_existing_and_discount_with_item_selection_and_reason(self):
+        self.client.force_login(self.admin_user)
+        # 1. Add new fee row ($9000)
+        self.client.post(
+            reverse("admin_add_student_fee", args=[self.student.id]),
+            {"add_mode": "new", "amount": "9000.00", "reason": "Graduation fee"},
+        )
+        p1 = Payments.objects.filter(student=self.student, code="ADMIN_FEE").first()
+        self.assertIsNotNone(p1)
+
+        # 2. Add to existing payment ($500)
+        self.client.post(
+            reverse("admin_add_student_fee", args=[self.student.id]),
+            {
+                "add_mode": "existing",
+                "target_payment_id": f"payment:{p1.id}",
+                "amount": "500.00",
+                "reason": "Late processing fee",
+            },
+        )
+        p1.refresh_from_db()
+        self.assertEqual(p1.amount, Decimal("9500.00"))
+        self.assertIn("Added $500.00: Late processing fee", p1.message)
+        self.assertEqual(Payments.objects.filter(student=self.student).count(), 1)
+
+        # 3. Add a second new row ($300) and assign a paid subject ($100)
+        self.client.post(
+            reverse("admin_add_student_fee", args=[self.student.id]),
+            {"add_mode": "new", "amount": "300.00", "reason": "Library fee"},
+        )
+        p2 = Payments.objects.filter(student=self.student, message="Library fee").first()
+        self.assertIsNotNone(p2)
+
+        StudentsSubjects.objects.create(
+            student=self.student,
+            subject=self.subject_paid,
+            is_approved=True,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+
+        # 4. Missing reason should fail validation
+        res_no_reason = self.client.post(
+            reverse("manual_apply_discount", args=[self.student.id]),
+            {"payment_items": [f"payment:{p1.id}"], "discount_amount": "500.00", "discount_reason": ""},
+        )
+        self.assertEqual(res_no_reason.status_code, 302)
+        p1.refresh_from_db()
+        self.assertEqual(p1.amount, Decimal("9500.00"))
+
+        # 5. Apply discount across multiple selected items (p2 $300 + subject $100) with reason
+        res_disc = self.client.post(
+            reverse("manual_apply_discount", args=[self.student.id]),
+            {
+                "payment_items": [f"payment:{p2.id}", f"subject:{self.subject_paid.id}"],
+                "discount_percent": "50",
+                "discount_reason": "Merit Scholarship",
+            },
+        )
+        self.assertEqual(res_disc.status_code, 302)
+        p2.refresh_from_db()
+        self.assertEqual(p2.amount, Decimal("150.00"))
+        self.assertIn("Reason: Merit Scholarship", p2.message)
+
+        p_sub = Payments.objects.filter(student=self.student, subjects_id=self.subject_paid).first()
+        self.assertIsNotNone(p_sub)
+        self.assertEqual(p_sub.amount, Decimal("50.00"))
+        self.assertIn("Reason: Merit Scholarship", p_sub.message)
+
+        # Totals check: 9500 + 300 + 100 = 9900 expected; discount = 150 + 50 = 200; balance = 9700
+        summary = self.student.get_financial_summary()
+        self.assertEqual(summary["total_fee_expected"], 9900.0)
+        self.assertEqual(summary["discount"], 200.0)
+        self.assertEqual(summary["balance_due"], 9700.0)
+
+        # 6. Adding to an already-discounted payment keeps Original & discount accurate
+        self.client.post(
+            reverse("admin_add_student_fee", args=[self.student.id]),
+            {
+                "add_mode": "existing",
+                "target_payment_id": f"payment:{p2.id}",
+                "amount": "50.00",
+                "reason": "Reprint fee",
+            },
+        )
+        p2.refresh_from_db()
+        self.assertEqual(p2.amount, Decimal("200.00"))
+        summary_after = self.student.get_financial_summary()
+        self.assertEqual(summary_after["total_fee_expected"], 9950.0)
+        self.assertEqual(summary_after["discount"], 200.0)
+        self.assertEqual(summary_after["balance_due"], 9750.0)
+
+        # 6b. Revert discount on p2 (restores 300 + 50 = 350 and clears its discount)
+        res_revert = self.client.post(
+            reverse("manual_revert_discount", args=[self.student.id, p2.id]),
+        )
+        self.assertEqual(res_revert.status_code, 302)
+        p2.refresh_from_db()
+        self.assertEqual(p2.amount, Decimal("350.00"))
+        self.assertNotIn("Discount applied:", p2.message)
+        self.assertIn("Added $50.00: Reprint fee", p2.message)
+        summary_reverted = self.student.get_financial_summary()
+        self.assertEqual(summary_reverted["total_fee_expected"], 9950.0)
+        self.assertEqual(summary_reverted["discount"], 50.0)
+        self.assertEqual(summary_reverted["balance_due"], 9900.0)
+
+        # Re-apply $150 discount on p2 so step 7 offline payment assertions remain identical
+        self.client.post(
+            reverse("manual_apply_discount", args=[self.student.id]),
+            {
+                "payment_items": [f"payment:{p2.id}"],
+                "discount_amount": "150.00",
+                "discount_reason": "Re-applied Scholarship",
+            },
+        )
+        p2.refresh_from_db()
+        self.assertEqual(p2.amount, Decimal("200.00"))
+
+        # 7. Log Offline Payment selecting specific payment items (p2 $200 and p_sub $50)
+        res_offline = self.client.post(
+            reverse("manual_mark_paid", args=[self.student.id]),
+            {
+                "payment_items": [f"payment:{p2.id}", f"payment:{p_sub.id}"],
+                "payment_note": "Cash #501",
+            },
+        )
+        self.assertEqual(res_offline.status_code, 302)
+        p1.refresh_from_db()
+        p2.refresh_from_db()
+        p_sub.refresh_from_db()
+        self.assertFalse(p1.is_paid)
+        self.assertTrue(p2.is_paid)
+        self.assertTrue(p_sub.is_paid)
+        self.assertIn("Manually marked paid: Cash #501", p2.message)
+
+        summary_paid = self.student.get_financial_summary()
+        self.assertEqual(summary_paid["total_paid"], 250.0)
+        self.assertEqual(summary_paid["balance_due"], 9500.0)
+
+    @override_settings(PAYPAL_CLIENT_ID="test-client-id", PAYPAL_CLIENT_SECRET="test-client-secret")
+    def test_inactive_page_secure_paypal_order_and_capture(self):
+        # Make student inactive with two pending fees
+        self.student.active = False
+        self.student.is_paid = True
+        self.student.save()
+
+        fee1 = Payments.objects.create(
+            student=self.student,
+            code="ADMIN_FEE",
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("4500.00"),
+            message="Graduation fee",
+            is_paid=False,
+        )
+        fee2 = Payments.objects.create(
+            student=self.student,
+            code="ADMIN_FEE",
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("150.00"),
+            message="Registration fee",
+            is_paid=False,
+        )
+
+        # Unauthenticated request must redirect
+        anon_res = self.client.post(
+            reverse("inactive_create_paypal_order"),
+            data=json.dumps({"item_keys": [f"payment:{fee1.id}"]}),
+            content_type="application/json",
+        )
+        self.assertEqual(anon_res.status_code, 302)
+
+        self.client.force_login(self.student_user)
+        inactive_res = self.client.get(reverse("student_inactive"))
+        self.assertEqual(inactive_res.status_code, 200)
+        self.assertContains(inactive_res, "Pending Payment Details")
+        self.assertContains(inactive_res, "4650.00")
+        self.assertContains(inactive_res, "paypal-button-container")
+
+        # Create PayPal order (even if client tries to inject a fake 'amount': '0.01', server ignores it)
+        token_resp = Mock()
+        token_resp.json.return_value = {"access_token": "tok_test"}
+        order_resp = Mock()
+        order_resp.json.return_value = {"id": "PP-ORDER-999"}
+
+        with patch("student.views.requests.post", side_effect=[token_resp, order_resp]) as mock_post:
+            create_res = self.client.post(
+                reverse("inactive_create_paypal_order"),
+                data=json.dumps({
+                    "item_keys": [f"payment:{fee1.id}", f"payment:{fee2.id}"],
+                    "amount": "0.01",
+                }),
+                content_type="application/json",
+            )
+        self.assertEqual(create_res.status_code, 200)
+        create_data = create_res.json()
+        self.assertEqual(create_data["orderID"], "PP-ORDER-999")
+        self.assertEqual(create_data["amount"], "4650.00")
+        # Verify exact server-side amount sent to PayPal
+        sent_payload = mock_post.call_args_list[1].kwargs["json"]
+        self.assertEqual(sent_payload["purchase_units"][0]["amount"]["value"], "4650.00")
+
+        # 1. Reject mismatched orderID
+        bad_order_res = self.client.post(
+            reverse("inactive_capture_paypal_order"),
+            data=json.dumps({"orderID": "SPOOFED-ORDER"}),
+            content_type="application/json",
+        )
+        self.assertEqual(bad_order_res.status_code, 400)
+
+        # 2. Reject underpaid capture amount from PayPal
+        underpaid_cap_resp = Mock()
+        underpaid_cap_resp.json.return_value = {
+            "id": "PP-ORDER-999",
+            "status": "COMPLETED",
+            "purchase_units": [{
+                "payments": {
+                    "captures": [{
+                        "id": "CAP-BAD",
+                        "status": "COMPLETED",
+                        "amount": {"currency_code": "USD", "value": "0.01"},
+                    }]
+                }
+            }],
+        }
+        with patch("student.views.requests.post", side_effect=[token_resp, underpaid_cap_resp]):
+            tamper_res = self.client.post(
+                reverse("inactive_capture_paypal_order"),
+                data=json.dumps({"orderID": "PP-ORDER-999"}),
+                content_type="application/json",
+            )
+        self.assertEqual(tamper_res.status_code, 400)
+        fee1.refresh_from_db()
+        fee2.refresh_from_db()
+        self.assertFalse(fee1.is_paid)
+        self.assertFalse(fee2.is_paid)
+
+        # 3. Valid capture marks both items paid and sends emails
+        mail.outbox = []
+        valid_cap_resp = Mock()
+        valid_cap_resp.json.return_value = {
+            "id": "PP-ORDER-999",
+            "status": "COMPLETED",
+            "purchase_units": [{
+                "payments": {
+                    "captures": [{
+                        "id": "CAP-VALID-123",
+                        "status": "COMPLETED",
+                        "amount": {"currency_code": "USD", "value": "4650.00"},
+                    }]
+                }
+            }],
+        }
+        with patch("student.views.requests.post", side_effect=[token_resp, valid_cap_resp]):
+            cap_res = self.client.post(
+                reverse("inactive_capture_paypal_order"),
+                data=json.dumps({"orderID": "PP-ORDER-999"}),
+                content_type="application/json",
+            )
+        self.assertEqual(cap_res.status_code, 200)
+        self.assertEqual(cap_res.json()["status"], "success")
+        self.assertEqual(cap_res.json()["transaction_id"], "CAP-VALID-123")
+
+        fee1.refresh_from_db()
+        fee2.refresh_from_db()
+        self.assertTrue(fee1.is_paid)
+        self.assertTrue(fee2.is_paid)
+        self.assertIn("CAP-VALID-123", fee1.message)
+        self.assertEqual(self.student.get_balance_due(), 0.0)
+        self.assertTrue(len(mail.outbox) >= 2)
+
+    @override_settings(
+        PAYPAL_CLIENT_ID="live-id",
+        PAYPAL_CLIENT_SECRET="live-secret",
+        PAYPAL_MODE="live",
+        PAYPAL_WEBHOOK_ID="WH-TEST-123",
+    )
+    def test_all_paypal_paths_record_references_use_live_mode_and_verify_webhooks(self):
+        # 1. process_direct_payment is blocked by default in production
+        self.client.force_login(self.student_user)
+        dp_res = self.client.post(reverse("process_direct_payment"))
+        self.assertEqual(dp_res.status_code, 403)
+
+        # 2. capture_registration_payment uses live PayPal endpoint & records Order/Txn ref
+        reg_pay = Payments.objects.create(
+            code=None,
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("200.00"),
+            is_paid=False,
+            student=self.student,
+        )
+        session = self.client.session
+        session["registration_payment_id"] = reg_pay.id
+        session.save()
+
+        token_resp = Mock()
+        token_resp.json.return_value = {"access_token": "tok_live"}
+        bad_reg_cap = Mock()
+        bad_reg_cap.json.return_value = {
+            "id": "ORD-REG-1",
+            "status": "COMPLETED",
+            "purchase_units": [{"payments": {"captures": [{"id": "CAP-BAD", "status": "COMPLETED", "amount": {"currency_code": "USD", "value": "1.00"}}]}}],
+        }
+        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, bad_reg_cap]) as mock_post:
+            bad_res = self.client.post(
+                reverse("capture_registration_payment"),
+                data=json.dumps({"orderID": "ORD-REG-1"}),
+                content_type="application/json",
+            )
+        self.assertEqual(bad_res.status_code, 400)
+        self.assertTrue(mock_post.call_args_list[0].args[0].startswith("https://api-m.paypal.com/"))
+
+        good_reg_cap = Mock()
+        good_reg_cap.json.return_value = {
+            "id": "ORD-REG-1",
+            "status": "COMPLETED",
+            "purchase_units": [{"payments": {"captures": [{"id": "CAP-REG-99", "status": "COMPLETED", "amount": {"currency_code": "USD", "value": "200.00"}}]}}],
+        }
+        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, good_reg_cap]):
+            ok_res = self.client.post(
+                reverse("capture_registration_payment"),
+                data=json.dumps({"orderID": "ORD-REG-1"}),
+                content_type="application/json",
+            )
+        self.assertEqual(ok_res.status_code, 200)
+        reg_pay.refresh_from_db()
+        self.assertTrue(reg_pay.is_paid)
+        self.assertEqual(reg_pay.code, "CAP-REG-99")
+        self.assertIn("Order: ORD-REG-1", reg_pay.message)
+        self.assertIn("Txn: CAP-REG-99", reg_pay.message)
+
+        # 3. capture_paypal_order records Order/Txn ref on payment_temp
+        inv_pay = Payments.objects.create(
+            code="ADMIN_FEE",
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("75.00"),
+            message="Lab Fee",
+            is_paid=False,
+            student=self.student,
+        )
+        session = self.client.session
+        session["payment_temp"] = {"id": inv_pay.id}
+        session.save()
+
+        good_inv_cap = Mock()
+        good_inv_cap.json.return_value = {
+            "id": "ORD-INV-1",
+            "status": "COMPLETED",
+            "purchase_units": [{"payments": {"captures": [{"id": "CAP-INV-77", "status": "COMPLETED", "amount": {"currency_code": "USD", "value": "75.00"}}]}}],
+        }
+        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, good_inv_cap]):
+            inv_res = self.client.post(
+                reverse("capture_paypal_order"),
+                data=json.dumps({"orderID": "ORD-INV-1"}),
+                content_type="application/json",
+            )
+        self.assertEqual(inv_res.status_code, 200)
+        inv_pay.refresh_from_db()
+        self.assertTrue(inv_pay.is_paid)
+        self.assertEqual(inv_pay.code, "ADMIN_FEE")
+        self.assertIn("Order: ORD-INV-1", inv_pay.message)
+        self.assertIn("Txn: CAP-INV-77", inv_pay.message)
+
+        # 4. capture_retest_payment updates existing RETEST-{id} row without duplicating
+        exam = Exams.objects.create(
+            code="EX900",
+            exam_name="Final Hermeneutics",
+            exam_type="objective",
+            subject=self.subject_paid,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+        se = StudentsExams.objects.create(
+            student=self.student,
+            exam=exam,
+            is_retest=True,
+            retest_fee=Decimal("35.00"),
+            retest_status="pending",
+            timezone="UTC",
+            show_on_score=0,
+            created_by=self.student_user,
+            updated_by=self.student_user,
+        )
+        existing_ret_pay = Payments.objects.create(
+            code=f"RETEST-{se.id}",
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("35.00"),
+            message="Retest payment for exam: Final Hermeneutics",
+            is_paid=False,
+            student=self.student,
+        )
+        good_ret_cap = Mock()
+        good_ret_cap.json.return_value = {
+            "id": "ORD-RET-1",
+            "status": "COMPLETED",
+            "purchase_units": [{"payments": {"captures": [{"id": "CAP-RET-35", "status": "COMPLETED", "amount": {"currency_code": "USD", "value": "35.00"}}]}}],
+        }
+        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, good_ret_cap]):
+            ret_res = self.client.post(
+                reverse("capture_retest_payment"),
+                data=json.dumps({"orderID": "ORD-RET-1", "student_exam_id": se.id}),
+                content_type="application/json",
+            )
+        self.assertEqual(ret_res.status_code, 200)
+        self.assertEqual(Payments.objects.filter(code=f"RETEST-{se.id}").count(), 1)
+        existing_ret_pay.refresh_from_db()
+        self.assertTrue(existing_ret_pay.is_paid)
+        self.assertIn("Txn: CAP-RET-35", existing_ret_pay.message)
+
+        # 5. Webhook rejects unverified signatures and processes verified PAYMENT.CAPTURE.COMPLETED
+        wh_pay = Payments.objects.create(
+            code="ADMIN_FEE",
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("120.00"),
+            message="Library Fee",
+            is_paid=False,
+            student=self.student,
+        )
+        wh_event = {
+            "event_type": "PAYMENT.CAPTURE.COMPLETED",
+            "resource": {
+                "id": "CAP-WH-120",
+                "custom_id": f"payment:{wh_pay.id}",
+                "amount": {"currency_code": "USD", "value": "120.00"},
+                "supplementary_data": {"related_ids": {"order_id": "ORD-WH-120"}},
+            },
+        }
+        fail_sig = Mock(status_code=200)
+        fail_sig.json.return_value = {"verification_status": "FAILURE"}
+        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, fail_sig]):
+            bad_wh = self.client.post(reverse("paypal_webhook"), data=json.dumps(wh_event), content_type="application/json")
+        self.assertEqual(bad_wh.status_code, 400)
+        wh_pay.refresh_from_db()
+        self.assertFalse(wh_pay.is_paid)
+
+        ok_sig = Mock(status_code=200)
+        ok_sig.json.return_value = {"verification_status": "SUCCESS"}
+        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, ok_sig]):
+            good_wh = self.client.post(reverse("paypal_webhook"), data=json.dumps(wh_event), content_type="application/json")
+        self.assertEqual(good_wh.status_code, 200)
+        wh_pay.refresh_from_db()
+        self.assertTrue(wh_pay.is_paid)
+        self.assertIn("Txn: CAP-WH-120", wh_pay.message)
