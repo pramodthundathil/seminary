@@ -172,6 +172,9 @@ MIDDLEWARE = [
 ]
 
 X_FRAME_OPTIONS = 'SAMEORIGIN'
+# PayPal checkout opens a popup that must talk back to this page; Django's default
+# "same-origin" COOP severs that link and leaves the PayPal popup blank.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups'
 STATICFILES_STORAGE = "whitenoise.storage.CompressedStaticFilesStorage"
 
 ROOT_URLCONF = 'seminary.urls'
