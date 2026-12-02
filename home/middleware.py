@@ -330,3 +330,113 @@ class PermissionAccessMiddleware:
                 return redirect('signin')
 
         return self.get_response(request)
+
+
+class AccessAndErrorLoggingMiddleware:
+    """Log every HTTP access request to access logs and unhandled/5xx errors to error (and payment) logs."""
+
+    PAYMENT_PATH_KEYWORDS = (
+        "pay",
+        "paypal",
+        "fee",
+        "discount",
+        "retest",
+        "webhook",
+        "inactive",
+    )
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    @staticmethod
+    def _client_ip(request):
+        xff = request.META.get("HTTP_X_FORWARDED_FOR")
+        if xff:
+            return xff.split(",")[0].strip()
+        return request.META.get("REMOTE_ADDR", "-")
+
+    @staticmethod
+    def _user_label(request):
+        user = getattr(request, "user", None)
+        if user and getattr(user, "is_authenticated", False):
+            return f"user:{user.id}({getattr(user, 'email', '') or getattr(user, 'username', '')})"
+        return "anonymous"
+
+    @classmethod
+    def _is_payment_path(cls, path):
+        lower = (path or "").lower()
+        return any(kw in lower for kw in cls.PAYMENT_PATH_KEYWORDS)
+
+    def __call__(self, request):
+        import logging
+        import time
+
+        start = time.monotonic()
+        response = self.get_response(request)
+        duration_ms = round((time.monotonic() - start) * 1000, 1)
+
+        path = request.get_full_path()
+        ip = self._client_ip(request)
+        user_label = self._user_label(request)
+        status_code = getattr(response, "status_code", 0)
+
+        logging.getLogger("access").info(
+            '%s %s "%s %s" %s %.1fms',
+            ip,
+            user_label,
+            request.method,
+            path,
+            status_code,
+            duration_ms,
+        )
+
+        if status_code >= 500:
+            logging.getLogger("error").error(
+                'HTTP %s %s "%s %s" from %s (%s) %.1fms',
+                status_code,
+                request.method,
+                request.method,
+                path,
+                ip,
+                user_label,
+                duration_ms,
+            )
+            if self._is_payment_path(path):
+                logging.getLogger("payment").error(
+                    '[HTTP_5XX] status=%s method=%s path=%r ip=%s user=%s',
+                    status_code,
+                    request.method,
+                    path,
+                    ip,
+                    user_label,
+                )
+
+        return response
+
+    def process_exception(self, request, exception):
+        import logging
+
+        path = request.get_full_path()
+        ip = self._client_ip(request)
+        user_label = self._user_label(request)
+
+        logging.getLogger("error").error(
+            'Unhandled exception on "%s %s" ip=%s user=%s: %s',
+            request.method,
+            path,
+            ip,
+            user_label,
+            exception,
+            exc_info=True,
+        )
+        if self._is_payment_path(path):
+            logging.getLogger("payment").error(
+                '[PAYMENT_UNHANDLED_EXCEPTION] method=%s path=%r ip=%s user=%s error=%r',
+                request.method,
+                path,
+                ip,
+                user_label,
+                str(exception),
+                exc_info=True,
+            )
+        return None

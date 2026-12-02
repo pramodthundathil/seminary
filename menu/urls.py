@@ -127,6 +127,7 @@ urlpatterns = [
     path('payments/manual-mark-paid/<int:payment_id>/', views.manual_mark_payment_paid, name='manual_mark_payment_paid'),
     path('students/manual-apply-discount/<int:student_id>/', views.manual_apply_discount, name='manual_apply_discount'),
     path('students/manual-revert-discount/<int:student_id>/<int:payment_id>/', views.manual_revert_discount, name='manual_revert_discount'),
+    path('students/manual-delete-payment/<int:student_id>/<int:payment_id>/', views.manual_delete_payment, name='manual_delete_payment'),
     
 
     # Applications

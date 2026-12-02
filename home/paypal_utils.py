@@ -2,8 +2,9 @@ from decimal import Decimal, InvalidOperation
 import logging
 import requests
 from django.conf import settings
+from home.logging_utils import log_payment_event
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("payment")
 
 
 def get_paypal_api_config():
@@ -34,11 +35,12 @@ def create_paypal_order_api(amount_decimal, reference_id, custom_id, description
     """Create a PayPal v2 order for exact USD amount_decimal. Returns (ok, order_id, raw_or_err)."""
     api_base, client_id, client_secret = get_paypal_api_config()
     if not client_id or not client_secret:
+        log_payment_event("PAYPAL_ORDER_CONFIG_MISSING", level="ERROR", reference_id=reference_id, custom_id=custom_id)
         return False, None, "PayPal credentials are not configured on the server."
 
     access_token, token_json = get_paypal_access_token(api_base, client_id, client_secret)
     if not access_token:
-        logger.error("PayPal token error: %s", token_json)
+        log_payment_event("PAYPAL_AUTH_FAILED", level="ERROR", context="create_order", api_base=api_base, details=str(token_json))
         return False, None, "PayPal API authentication failed."
 
     body = {
@@ -68,8 +70,9 @@ def create_paypal_order_api(amount_decimal, reference_id, custom_id, description
     order_json = order_response.json()
     order_id = order_json.get("id")
     if not order_id:
-        logger.error("PayPal Create Order Error: %s", order_json)
+        log_payment_event("PAYPAL_ORDER_CREATE_FAILED", level="ERROR", reference_id=reference_id, custom_id=custom_id, amount=f"{amount_decimal:.2f}", response=str(order_json))
         return False, None, order_json
+    log_payment_event("PAYPAL_ORDER_CREATED", order_id=order_id, amount=f"{amount_decimal:.2f}", reference_id=reference_id, custom_id=custom_id)
     return True, order_id, order_json
 
 
@@ -80,11 +83,12 @@ def capture_and_verify_paypal_order(order_id, expected_amount_decimal=None, expe
     """
     api_base, client_id, client_secret = get_paypal_api_config()
     if not client_id or not client_secret:
+        log_payment_event("PAYPAL_CAPTURE_CONFIG_MISSING", level="ERROR", order_id=order_id)
         return False, None, {}, "PayPal credentials are not configured on the server."
 
     access_token, token_json = get_paypal_access_token(api_base, client_id, client_secret)
     if not access_token:
-        logger.error("PayPal auth failed during capture: %s", token_json)
+        log_payment_event("PAYPAL_AUTH_FAILED", level="ERROR", context="capture_order", order_id=order_id, details=str(token_json))
         return False, None, token_json, "PayPal authentication failed."
 
     headers = {
@@ -102,9 +106,11 @@ def capture_and_verify_paypal_order(order_id, expected_amount_decimal=None, expe
     capture_json = capture_response.json()
 
     if capture_json.get("status") != "COMPLETED":
+        log_payment_event("PAYPAL_CAPTURE_NOT_COMPLETED", level="ERROR", order_id=order_id, status=capture_json.get("status"), response=str(capture_json))
         return False, None, capture_json, "PayPal payment was not completed."
 
     if capture_json.get("id") and capture_json.get("id") != order_id:
+        log_payment_event("PAYPAL_ORDER_ID_MISMATCH", level="ERROR", expected_order_id=order_id, returned_order_id=capture_json.get("id"))
         return False, None, capture_json, "PayPal order ID mismatch."
 
     try:
@@ -117,26 +123,37 @@ def capture_and_verify_paypal_order(order_id, expected_amount_decimal=None, expe
         capture_currency = amount_obj.get("currency_code")
         captured_value = Decimal(str(amount_obj.get("value"))).quantize(Decimal("0.01"))
     except (IndexError, KeyError, TypeError, InvalidOperation):
-        logger.warning("Malformed or missing purchase_units in PayPal capture response for %s: %s", order_id, capture_json)
+        log_payment_event("PAYPAL_CAPTURE_MALFORMED", level="ERROR", order_id=order_id, response=str(capture_json))
         return False, None, capture_json, "Invalid PayPal capture verification response."
 
     if capture_status != "COMPLETED":
+        log_payment_event("PAYPAL_CAPTURE_UNIT_NOT_COMPLETED", level="ERROR", order_id=order_id, capture_id=capture_id, capture_status=capture_status)
         return False, None, capture_json, "PayPal capture status is not completed."
 
     if expected_currency and capture_currency != expected_currency:
+        log_payment_event("PAYPAL_CURRENCY_MISMATCH", level="ERROR", order_id=order_id, capture_id=capture_id, expected=expected_currency, actual=capture_currency)
         return False, None, capture_json, f"Unexpected currency {capture_currency}."
 
     if expected_amount_decimal is not None:
         expected_val = Decimal(str(expected_amount_decimal)).quantize(Decimal("0.01"))
         if captured_value != expected_val:
-            logger.error(
-                "PayPal capture amount mismatch for order %s: captured=%s, expected=%s",
-                order_id,
-                captured_value,
-                expected_val,
+            log_payment_event(
+                "PAYPAL_AMOUNT_MISMATCH",
+                level="ERROR",
+                order_id=order_id,
+                capture_id=capture_id,
+                expected=f"{expected_val:.2f}",
+                captured=f"{captured_value:.2f}",
             )
             return False, None, capture_json, "Payment amount verification failed."
 
+    log_payment_event(
+        "PAYPAL_CAPTURE_VERIFIED",
+        order_id=order_id,
+        capture_id=capture_id,
+        amount=f"{captured_value:.2f}",
+        currency=capture_currency,
+    )
     return True, capture_id, capture_json, None
 
 
@@ -144,15 +161,17 @@ def verify_paypal_webhook_signature(headers, body_dict):
     """Verify an incoming PayPal webhook event via PayPal verify-webhook-signature API."""
     webhook_id = (getattr(settings, "PAYPAL_WEBHOOK_ID", "") or "").strip()
     if not webhook_id:
-        logger.error("PAYPAL_WEBHOOK_ID is not configured; rejecting webhook.")
+        log_payment_event("PAYPAL_WEBHOOK_ID_MISSING", level="ERROR")
         return False
 
     api_base, client_id, client_secret = get_paypal_api_config()
     if not client_id or not client_secret:
+        log_payment_event("PAYPAL_WEBHOOK_CREDENTIALS_MISSING", level="ERROR")
         return False
 
     access_token, _ = get_paypal_access_token(api_base, client_id, client_secret)
     if not access_token:
+        log_payment_event("PAYPAL_WEBHOOK_AUTH_FAILED", level="ERROR")
         return False
 
     verify_payload = {
@@ -173,7 +192,10 @@ def verify_paypal_webhook_signature(headers, body_dict):
         },
         timeout=15,
     )
-    return resp.status_code == 200 and resp.json().get("verification_status") == "SUCCESS"
+    verified = resp.status_code == 200 and resp.json().get("verification_status") == "SUCCESS"
+    if not verified:
+        log_payment_event("PAYPAL_WEBHOOK_SIGNATURE_INVALID", level="ERROR", status_code=resp.status_code, event_type=body_dict.get("event_type"))
+    return verified
 
 
 def record_paypal_reference_on_payment(payment_obj, order_id=None, capture_id=None):

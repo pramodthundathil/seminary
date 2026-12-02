@@ -166,6 +166,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'home.middleware.AccessAndErrorLoggingMiddleware',
     'home.middleware.PermissionAccessMiddleware',
     # 'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -260,16 +261,81 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+LOG_DIR = os.path.join(BASE_DIR, 'logs')
+os.makedirs(LOG_DIR, exist_ok=True)
+
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
+    'formatters': {
+        'standard': {
+            'format': '%(asctime)s [%(levelname)s] %(name)s: %(message)s',
+            'datefmt': '%Y-%m-%d %H:%M:%S',
+        },
+        'access': {
+            'format': '%(asctime)s [ACCESS] %(message)s',
+            'datefmt': '%Y-%m-%d %H:%M:%S',
+        },
+    },
     'handlers': {
         'console': {
             'class': 'logging.StreamHandler',
+            'formatter': 'standard',
+        },
+        'access_file': {
+            '()': 'home.logging_utils.DailyNamedFileHandler',
+            'log_dir': LOG_DIR,
+            'log_name': 'access',
+            'retention_days': 30,
+            'level': 'INFO',
+            'formatter': 'access',
+        },
+        'error_file': {
+            '()': 'home.logging_utils.DailyNamedFileHandler',
+            'log_dir': LOG_DIR,
+            'log_name': 'error',
+            'retention_days': 30,
+            'level': 'ERROR',
+            'formatter': 'standard',
+        },
+        'payment_file': {
+            '()': 'home.logging_utils.DailyNamedFileHandler',
+            'log_dir': LOG_DIR,
+            'log_name': 'payment',
+            'retention_days': 30,
+            'level': 'INFO',
+            'formatter': 'standard',
+        },
+    },
+    'loggers': {
+        'access': {
+            'handlers': ['access_file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'error': {
+            'handlers': ['error_file', 'console'],
+            'level': 'ERROR',
+            'propagate': False,
+        },
+        'payment': {
+            'handlers': ['payment_file', 'error_file', 'console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'django.request': {
+            'handlers': ['error_file', 'console'],
+            'level': 'ERROR',
+            'propagate': False,
+        },
+        'django.server': {
+            'handlers': ['access_file', 'error_file', 'console'],
+            'level': 'INFO',
+            'propagate': False,
         },
     },
     'root': {
-        'handlers': ['console'],
+        'handlers': ['console', 'error_file'],
         'level': 'INFO',
     },
 }

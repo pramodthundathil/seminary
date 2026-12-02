@@ -1398,15 +1398,18 @@ def registration_payment(request):
 @require_POST
 def capture_registration_payment(request):
     from decimal import Decimal
+    from home.logging_utils import log_payment_event
     from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
     try:
         data = json.loads(request.body)
         order_id = (data.get("orderID") or "").strip()
         if not order_id:
+            log_payment_event("REG_CAPTURE_MISSING_ORDER", level="ERROR")
             return JsonResponse({"status": "failed", "message": "Order ID missing"}, status=400)
 
         payment_id = request.session.get("registration_payment_id")
         if not payment_id:
+            log_payment_event("REG_CAPTURE_NO_SESSION", level="ERROR", order_id=order_id)
             return JsonResponse({"status": "failed", "message": "No pending payment session"}, status=400)
 
         payment_obj = get_object_or_404(Payments, id=payment_id, deleted_at__isnull=True)
@@ -1419,6 +1422,7 @@ def capture_registration_payment(request):
             idempotency_key=f"reg-{payment_obj.id}-{order_id}",
         )
         if not ok:
+            log_payment_event("REG_CAPTURE_FAILED", level="ERROR", payment_id=payment_obj.id, order_id=order_id, message=err_msg)
             return JsonResponse({"status": "failed", "message": err_msg or "PayPal capture did not complete"}, status=400)
 
         with transaction.atomic():
@@ -1427,6 +1431,17 @@ def capture_registration_payment(request):
             locked_payment.is_paid = True
             record_paypal_reference_on_payment(locked_payment, order_id=order_id, capture_id=capture_id)
             locked_payment.save()
+
+            log_payment_event(
+                "REG_CAPTURE_SUCCESS",
+                payment_id=locked_payment.id,
+                student_id=locked_payment.student_id,
+                church_admin_id=locked_payment.church_admin_id,
+                order_id=order_id,
+                capture_id=capture_id,
+                amount=f"{expected_amount:.2f}",
+                already_paid=already_paid,
+            )
 
             redirect_url = "/"
 
@@ -1485,7 +1500,7 @@ def capture_registration_payment(request):
             return JsonResponse({"status": "success", "redirect_url": redirect_url, "transaction_id": capture_id})
 
     except Exception as e:
-        logger.error(f"Error capturing registration payment: {e}")
+        log_payment_event("REG_CAPTURE_EXCEPTION", level="ERROR", exc_info=True, error=str(e))
         return JsonResponse({"status": "failed", "message": str(e)}, status=500)
 
 
@@ -1494,6 +1509,7 @@ def capture_registration_payment(request):
 def paypal_webhook(request):
     """Receive and cryptographically verify PayPal webhook notifications."""
     from decimal import Decimal, InvalidOperation
+    from home.logging_utils import log_payment_event
     from home.models import StudentsExams
     from home.paypal_utils import verify_paypal_webhook_signature, record_paypal_reference_on_payment
     from home.emails import send_admin_notification
@@ -1501,10 +1517,11 @@ def paypal_webhook(request):
     try:
         event = json.loads(request.body.decode("utf-8") or "{}")
     except Exception:
+        log_payment_event("WEBHOOK_INVALID_PAYLOAD", level="ERROR")
         return JsonResponse({"status": "invalid payload"}, status=400)
 
     if not verify_paypal_webhook_signature(request.headers, event):
-        logger.warning("Rejected unverified PayPal webhook event type=%s", event.get("event_type"))
+        log_payment_event("WEBHOOK_SIGNATURE_REJECTED", level="ERROR", event_type=event.get("event_type"))
         return JsonResponse({"status": "invalid signature"}, status=400)
 
     event_type = event.get("event_type", "")
@@ -1512,6 +1529,7 @@ def paypal_webhook(request):
     capture_id = resource.get("id")
     order_id = ((resource.get("supplementary_data") or {}).get("related_ids") or {}).get("order_id")
     custom_id = (resource.get("custom_id") or "").strip()
+    log_payment_event("WEBHOOK_RECEIVED", event_type=event_type, capture_id=capture_id, order_id=order_id, custom_id=custom_id)
 
     if event_type == "PAYMENT.CAPTURE.COMPLETED":
         amount_obj = resource.get("amount") or {}
@@ -1600,14 +1618,15 @@ def paypal_webhook(request):
                                 p.church_admin.save()
 
         for p in newly_paid:
+            log_payment_event("WEBHOOK_PAYMENT_MARKED_PAID", payment_id=p.id, student_id=p.student_id, church_admin_id=p.church_admin_id, capture_id=capture_id, order_id=order_id, amount=str(p.amount))
             try:
                 send_payment_receipt_email(p, student=p.student, church_admin=p.church_admin)
                 notify_admin_payment(p, payment_status="Paid via PayPal Webhook")
             except Exception as notify_err:
-                logger.error("Webhook notification error for payment %s: %s", p.id, notify_err)
+                log_payment_event("WEBHOOK_NOTIFY_ERROR", level="ERROR", exc_info=True, payment_id=p.id, error=str(notify_err))
 
     elif event_type in ("PAYMENT.CAPTURE.DENIED", "PAYMENT.CAPTURE.REFUNDED", "PAYMENT.CAPTURE.REVERSED"):
-        logger.warning("PayPal webhook alert event=%s capture=%s custom_id=%s", event_type, capture_id, custom_id)
+        log_payment_event("WEBHOOK_ALERT", level="ERROR", event_type=event_type, capture_id=capture_id, order_id=order_id, custom_id=custom_id)
         try:
             send_admin_notification(
                 subject=f"PayPal Alert: {event_type}",

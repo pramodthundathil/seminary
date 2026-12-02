@@ -2388,6 +2388,14 @@ def student_repay_invoice(request, payment_id):
         "message": payment_obj.message or f"Payment for invoice {payment_obj.code or payment_obj.id}",
     }
 
+    from home.logging_utils import log_payment_event
+    log_payment_event(
+        "REPAY_INVOICE_INITIATED",
+        student_id=student.id,
+        payment_id=payment_obj.id,
+        code=payment_obj.code or "N/A",
+        amount=str(payment_obj.amount or "0.00"),
+    )
     return redirect("student_confirm_payment")
 
 @login_required
@@ -2485,6 +2493,8 @@ def make_payment(request):
             student=student,
             is_paid=False  # still pending
         )
+        from home.logging_utils import log_payment_event
+        log_payment_event("MAKE_PAYMENT_SUBMITTED", student_id=student.id if student else None, payment_id=payment_obj.id, amount=str(payment_obj.amount))
         notify_admin_payment(payment_obj, payment_status="Submitted (Pending Verification)")
 
         return render(request, "student/payment_success.html")
@@ -2528,6 +2538,8 @@ def save_payment_temp(request):
         student=student,
         is_paid=False
     )
+    from home.logging_utils import log_payment_event
+    log_payment_event("PAYMENT_TEMP_CREATED", student_id=student.id if student else None, payment_id=payment_obj.id, amount=str(payment_obj.amount))
 
     request.session["payment_temp"] = {
         "id": payment_obj.id,
@@ -2547,6 +2559,7 @@ def save_payment_temp(request):
 @require_POST
 def create_paypal_order(request):
     from decimal import Decimal, InvalidOperation
+    from home.logging_utils import log_payment_event
     from home.models import Payments
     from home.paypal_utils import create_paypal_order_api
 
@@ -2612,9 +2625,10 @@ def create_paypal_order(request):
             "amount": f"{amount_val:.2f}",
         }
         request.session.modified = True
+        log_payment_event("PAYPAL_ORDER_READY", order_id=order_id, custom_id=custom_id, amount=f"{amount_val:.2f}")
         return JsonResponse({"orderID": order_id})
     except Exception as e:
-        logger.error(f"PayPal Order Creation Exception: {e}")
+        log_payment_event("PAYPAL_ORDER_EXCEPTION", level="ERROR", exc_info=True, custom_id=custom_id, error=str(e))
         return JsonResponse({"error": True, "details": f"Order creation error: {str(e)}"}, status=500)
 
 
@@ -2622,6 +2636,7 @@ def create_paypal_order(request):
 @require_POST
 def capture_paypal_order(request):
     from decimal import Decimal
+    from home.logging_utils import log_payment_event
     from home.models import Payments
     from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
 
@@ -2631,10 +2646,12 @@ def capture_paypal_order(request):
         data = {}
     order_id = (data.get("orderID") or "").strip()
     if not order_id:
+        log_payment_event("PAYPAL_CAPTURE_MISSING_ORDER", level="ERROR")
         return JsonResponse({"status": "failed", "message": "Missing orderID"}, status=400)
 
     payment_data = request.session.get("payment_temp")
     if not payment_data or 'id' not in payment_data:
+        log_payment_event("PAYPAL_CAPTURE_NO_SESSION", level="ERROR", order_id=order_id)
         return JsonResponse({"status": "failed", "message": "No active payment session found."}, status=400)
 
     payment_id = payment_data['id']
@@ -2649,10 +2666,11 @@ def capture_paypal_order(request):
             idempotency_key=f"pay-{payment_obj.id}-{order_id}",
         )
     except Exception as e:
-        logger.error(f"PayPal Capture Exception: {e}")
+        log_payment_event("PAYPAL_CAPTURE_EXCEPTION", level="ERROR", exc_info=True, payment_id=payment_obj.id, order_id=order_id, error=str(e))
         return JsonResponse({"status": "failed", "message": str(e)}, status=500)
 
     if not ok:
+        log_payment_event("PAYPAL_CAPTURE_FAILED", level="ERROR", payment_id=payment_obj.id, order_id=order_id, message=err_msg)
         return JsonResponse({"status": "failed", "message": err_msg, "details": capture_json}, status=400)
 
     try:
@@ -2677,30 +2695,41 @@ def capture_paypal_order(request):
                         student_exam.retest_status = 'approved'
                         student_exam.save()
                 except Exception as retest_err:
-                    logger.error(f"Error updating retest exam status: {retest_err}")
+                    log_payment_event("RETEST_SYNC_ERROR", level="ERROR", exc_info=True, payment_id=locked_payment.id, error=str(retest_err))
 
+        log_payment_event(
+            "PAYPAL_CAPTURE_SUCCESS",
+            payment_id=locked_payment.id,
+            student_id=locked_payment.student_id,
+            order_id=order_id,
+            capture_id=capture_id,
+            amount=f"{expected_amount:.2f}",
+            already_paid=already_paid,
+        )
         if not already_paid:
             try:
                 send_admin_payment_notification(locked_payment)
                 send_payment_receipt_email(locked_payment, student=locked_payment.student)
             except Exception as e:
-                logger.error(f"Failed to send admin/student payment notification: {e}")
+                log_payment_event("PAYPAL_NOTIFY_ERROR", level="ERROR", exc_info=True, payment_id=locked_payment.id, error=str(e))
 
         request.session.pop("payment_temp", None)
         request.session.pop("paypal_expected_order", None)
         return JsonResponse({"status": "success", "transaction_id": capture_id, "details": capture_json})
     except Exception as e:
-        logger.error(f"Error updating payment status: {e}")
+        log_payment_event("PAYPAL_DB_UPDATE_ERROR", level="ERROR", exc_info=True, payment_id=payment_obj.id, order_id=order_id, error=str(e))
         return JsonResponse({"status": "failed", "message": str(e)}, status=500)
 
 
 @csrf_exempt
 @login_required
 def process_direct_payment(request):
+    from home.logging_utils import log_payment_event
     if request.method != "POST":
         return JsonResponse({"status": "error", "message": "Method not allowed"}, status=405)
 
     if not getattr(settings, "ALLOW_DIRECT_PAYMENT_BYPASS", False):
+        log_payment_event("DIRECT_PAYMENT_BYPASS_BLOCKED", level="ERROR", user_id=request.user.id)
         return JsonResponse({"status": "error", "message": "Direct payment bypass is disabled."}, status=403)
 
     try:
@@ -2763,6 +2792,7 @@ def process_direct_payment(request):
 @login_required
 def capture_retest_payment(request):
     from decimal import Decimal
+    from home.logging_utils import log_payment_event
     from home.models import Payments
     from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
 
@@ -2775,6 +2805,7 @@ def capture_retest_payment(request):
         student_exam_id = data.get("student_exam_id")
 
         if not order_id or not student_exam_id:
+            log_payment_event("RETEST_CAPTURE_MISSING_PARAMS", level="ERROR", user_id=request.user.id, order_id=order_id, student_exam_id=student_exam_id)
             return JsonResponse({"status": "failed", "message": "Missing orderID or student_exam_id"}, status=400)
 
         student_exam = get_object_or_404(StudentsExams, id=student_exam_id)
@@ -2792,6 +2823,7 @@ def capture_retest_payment(request):
             idempotency_key=f"retest-{student_exam.id}-{order_id}",
         )
         if not ok:
+            log_payment_event("RETEST_CAPTURE_FAILED", level="ERROR", student_exam_id=student_exam.id, order_id=order_id, message=err_msg)
             return JsonResponse({"status": "failed", "message": err_msg, "details": capture_json}, status=400)
 
         with transaction.atomic():
@@ -2823,6 +2855,16 @@ def capture_retest_payment(request):
             record_paypal_reference_on_payment(payment_obj, order_id=order_id, capture_id=capture_id)
             payment_obj.save()
 
+        log_payment_event(
+            "RETEST_CAPTURE_SUCCESS",
+            student_id=student_exam.student_id,
+            student_exam_id=student_exam.id,
+            payment_id=payment_obj.id,
+            order_id=order_id,
+            capture_id=capture_id,
+            amount=f"{expected_amount:.2f}",
+            already_paid=already_paid,
+        )
         if not already_paid:
             try:
                 send_admin_payment_notification(payment_obj)
@@ -2832,13 +2874,13 @@ def capture_retest_payment(request):
                     extra_info=f"Retest Exam: {student_exam.exam.exam_name}",
                 )
             except Exception as e:
-                logger.error(f"Failed to send retest payment notifications: {e}")
+                log_payment_event("RETEST_NOTIFY_ERROR", level="ERROR", exc_info=True, payment_id=payment_obj.id, error=str(e))
 
         request.session.pop("paypal_expected_order", None)
         return JsonResponse({"status": "success", "transaction_id": capture_id, "details": capture_json})
 
     except Exception as e:
-        logger.error(f"Error capturing retest payment: {e}")
+        log_payment_event("RETEST_CAPTURE_EXCEPTION", level="ERROR", exc_info=True, error=str(e))
         return JsonResponse({"status": "error", "message": str(e)}, status=500)
 
 
@@ -3265,10 +3307,12 @@ def student_inactive(request):
 def inactive_create_paypal_order(request):
     """Create a PayPal v2 order using server-verified outstanding amounts only."""
     from decimal import Decimal
+    from home.logging_utils import log_payment_event
     from home.paypal_utils import create_paypal_order_api
 
     student = Students.objects.filter(user=request.user).first()
     if not student:
+        log_payment_event("INACTIVE_ORDER_NO_STUDENT", level="ERROR", user_id=request.user.id)
         return JsonResponse({"error": True, "message": "Student profile not found."}, status=404)
 
     try:
@@ -3307,11 +3351,12 @@ def inactive_create_paypal_order(request):
             description=f"Trinity Theological Seminary Tuition/Fees ({len(payment_ids)} item(s))",
         )
     except Exception as e:
-        logger.error(f"Inactive PayPal order creation exception: {e}")
+        log_payment_event("INACTIVE_ORDER_EXCEPTION", level="ERROR", exc_info=True, student_id=student.id, error=str(e))
         return JsonResponse({"error": True, "message": "Unable to reach PayPal right now."}, status=502)
 
     if not ok:
         msg = result if isinstance(result, str) else "Failed to create PayPal order."
+        log_payment_event("INACTIVE_ORDER_FAILED", level="ERROR", student_id=student.id, payment_ids=payment_ids, message=msg)
         return JsonResponse({"error": True, "message": msg}, status=400)
 
     request.session["inactive_paypal_checkout"] = {
@@ -3321,6 +3366,7 @@ def inactive_create_paypal_order(request):
         "expected_amount": f"{total_amount:.2f}",
     }
     request.session.modified = True
+    log_payment_event("INACTIVE_ORDER_CREATED", student_id=student.id, order_id=order_id, payment_ids=payment_ids, amount=f"{total_amount:.2f}")
 
     return JsonResponse({"orderID": order_id, "amount": f"{total_amount:.2f}"})
 
@@ -3330,6 +3376,7 @@ def inactive_create_paypal_order(request):
 def inactive_capture_paypal_order(request):
     """Capture and strictly verify PayPal payment before marking student invoices paid."""
     from decimal import Decimal
+    from home.logging_utils import log_payment_event
     from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
 
     student = Students.objects.filter(user=request.user).first()
@@ -3352,7 +3399,7 @@ def inactive_capture_paypal_order(request):
         or checkout.get("order_id") != order_id
         or not checkout.get("payment_ids")
     ):
-        logger.warning(f"Inactive PayPal session/order mismatch for student {student.id}, order {order_id}")
+        log_payment_event("INACTIVE_CAPTURE_SESSION_MISMATCH", level="ERROR", student_id=student.id, order_id=order_id)
         return JsonResponse({"status": "failed", "message": "Checkout session expired or does not match this order."}, status=400)
 
     expected_value = Decimal(str(checkout["expected_amount"])).quantize(Decimal("0.01"))
@@ -3364,10 +3411,11 @@ def inactive_capture_paypal_order(request):
             idempotency_key=f"capture-{student.id}-{order_id}",
         )
     except Exception as e:
-        logger.error(f"Inactive PayPal capture request exception for student {student.id}: {e}")
+        log_payment_event("INACTIVE_CAPTURE_EXCEPTION", level="ERROR", exc_info=True, student_id=student.id, order_id=order_id, error=str(e))
         return JsonResponse({"status": "failed", "message": "Unable to verify payment with PayPal."}, status=502)
 
     if not ok:
+        log_payment_event("INACTIVE_CAPTURE_FAILED", level="ERROR", student_id=student.id, order_id=order_id, message=err_msg)
         return JsonResponse({"status": "failed", "message": err_msg}, status=400)
 
     paid_payments = []
@@ -3380,21 +3428,20 @@ def inactive_capture_paypal_order(request):
             )
         )
         if len(locked_payments) != len(checkout["payment_ids"]):
+            log_payment_event("INACTIVE_CAPTURE_MISSING_ITEMS", level="ERROR", student_id=student.id, order_id=order_id, payment_ids=checkout["payment_ids"])
             return JsonResponse({"status": "failed", "message": "One or more payment items no longer exist."}, status=400)
 
         unpaid_locked = [p for p in locked_payments if not p.is_paid]
         if not unpaid_locked:
             request.session.pop("inactive_paypal_checkout", None)
+            log_payment_event("INACTIVE_CAPTURE_IDEMPOTENT", student_id=student.id, order_id=order_id, capture_id=capture_id)
             return JsonResponse({"status": "success", "transaction_id": capture_id, "amount": f"{expected_value:.2f}"})
 
         current_sum = sum(
             Decimal(str(round(float(p.amount or 0), 2))) for p in unpaid_locked
         ).quantize(Decimal("0.01"))
         if current_sum != expected_value:
-            logger.error(
-                f"Inactive DB amount changed during PayPal checkout for student {student.id}: "
-                f"db={current_sum}, expected={expected_value}"
-            )
+            log_payment_event("INACTIVE_CAPTURE_DB_MISMATCH", level="ERROR", student_id=student.id, order_id=order_id, db_sum=f"{current_sum:.2f}", expected=f"{expected_value:.2f}")
             return JsonResponse({"status": "failed", "message": "Invoice amount changed during checkout."}, status=400)
 
         for payment_obj in unpaid_locked:
@@ -3413,13 +3460,21 @@ def inactive_capture_paypal_order(request):
                         student_exam.retest_status = "approved"
                         student_exam.save()
                 except Exception as retest_err:
-                    logger.error(f"Error updating retest exam status on inactive PayPal capture: {retest_err}")
+                    log_payment_event("INACTIVE_RETEST_SYNC_ERROR", level="ERROR", exc_info=True, payment_id=payment_obj.id, error=str(retest_err))
 
         if not student.is_paid and student.get_balance_due() <= 0:
             student.is_paid = True
             student.save()
 
     request.session.pop("inactive_paypal_checkout", None)
+    log_payment_event(
+        "INACTIVE_CAPTURE_SUCCESS",
+        student_id=student.id,
+        order_id=order_id,
+        capture_id=capture_id,
+        payment_ids=[p.id for p in paid_payments],
+        amount=f"{expected_value:.2f}",
+    )
 
     for payment_obj in paid_payments:
         try:

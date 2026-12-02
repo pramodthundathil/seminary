@@ -1291,6 +1291,25 @@ class StudentPaymentLedgerTests(TestCase):
         self.assertEqual(summary_paid["total_paid"], 250.0)
         self.assertEqual(summary_paid["balance_due"], 9500.0)
 
+        # 8. Delete transaction: paid p2 must NOT be deleted; unpaid p1 CAN be deleted
+        res_del_paid = self.client.post(
+            reverse("manual_delete_payment", args=[self.student.id, p2.id]),
+        )
+        self.assertEqual(res_del_paid.status_code, 302)
+        p2.refresh_from_db()
+        self.assertIsNone(p2.deleted_at)
+
+        res_del_unpaid = self.client.post(
+            reverse("manual_delete_payment", args=[self.student.id, p1.id]),
+        )
+        self.assertEqual(res_del_unpaid.status_code, 302)
+        p1.refresh_from_db()
+        self.assertIsNotNone(p1.deleted_at)
+
+        summary_after_del = self.student.get_financial_summary()
+        self.assertEqual(summary_after_del["total_fee_expected"], 450.0)
+        self.assertEqual(summary_after_del["balance_due"], 0.0)
+
     @override_settings(PAYPAL_CLIENT_ID="test-client-id", PAYPAL_CLIENT_SECRET="test-client-secret")
     def test_inactive_page_secure_paypal_order_and_capture(self):
         # Make student inactive with two pending fees
@@ -1606,3 +1625,59 @@ class StudentPaymentLedgerTests(TestCase):
         wh_pay.refresh_from_db()
         self.assertTrue(wh_pay.is_paid)
         self.assertIn("Txn: CAP-WH-120", wh_pay.message)
+
+    def test_dated_logs_30_day_retention_and_access_payment_error_logging(self):
+        from datetime import datetime, timedelta
+        import logging
+        import os
+        import tempfile
+        from home.logging_utils import DailyNamedFileHandler, log_payment_event
+
+        today = datetime.now().date()
+        old_35_days = (today - timedelta(days=35)).strftime("%Y-%m-%d")
+        keep_20_days = (today - timedelta(days=20)).strftime("%Y-%m-%d")
+        today_str = today.strftime("%Y-%m-%d")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            old_file = os.path.join(tmpdir, f"{old_35_days}_payment.log")
+            keep_file = os.path.join(tmpdir, f"{keep_20_days}_payment.log")
+            with open(old_file, "w") as f:
+                f.write("old log\n")
+            with open(keep_file, "w") as f:
+                f.write("recent log\n")
+
+            handler = DailyNamedFileHandler(log_dir=tmpdir, log_name="payment", retention_days=30)
+            try:
+                expected_today_file = os.path.join(tmpdir, f"{today_str}_payment.log")
+                self.assertTrue(os.path.exists(expected_today_file))
+                self.assertFalse(os.path.exists(old_file))
+                self.assertTrue(os.path.exists(keep_file))
+            finally:
+                handler.close()
+
+        # Verify Django's configured logs/ directory files receive access, payment, and error entries
+        self.client.force_login(self.student_user)
+        self.client.get(reverse("student_inactive"))
+        log_payment_event("TEST_PAYMENT_AUDIT", student_id=self.student.id, amount="10.00")
+        log_payment_event("TEST_PAYMENT_ERR_AUDIT", level="ERROR", student_id=self.student.id, reason="test error")
+
+        for handler in logging.getLogger("access").handlers + logging.getLogger("payment").handlers + logging.getLogger("error").handlers:
+            handler.flush()
+
+        logs_dir = settings.LOG_DIR
+        access_log = os.path.join(logs_dir, f"{today_str}_access.log")
+        payment_log = os.path.join(logs_dir, f"{today_str}_payment.log")
+        error_log = os.path.join(logs_dir, f"{today_str}_error.log")
+
+        self.assertTrue(os.path.exists(access_log))
+        self.assertTrue(os.path.exists(payment_log))
+        self.assertTrue(os.path.exists(error_log))
+
+        with open(access_log, "r", encoding="utf-8") as f:
+            self.assertIn("/student/inactive/", f.read())
+        with open(payment_log, "r", encoding="utf-8") as f:
+            pay_contents = f.read()
+            self.assertIn("TEST_PAYMENT_AUDIT", pay_contents)
+            self.assertIn("TEST_PAYMENT_ERR_AUDIT", pay_contents)
+        with open(error_log, "r", encoding="utf-8") as f:
+            self.assertIn("TEST_PAYMENT_ERR_AUDIT", f.read())

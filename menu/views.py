@@ -3331,10 +3331,20 @@ def admin_student_score_card(request, student_id):
 
 def _finalize_manual_payment_paid(payment, note=None):
     """Mark a single payment record paid, sync linked exam/student/church statuses, and send notifications."""
+    from home.logging_utils import log_payment_event
     payment.is_paid = True
     if note:
         payment.message = f"{payment.message or ''} | Manually marked paid: {note}".strip(' | ')
     payment.save()
+    log_payment_event(
+        "ADMIN_PAYMENT_MARKED_PAID",
+        payment_id=payment.id,
+        student_id=payment.student_id,
+        church_admin_id=payment.church_admin_id,
+        code=payment.code or "N/A",
+        amount=str(payment.amount),
+        note=note or "",
+    )
 
     # If this was a retest payment, update the exam record as well
     if payment.code and payment.code.startswith("RETEST-"):
@@ -3562,6 +3572,15 @@ def manual_apply_discount(request, student_id):
         messages.error(request, "Could not apply discount to the selected payment items.")
         return redirect('student_detail', student_id=student_id)
 
+    from home.logging_utils import log_payment_event
+    log_payment_event(
+        "ADMIN_DISCOUNT_APPLIED",
+        admin_user=getattr(request.user, "email", request.user.id),
+        student_id=student.id,
+        payment_ids=[p.id for p in target_payments],
+        total_discounted=f"{total_discounted:.2f}",
+        reason=discount_reason,
+    )
     messages.success(
         request,
         f"Discount of ${total_discounted:.2f} applied across {updated_count} item(s). Reason: {discount_reason}",
@@ -3574,6 +3593,7 @@ def manual_apply_discount(request, student_id):
 def manual_revert_discount(request, student_id, payment_id):
     """Revert previously applied discount(s) on an unpaid payment record."""
     from decimal import Decimal
+    from home.logging_utils import log_payment_event
     from home.models import Payments
 
     student = get_object_or_404(Students, id=student_id)
@@ -3601,10 +3621,67 @@ def manual_revert_discount(request, student_id, payment_id):
     payment.message = " | ".join(cleaned_parts)
     payment.save()
 
+    log_payment_event(
+        "ADMIN_DISCOUNT_REVERTED",
+        admin_user=getattr(request.user, "email", request.user.id),
+        student_id=student.id,
+        payment_id=payment.id,
+        reverted_discount=f"{reverted_discount:.2f}",
+        restored_amount=f"{original_amount:.2f}",
+    )
+
     messages.success(
         request,
         f"Discount of ${reverted_discount:.2f} reverted. Payable amount restored to ${original_amount:.2f}.",
     )
+    return redirect('student_detail', student_id=student_id)
+
+
+@login_required
+@require_POST
+def manual_delete_payment(request, student_id, payment_id):
+    """Soft-delete an unpaid payment transaction from the student's ledger."""
+    from home.logging_utils import log_payment_event
+    from home.models import Payments, StudentsExams
+
+    student = get_object_or_404(Students, id=student_id)
+    payment = get_object_or_404(Payments, id=payment_id, student=student, deleted_at__isnull=True)
+
+    if payment.is_paid:
+        log_payment_event(
+            "ADMIN_PAYMENT_DELETE_REJECTED",
+            level="ERROR",
+            admin_user=getattr(request.user, "email", request.user.id),
+            student_id=student.id,
+            payment_id=payment.id,
+            reason="Already paid",
+        )
+        messages.error(request, "Paid transactions cannot be deleted. Only unpaid amounts can be deleted.")
+        return redirect('student_detail', student_id=student_id)
+
+    deleted_amount = str(payment.amount or "0.00")
+    deleted_code = payment.code or "N/A"
+
+    payment.deleted_at = timezone.now()
+    payment.save()
+
+    # If deleting an unpaid retest fee, clear retest_fee so sync_retest_payments_in_db does not recreate it
+    if payment.code and payment.code.startswith("RETEST-"):
+        try:
+            exam_id = int(payment.code.split("-", 1)[1])
+            StudentsExams.objects.filter(id=exam_id, student=student, is_retest=True, retest_paid=False).update(retest_fee=0)
+        except Exception as retest_err:
+            log_payment_event("ADMIN_RETEST_DELETE_SYNC_ERROR", level="ERROR", exc_info=True, payment_id=payment.id, error=str(retest_err))
+
+    log_payment_event(
+        "ADMIN_PAYMENT_DELETED",
+        admin_user=getattr(request.user, "email", request.user.id),
+        student_id=student.id,
+        payment_id=payment.id,
+        code=deleted_code,
+        amount=deleted_amount,
+    )
+    messages.success(request, f"Unpaid transaction (#{payment.id}, ${float(deleted_amount):.2f}) deleted successfully.")
     return redirect('student_detail', student_id=student_id)
 
 
@@ -11341,6 +11418,16 @@ def admin_add_student_fee(request, student_id):
                     )
             payment.message = f"{msg} | Added ${added_amount:.2f}: {reason}".strip(' | ')
             payment.save()
+            from home.logging_utils import log_payment_event
+            log_payment_event(
+                "ADMIN_FEE_ADDED_EXISTING",
+                admin_user=getattr(request.user, "email", request.user.id),
+                student_id=student.id,
+                payment_id=payment.id,
+                added_amount=f"{added_amount:.2f}",
+                new_amount=f"{payment.amount:.2f}",
+                reason=reason,
+            )
 
             email_body = (
                 f"Dear {student.first_name},\n\n"
@@ -11352,7 +11439,7 @@ def admin_add_student_fee(request, student_id):
             notif_msg = f"An amount of ${added_amount:.2f} was added to your existing payment for: {reason}"
             success_msg = f"Successfully added ${added_amount:.2f} to existing payment (#{payment.id}) for {student.first_name}."
         else:
-            Payments.objects.create(
+            new_fee = Payments.objects.create(
                 student=student,
                 code="ADMIN_FEE",
                 name=f"{student.first_name} {student.last_name or ''}".strip(),
@@ -11362,6 +11449,15 @@ def admin_add_student_fee(request, student_id):
                 amount=added_amount,
                 message=reason,
                 is_paid=False,
+            )
+            from home.logging_utils import log_payment_event
+            log_payment_event(
+                "ADMIN_FEE_ADDED_NEW",
+                admin_user=getattr(request.user, "email", request.user.id),
+                student_id=student.id,
+                payment_id=new_fee.id,
+                amount=f"{added_amount:.2f}",
+                reason=reason,
             )
             email_body = (
                 f"Dear {student.first_name},\n\n"

@@ -1527,6 +1527,12 @@
                                                 </button>
                                             </form>
                                             {% endif %}
+                                            <form action="{% url 'manual_delete_payment' student.id p.id %}" method="POST" onsubmit="return confirm('Are you sure you want to delete this unpaid transaction (${{ p.amount|floatformat:2 }})? Only unpaid amounts can be deleted.')">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-xs btn-danger font-weight-bold" style="font-size: 0.68rem; padding: 2px 8px; border-radius: 6px;">
+                                                    <i class="fas fa-trash-alt me-1"></i> Delete
+                                                </button>
+                                            </form>
                                         </div>
                                         {% endif %}
                                     </td>
