@@ -7,3 +7,4 @@ class HomeConfig(AppConfig):
 
     def ready(self):
         import home.signals
+        import home.checks  # noqa: F401  (registers PayPal deploy checks)

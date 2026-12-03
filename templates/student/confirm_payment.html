@@ -279,7 +279,7 @@
 
 </div>
 
-<script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD"></script>
+<script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD&intent=capture&components=buttons"></script>
 
 <script>
 
@@ -292,7 +292,7 @@
                     "X-CSRFToken": "{{ csrf_token }}"
                 },
                 body: JSON.stringify({
-                    amount: "{{ payment.amount|default:'10.00' }}"
+                    purpose: "invoice"
                 })
             })
             .then(res => {
@@ -316,7 +316,7 @@
             });
         },
 
-        onApprove: function (data) {
+        onApprove: function (data, actions) {
             document.getElementById("loadingOverlay").style.display = "flex";
             return fetch("/student/capture-paypal-order/", {
                 method: "POST",
@@ -328,19 +328,19 @@
                     orderID: data.orderID
                 })
             })
-            .then(res => {
-                if (!res.ok) {
-                    throw new Error("Capture failed");
-                }
-                return res.json();
-            })
+            .then(res => res.json().catch(() => ({})))
             .then(result => {
                 if (result.status === "success") {
                     window.location.href = "/student/payment-success/";
-                } else {
-                    document.getElementById("loadingOverlay").style.display = "none";
-                    alert("Payment capture failed!");
+                    return;
                 }
+                document.getElementById("loadingOverlay").style.display = "none";
+                if (result.restart) {
+                    // Card/bank declined: reopen PayPal so the payer can choose another funding source.
+                    alert(result.message);
+                    return actions.restart();
+                }
+                alert(result.message || "Payment could not be completed. No money was taken. Please try again.");
             })
             .catch(err => {
                 console.error(err);

@@ -1399,7 +1399,7 @@ def registration_payment(request):
 def capture_registration_payment(request):
     from decimal import Decimal
     from home.logging_utils import log_payment_event
-    from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
+    from home.paypal_utils import capture_and_verify_paypal_order, describe_capture_failure, record_paypal_reference_on_payment
     try:
         data = json.loads(request.body)
         order_id = (data.get("orderID") or "").strip()
@@ -1420,10 +1420,12 @@ def capture_registration_payment(request):
             expected_amount_decimal=expected_amount,
             expected_currency="USD",
             idempotency_key=f"reg-{payment_obj.id}-{order_id}",
+            expected_custom_id=f"payment:{payment_obj.id}",
         )
         if not ok:
-            log_payment_event("REG_CAPTURE_FAILED", level="ERROR", payment_id=payment_obj.id, order_id=order_id, message=err_msg)
-            return JsonResponse({"status": "failed", "message": err_msg or "PayPal capture did not complete"}, status=400)
+            payload, http_status = describe_capture_failure(capture_json, err_msg)
+            log_payment_event("REG_CAPTURE_FAILED", level="ERROR", payment_id=payment_obj.id, order_id=order_id, issue=payload["issue"], message=err_msg)
+            return JsonResponse(payload, status=http_status)
 
         with transaction.atomic():
             locked_payment = Payments.objects.select_for_update().get(id=payment_obj.id)
@@ -1501,7 +1503,7 @@ def capture_registration_payment(request):
 
     except Exception as e:
         log_payment_event("REG_CAPTURE_EXCEPTION", level="ERROR", exc_info=True, error=str(e))
-        return JsonResponse({"status": "failed", "message": str(e)}, status=500)
+        return JsonResponse({"status": "failed", "message": "Unable to verify payment with PayPal. Please check your email for a receipt before trying again."}, status=500)
 
 
 @csrf_exempt

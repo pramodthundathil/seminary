@@ -274,7 +274,7 @@
     </div>
 </div>
 
-<script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD" data-sdk-integration-source="button-factory"></script>
+<script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD&intent=capture&components=buttons" data-sdk-integration-source="button-factory"></script>
 <script>
     paypal.Buttons({
         // A. Create PayPal Order
@@ -286,19 +286,15 @@
                     "X-CSRFToken": "{{ csrf_token }}"
                 },
                 body: JSON.stringify({
-                    amount: "{{ payment.amount }}"
+                    purpose: "registration"
                 })
             })
-            .then(res => {
-                if (!res.ok) {
-                    throw new Error("Failed to create order on server.");
-                }
-                return res.json();
-            })
-            .then(data => {
-                if (data.error) {
-                    alert("Order creation failed: " + data.details);
-                    throw new Error("PayPal order creation error.");
+            .then(res => res.json().catch(() => ({})).then(data => ({ ok: res.ok, data })))
+            .then(({ ok, data }) => {
+                if (!ok || data.error || !data.orderID) {
+                    const msg = (data && typeof data.details === "string") ? data.details : "Unable to start PayPal checkout. Please try again.";
+                    alert(msg);
+                    throw new Error(msg);
                 }
                 return data.orderID;
             });
@@ -318,13 +314,19 @@
                     orderID: data.orderID
                 })
             })
-            .then(res => res.json())
+            .then(res => res.json().catch(() => ({})))
             .then(result => {
                 document.getElementById('loadingOverlay').classList.remove('active');
                 if (result.status === "success") {
                     window.location.href = result.redirect_url;
+                } else if (result.restart) {
+                    // Card/bank declined: reopen PayPal so the payer can choose another funding source.
+                    alert(result.message);
+                    return actions.restart();
+                } else if (result.status === "pending") {
+                    alert(result.message);
                 } else {
-                    alert("Payment capture failed: " + (result.message || "Unknown error"));
+                    alert(result.message || "Payment could not be completed. No money was taken. Please try again.");
                 }
             })
             .catch(error => {

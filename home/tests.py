@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.core import mail
+from django.core.cache import cache
 from django.template import TemplateDoesNotExist
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -40,14 +41,92 @@ from home.models import (
 from student.views import send_admin_payment_notification
 
 
+class FakePayPal:
+    """
+    In-memory stand-in for the PayPal REST API used by home.paypal_utils.
+    Patches requests.post (OAuth token) and requests.request (orders/capture/webhook verify).
+    """
+
+    def __init__(self, webhook_verification="SUCCESS"):
+        self.orders = {}
+        self.capture_overrides = {}
+        self.webhook_verification = webhook_verification
+        self.calls = []
+        self._next_id = 1
+
+    def add_order(self, order_id, custom_id, amount, status="APPROVED"):
+        self.orders[order_id] = {
+            "id": order_id,
+            "status": status,
+            "purchase_units": [{
+                "custom_id": custom_id,
+                "amount": {"currency_code": "USD", "value": str(amount)},
+            }],
+        }
+        return order_id
+
+    def set_capture(self, order_id, status_code, body):
+        self.capture_overrides[order_id] = (status_code, body)
+
+    @staticmethod
+    def _resp(status_code, body):
+        r = Mock(status_code=status_code)
+        r.json.return_value = body
+        r.text = json.dumps(body)
+        return r
+
+    def post(self, url, **kwargs):
+        self.calls.append(("POST", url, kwargs))
+        return self._resp(200, {"access_token": "tok_test", "expires_in": 32400})
+
+    def request(self, method, url, json=None, headers=None, timeout=None):
+        self.calls.append((method, url, {"json": json, "headers": headers}))
+        path = url.split("paypal.com", 1)[1]
+        if path == "/v1/notifications/verify-webhook-signature":
+            return self._resp(200, {"verification_status": self.webhook_verification})
+        if method == "POST" and path == "/v2/checkout/orders":
+            order_id = f"FAKE-ORDER-{self._next_id}"
+            self._next_id += 1
+            unit = json["purchase_units"][0]
+            self.add_order(order_id, unit["custom_id"], unit["amount"]["value"])
+            return self._resp(201, {"id": order_id, "status": "CREATED"})
+        parts = path.strip("/").split("/")  # v2 checkout orders {id} [capture]
+        order_id = parts[3]
+        order = self.orders.get(order_id)
+        if order is None:
+            return self._resp(404, {"name": "RESOURCE_NOT_FOUND"})
+        if method == "GET":
+            return self._resp(200, order)
+        if order_id in self.capture_overrides:
+            return self._resp(*self.capture_overrides[order_id])
+        unit = order["purchase_units"][0]
+        order["status"] = "COMPLETED"
+        unit["payments"] = {"captures": [{
+            "id": f"CAP-{order_id}",
+            "status": "COMPLETED",
+            "custom_id": unit["custom_id"],
+            "amount": dict(unit["amount"]),
+        }]}
+        return self._resp(201, order)
+
+    def patch(self):
+        from contextlib import ExitStack
+        stack = ExitStack()
+        stack.enter_context(patch("home.paypal_utils.requests.post", side_effect=self.post))
+        stack.enter_context(patch("home.paypal_utils.requests.request", side_effect=self.request))
+        return stack
+
+
 @override_settings(
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     ADMIN_EMAIL="admin@mytts.org",
     DEFAULT_FROM_EMAIL="mytrinitytheologicalseminary@gmail.com",
     SITE_URL="https://mytts.org/",
 )
+
 class AdminEmailNotificationSystemTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.client = Client()
         mail.outbox = []
 
@@ -758,6 +837,11 @@ class AdminEmailNotificationSystemTests(TestCase):
         self.assertEqual(len(self._admin_emails()), 1)
         self.assertIn("Church User Support / Doubt Chat Reply", self._admin_emails()[0].subject)
 
+    @override_settings(
+        ALLOW_DIRECT_PAYMENT_BYPASS=True,
+        PAYPAL_CLIENT_ID="test-client-id",
+        PAYPAL_CLIENT_SECRET="test-client-secret",
+    )
     def test_all_fee_payment_paths_send_admin_email_to_admin_address(self):
         payment = Payments.objects.create(
             code="PAY001",
@@ -801,11 +885,9 @@ class AdminEmailNotificationSystemTests(TestCase):
         session = self.client.session
         session["registration_payment_id"] = reg_pay.id
         session.save()
-        token_resp = Mock()
-        token_resp.json.return_value = {"access_token": "tok"}
-        cap_resp = Mock()
-        cap_resp.json.return_value = {"status": "COMPLETED"}
-        with patch("home.views.requests.post", side_effect=[token_resp, cap_resp]):
+        fake = FakePayPal()
+        fake.add_order("ORD123", f"payment:{reg_pay.id}", "150.00")
+        with fake.patch():
             res_cap = self.client.post(
                 reverse("capture_registration_payment"),
                 data=json.dumps({"orderID": "ORD123"}),
@@ -829,7 +911,8 @@ class AdminEmailNotificationSystemTests(TestCase):
         session = self.client.session
         session["registration_payment_id"] = ca_pay.id
         session.save()
-        with patch("home.views.requests.post", side_effect=[token_resp, cap_resp]):
+        fake.add_order("ORD456", f"payment:{ca_pay.id}", "50.00")
+        with fake.patch():
             res_ca_cap = self.client.post(
                 reverse("capture_registration_payment"),
                 data=json.dumps({"orderID": "ORD456"}),
@@ -852,7 +935,8 @@ class AdminEmailNotificationSystemTests(TestCase):
             created_by=self.student_user,
             updated_by=self.student_user,
         )
-        with patch("student.views.requests.post", side_effect=[token_resp, cap_resp]):
+        fake.add_order("ORD789", f"retest:{se_retest.id}", "25.00")
+        with fake.patch():
             res_ret = self.client.post(
                 reverse("capture_retest_payment"),
                 data=json.dumps({"orderID": "ORD789", "student_exam_id": se_retest.id}),
@@ -876,7 +960,8 @@ class AdminEmailNotificationSystemTests(TestCase):
         session = self.client.session
         session["payment_temp"] = {"id": pay_pp.id}
         session.save()
-        with patch("student.views.requests.post", side_effect=[token_resp, cap_resp]):
+        fake.add_order("ORDPP01", f"payment:{pay_pp.id}", "75.00")
+        with fake.patch():
             res_pp = self.client.post(
                 reverse("capture_paypal_order"),
                 data=json.dumps({"orderID": "ORDPP01"}),
@@ -1040,6 +1125,7 @@ class AdminEmailNotificationSystemTests(TestCase):
 )
 class StudentPaymentLedgerTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.client = Client()
         self.role_student = Roles.objects.create(name="Student", guard_name="web")
         self.role_admin = Roles.objects.create(name="Admin", guard_name="web")
@@ -1354,12 +1440,8 @@ class StudentPaymentLedgerTests(TestCase):
         self.assertContains(inactive_res, "paypal-button-container")
 
         # Create PayPal order (even if client tries to inject a fake 'amount': '0.01', server ignores it)
-        token_resp = Mock()
-        token_resp.json.return_value = {"access_token": "tok_test"}
-        order_resp = Mock()
-        order_resp.json.return_value = {"id": "PP-ORDER-999"}
-
-        with patch("student.views.requests.post", side_effect=[token_resp, order_resp]) as mock_post:
+        fake = FakePayPal()
+        with fake.patch():
             create_res = self.client.post(
                 reverse("inactive_create_paypal_order"),
                 data=json.dumps({
@@ -1370,10 +1452,10 @@ class StudentPaymentLedgerTests(TestCase):
             )
         self.assertEqual(create_res.status_code, 200)
         create_data = create_res.json()
-        self.assertEqual(create_data["orderID"], "PP-ORDER-999")
+        order_id = create_data["orderID"]
         self.assertEqual(create_data["amount"], "4650.00")
         # Verify exact server-side amount sent to PayPal
-        sent_payload = mock_post.call_args_list[1].kwargs["json"]
+        sent_payload = [c for c in fake.calls if c[0] == "POST" and c[1].endswith("/v2/checkout/orders")][0][2]["json"]
         self.assertEqual(sent_payload["purchase_units"][0]["amount"]["value"], "4650.00")
 
         # 1. Reject mismatched orderID
@@ -1385,9 +1467,8 @@ class StudentPaymentLedgerTests(TestCase):
         self.assertEqual(bad_order_res.status_code, 400)
 
         # 2. Reject underpaid capture amount from PayPal
-        underpaid_cap_resp = Mock()
-        underpaid_cap_resp.json.return_value = {
-            "id": "PP-ORDER-999",
+        fake.set_capture(order_id, 201, {
+            "id": order_id,
             "status": "COMPLETED",
             "purchase_units": [{
                 "payments": {
@@ -1398,11 +1479,11 @@ class StudentPaymentLedgerTests(TestCase):
                     }]
                 }
             }],
-        }
-        with patch("student.views.requests.post", side_effect=[token_resp, underpaid_cap_resp]):
+        })
+        with fake.patch():
             tamper_res = self.client.post(
                 reverse("inactive_capture_paypal_order"),
-                data=json.dumps({"orderID": "PP-ORDER-999"}),
+                data=json.dumps({"orderID": order_id}),
                 content_type="application/json",
             )
         self.assertEqual(tamper_res.status_code, 400)
@@ -1413,35 +1494,22 @@ class StudentPaymentLedgerTests(TestCase):
 
         # 3. Valid capture marks both items paid and sends emails
         mail.outbox = []
-        valid_cap_resp = Mock()
-        valid_cap_resp.json.return_value = {
-            "id": "PP-ORDER-999",
-            "status": "COMPLETED",
-            "purchase_units": [{
-                "payments": {
-                    "captures": [{
-                        "id": "CAP-VALID-123",
-                        "status": "COMPLETED",
-                        "amount": {"currency_code": "USD", "value": "4650.00"},
-                    }]
-                }
-            }],
-        }
-        with patch("student.views.requests.post", side_effect=[token_resp, valid_cap_resp]):
+        fake.capture_overrides.pop(order_id)
+        with fake.patch():
             cap_res = self.client.post(
                 reverse("inactive_capture_paypal_order"),
-                data=json.dumps({"orderID": "PP-ORDER-999"}),
+                data=json.dumps({"orderID": order_id}),
                 content_type="application/json",
             )
         self.assertEqual(cap_res.status_code, 200)
         self.assertEqual(cap_res.json()["status"], "success")
-        self.assertEqual(cap_res.json()["transaction_id"], "CAP-VALID-123")
+        self.assertEqual(cap_res.json()["transaction_id"], f"CAP-{order_id}")
 
         fee1.refresh_from_db()
         fee2.refresh_from_db()
         self.assertTrue(fee1.is_paid)
         self.assertTrue(fee2.is_paid)
-        self.assertIn("CAP-VALID-123", fee1.message)
+        self.assertIn(f"CAP-{order_id}", fee1.message)
         self.assertEqual(self.student.get_balance_due(), 0.0)
         self.assertTrue(len(mail.outbox) >= 2)
 
@@ -1471,30 +1539,28 @@ class StudentPaymentLedgerTests(TestCase):
         session["registration_payment_id"] = reg_pay.id
         session.save()
 
-        token_resp = Mock()
-        token_resp.json.return_value = {"access_token": "tok_live"}
-        bad_reg_cap = Mock()
-        bad_reg_cap.json.return_value = {
+        fake = FakePayPal()
+        fake.add_order("ORD-REG-1", f"payment:{reg_pay.id}", "200.00")
+        fake.set_capture("ORD-REG-1", 201, {
             "id": "ORD-REG-1",
             "status": "COMPLETED",
             "purchase_units": [{"payments": {"captures": [{"id": "CAP-BAD", "status": "COMPLETED", "amount": {"currency_code": "USD", "value": "1.00"}}]}}],
-        }
-        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, bad_reg_cap]) as mock_post:
+        })
+        with fake.patch():
             bad_res = self.client.post(
                 reverse("capture_registration_payment"),
                 data=json.dumps({"orderID": "ORD-REG-1"}),
                 content_type="application/json",
             )
         self.assertEqual(bad_res.status_code, 400)
-        self.assertTrue(mock_post.call_args_list[0].args[0].startswith("https://api-m.paypal.com/"))
+        self.assertTrue(all(c[1].startswith("https://api-m.paypal.com/") for c in fake.calls))
 
-        good_reg_cap = Mock()
-        good_reg_cap.json.return_value = {
+        fake.set_capture("ORD-REG-1", 201, {
             "id": "ORD-REG-1",
             "status": "COMPLETED",
             "purchase_units": [{"payments": {"captures": [{"id": "CAP-REG-99", "status": "COMPLETED", "amount": {"currency_code": "USD", "value": "200.00"}}]}}],
-        }
-        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, good_reg_cap]):
+        })
+        with fake.patch():
             ok_res = self.client.post(
                 reverse("capture_registration_payment"),
                 data=json.dumps({"orderID": "ORD-REG-1"}),
@@ -1522,13 +1588,13 @@ class StudentPaymentLedgerTests(TestCase):
         session["payment_temp"] = {"id": inv_pay.id}
         session.save()
 
-        good_inv_cap = Mock()
-        good_inv_cap.json.return_value = {
+        fake.add_order("ORD-INV-1", f"payment:{inv_pay.id}", "75.00")
+        fake.set_capture("ORD-INV-1", 201, {
             "id": "ORD-INV-1",
             "status": "COMPLETED",
             "purchase_units": [{"payments": {"captures": [{"id": "CAP-INV-77", "status": "COMPLETED", "amount": {"currency_code": "USD", "value": "75.00"}}]}}],
-        }
-        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, good_inv_cap]):
+        })
+        with fake.patch():
             inv_res = self.client.post(
                 reverse("capture_paypal_order"),
                 data=json.dumps({"orderID": "ORD-INV-1"}),
@@ -1571,13 +1637,13 @@ class StudentPaymentLedgerTests(TestCase):
             is_paid=False,
             student=self.student,
         )
-        good_ret_cap = Mock()
-        good_ret_cap.json.return_value = {
+        fake.add_order("ORD-RET-1", f"retest:{se.id}", "35.00")
+        fake.set_capture("ORD-RET-1", 201, {
             "id": "ORD-RET-1",
             "status": "COMPLETED",
             "purchase_units": [{"payments": {"captures": [{"id": "CAP-RET-35", "status": "COMPLETED", "amount": {"currency_code": "USD", "value": "35.00"}}]}}],
-        }
-        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, good_ret_cap]):
+        })
+        with fake.patch():
             ret_res = self.client.post(
                 reverse("capture_retest_payment"),
                 data=json.dumps({"orderID": "ORD-RET-1", "student_exam_id": se.id}),
@@ -1609,22 +1675,122 @@ class StudentPaymentLedgerTests(TestCase):
                 "supplementary_data": {"related_ids": {"order_id": "ORD-WH-120"}},
             },
         }
-        fail_sig = Mock(status_code=200)
-        fail_sig.json.return_value = {"verification_status": "FAILURE"}
-        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, fail_sig]):
+        fake.webhook_verification = "FAILURE"
+        with fake.patch():
             bad_wh = self.client.post(reverse("paypal_webhook"), data=json.dumps(wh_event), content_type="application/json")
         self.assertEqual(bad_wh.status_code, 400)
         wh_pay.refresh_from_db()
         self.assertFalse(wh_pay.is_paid)
 
-        ok_sig = Mock(status_code=200)
-        ok_sig.json.return_value = {"verification_status": "SUCCESS"}
-        with patch("home.paypal_utils.requests.post", side_effect=[token_resp, ok_sig]):
+        fake.webhook_verification = "SUCCESS"
+        with fake.patch():
             good_wh = self.client.post(reverse("paypal_webhook"), data=json.dumps(wh_event), content_type="application/json")
         self.assertEqual(good_wh.status_code, 200)
         wh_pay.refresh_from_db()
         self.assertTrue(wh_pay.is_paid)
         self.assertIn("Txn: CAP-WH-120", wh_pay.message)
+
+    @override_settings(PAYPAL_CLIENT_ID="test-id", PAYPAL_CLIENT_SECRET="test-secret")
+    def test_paypal_registration_order_ignores_stale_invoice_session_and_handles_declines(self):
+        stale_invoice = Payments.objects.create(
+            name="Pramod Test", email=self.student.email, person_group="student",
+            amount=Decimal("75.00"), is_paid=False, student=self.student,
+        )
+        reg_pay = Payments.objects.create(
+            name="Pramod Test", email=self.student.email, person_group="student",
+            amount=Decimal("75.00"), is_paid=False, student=self.student,
+        )
+        session = self.client.session
+        session["payment_temp"] = {"id": stale_invoice.id}  # leftover from another checkout
+        session["registration_payment_id"] = reg_pay.id
+        session.save()
+
+        fake = FakePayPal()
+        # Explicit purpose and legacy (no purpose) both resolve to the registration payment.
+        for body in ({"purpose": "registration"}, {}):
+            with fake.patch():
+                res = self.client.post(reverse("create_paypal_order"), data=json.dumps(body), content_type="application/json")
+            self.assertEqual(res.status_code, 200)
+            order_id = res.json()["orderID"]
+            self.assertEqual(fake.orders[order_id]["purchase_units"][0]["custom_id"], f"payment:{reg_pay.id}")
+
+        # Card declined at capture -> 400, restart=True, nothing marked paid.
+        fake.set_capture(order_id, 422, {
+            "name": "UNPROCESSABLE_ENTITY",
+            "details": [{"issue": "INSTRUMENT_DECLINED", "description": "declined"}],
+            "debug_id": "dbg",
+        })
+        with fake.patch():
+            res = self.client.post(reverse("capture_registration_payment"), data=json.dumps({"orderID": order_id}), content_type="application/json")
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()["issue"], "INSTRUMENT_DECLINED")
+        self.assertTrue(res.json()["restart"])
+        reg_pay.refresh_from_db()
+        self.assertFalse(reg_pay.is_paid)
+
+        # Buyer picks another card; same order now captures fine.
+        fake.capture_overrides.pop(order_id)
+        with fake.patch():
+            res = self.client.post(reverse("capture_registration_payment"), data=json.dumps({"orderID": order_id}), content_type="application/json")
+        self.assertEqual(res.status_code, 200)
+        reg_pay.refresh_from_db()
+        stale_invoice.refresh_from_db()
+        self.assertTrue(reg_pay.is_paid)
+        self.assertFalse(stale_invoice.is_paid)
+
+    @override_settings(PAYPAL_CLIENT_ID="test-id", PAYPAL_CLIENT_SECRET="test-secret")
+    def test_paypal_capture_rejects_order_for_other_payment_before_capturing(self):
+        reg_pay = Payments.objects.create(
+            name="Pramod Test", email=self.student.email, person_group="student",
+            amount=Decimal("75.00"), is_paid=False, student=self.student,
+        )
+        other = Payments.objects.create(
+            name="Pramod Test", email=self.student.email, person_group="student",
+            amount=Decimal("75.00"), is_paid=False, student=self.student,
+        )
+        session = self.client.session
+        session["registration_payment_id"] = reg_pay.id
+        session.save()
+
+        fake = FakePayPal()
+        fake.add_order("ORD-OTHER", f"payment:{other.id}", "75.00")
+        with fake.patch():
+            res = self.client.post(reverse("capture_registration_payment"), data=json.dumps({"orderID": "ORD-OTHER"}), content_type="application/json")
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()["issue"], "ORDER_MISMATCH")
+        self.assertFalse(any(c[1].endswith("/capture") for c in fake.calls), "must not capture money for the wrong payment")
+        reg_pay.refresh_from_db()
+        self.assertFalse(reg_pay.is_paid)
+
+        # Pending capture (e.g. PayPal review) -> 202 pending, not marked paid (webhook finishes it).
+        fake.add_order("ORD-PEND", f"payment:{reg_pay.id}", "75.00")
+        fake.set_capture("ORD-PEND", 201, {
+            "id": "ORD-PEND",
+            "status": "COMPLETED",
+            "purchase_units": [{"payments": {"captures": [{"id": "CAP-P", "status": "PENDING", "amount": {"currency_code": "USD", "value": "75.00"}}]}}],
+        })
+        with fake.patch():
+            res = self.client.post(reverse("capture_registration_payment"), data=json.dumps({"orderID": "ORD-PEND"}), content_type="application/json")
+        self.assertEqual(res.status_code, 202)
+        self.assertEqual(res.json()["status"], "pending")
+        reg_pay.refresh_from_db()
+        self.assertFalse(reg_pay.is_paid)
+
+        # If PayPal omits custom_id from the order, a correct-amount payment still succeeds.
+        fake.add_order("ORD-NOCID", None, "75.00")
+        with fake.patch():
+            res = self.client.post(reverse("capture_registration_payment"), data=json.dumps({"orderID": "ORD-NOCID"}), content_type="application/json")
+        self.assertEqual(res.status_code, 200)
+        reg_pay.refresh_from_db()
+        self.assertTrue(reg_pay.is_paid)
+
+        # A client-supplied amount with no payment context never creates an order.
+        session = self.client.session
+        session.pop("registration_payment_id", None)
+        session.save()
+        with fake.patch():
+            res = self.client.post(reverse("create_paypal_order"), data=json.dumps({"amount": "0.01"}), content_type="application/json")
+        self.assertEqual(res.status_code, 400)
 
     def test_dated_logs_30_day_retention_and_access_payment_error_logging(self):
         from datetime import datetime, timedelta

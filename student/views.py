@@ -2578,8 +2578,27 @@ def create_paypal_order(request):
     payment_temp = request.session.get("payment_temp")
     reg_payment_id = request.session.get("registration_payment_id")
 
-    if student_exam_id and request.user.is_authenticated:
+    # The checkout page states what it is paying for. Without this, a stale
+    # session key from another flow (e.g. an old invoice in `payment_temp`)
+    # could label a registration order with the wrong payment id.
+    purpose = (data.get("purpose") or "").strip().lower()
+    if purpose not in ("", "retest", "registration", "invoice"):
+        return JsonResponse({"error": True, "details": "Unknown payment purpose."}, status=400)
+    if not purpose:
+        # Legacy callers: registration takes priority over any leftover invoice session.
+        if student_exam_id:
+            purpose = "retest"
+        elif reg_payment_id:
+            purpose = "registration"
+        elif payment_temp and payment_temp.get("id"):
+            purpose = "invoice"
+
+    if purpose == "retest":
+        if not student_exam_id or not request.user.is_authenticated:
+            return JsonResponse({"error": True, "details": "Please log in to pay the retest fee."}, status=400)
         student_exam = get_object_or_404(StudentsExams, id=student_exam_id)
+        if student_exam.retest_paid:
+            return JsonResponse({"error": True, "details": "This retest fee has already been paid."}, status=400)
         existing_retest_pay = Payments.objects.filter(
             code=f"RETEST-{student_exam.id}", deleted_at__isnull=True
         ).first()
@@ -2588,24 +2607,33 @@ def create_paypal_order(request):
         reference_id = f"RETEST-{student_exam.id}"
         custom_id = f"retest:{student_exam.id}"
         description = f"Retest Fee: {student_exam.exam.exam_name if student_exam.exam else 'Exam'}"
-    elif payment_temp and payment_temp.get("id"):
-        payment_obj = get_object_or_404(Payments, id=payment_temp["id"], deleted_at__isnull=True)
-        amount_val = Decimal(str(round(float(payment_obj.amount or 0), 2))).quantize(Decimal("0.01"))
-        reference_id = f"PAY-{payment_obj.id}"
-        custom_id = f"payment:{payment_obj.id}"
-        description = f"Invoice #{payment_obj.id}"
-    elif reg_payment_id:
+    elif purpose == "registration":
+        if not reg_payment_id:
+            log_payment_event("PAYPAL_ORDER_NO_REG_SESSION", level="ERROR")
+            return JsonResponse({"error": True, "details": "Your registration payment session has expired. Please reload the page."}, status=400)
         payment_obj = get_object_or_404(Payments, id=reg_payment_id, deleted_at__isnull=True)
+        if payment_obj.is_paid:
+            return JsonResponse({"error": True, "details": "This registration fee has already been paid."}, status=400)
         amount_val = Decimal(str(round(float(payment_obj.amount or 0), 2))).quantize(Decimal("0.01"))
         reference_id = f"REG-{payment_obj.id}"
         custom_id = f"payment:{payment_obj.id}"
         description = "Registration Fee"
+    elif purpose == "invoice":
+        if not (payment_temp and payment_temp.get("id")):
+            log_payment_event("PAYPAL_ORDER_NO_INVOICE_SESSION", level="ERROR")
+            return JsonResponse({"error": True, "details": "Your payment session has expired. Please start the payment again."}, status=400)
+        payment_obj = get_object_or_404(Payments, id=payment_temp["id"], deleted_at__isnull=True)
+        if payment_obj.is_paid:
+            return JsonResponse({"error": True, "details": "This invoice has already been paid."}, status=400)
+        amount_val = Decimal(str(round(float(payment_obj.amount or 0), 2))).quantize(Decimal("0.01"))
+        reference_id = f"PAY-{payment_obj.id}"
+        custom_id = f"payment:{payment_obj.id}"
+        description = f"Invoice #{payment_obj.id}"
     else:
-        raw_amount = data.get("amount")
-        try:
-            amount_val = Decimal(str(raw_amount)).quantize(Decimal("0.01"))
-        except (InvalidOperation, ValueError, TypeError):
-            return JsonResponse({"error": True, "details": "Invalid payment amount."}, status=400)
+        # Never create an order from a client-supplied amount: no capture endpoint
+        # could match it to a payment record.
+        log_payment_event("PAYPAL_ORDER_NO_CONTEXT", level="ERROR")
+        return JsonResponse({"error": True, "details": "No pending payment found. Please reload the page."}, status=400)
 
     if amount_val <= Decimal("0.00"):
         return JsonResponse({"error": True, "details": "Payable amount must be greater than zero."}, status=400)
@@ -2618,18 +2646,20 @@ def create_paypal_order(request):
             description=description,
         )
         if not ok:
-            return JsonResponse({"error": True, "details": result}, status=400)
+            return JsonResponse({"error": True, "details": result if isinstance(result, str) else "Failed to create PayPal order."}, status=400)
 
         request.session["paypal_expected_order"] = {
             "order_id": order_id,
             "amount": f"{amount_val:.2f}",
+            "custom_id": custom_id,
+            "purpose": purpose,
         }
         request.session.modified = True
-        log_payment_event("PAYPAL_ORDER_READY", order_id=order_id, custom_id=custom_id, amount=f"{amount_val:.2f}")
+        log_payment_event("PAYPAL_ORDER_READY", order_id=order_id, purpose=purpose, custom_id=custom_id, amount=f"{amount_val:.2f}")
         return JsonResponse({"orderID": order_id})
     except Exception as e:
         log_payment_event("PAYPAL_ORDER_EXCEPTION", level="ERROR", exc_info=True, custom_id=custom_id, error=str(e))
-        return JsonResponse({"error": True, "details": f"Order creation error: {str(e)}"}, status=500)
+        return JsonResponse({"error": True, "details": "Unable to start PayPal checkout right now. Please try again."}, status=500)
 
 
 @csrf_exempt
@@ -2638,7 +2668,7 @@ def capture_paypal_order(request):
     from decimal import Decimal
     from home.logging_utils import log_payment_event
     from home.models import Payments
-    from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
+    from home.paypal_utils import capture_and_verify_paypal_order, describe_capture_failure, record_paypal_reference_on_payment
 
     try:
         data = json.loads(request.body.decode('utf-8') or '{}')
@@ -2664,14 +2694,16 @@ def capture_paypal_order(request):
             expected_amount_decimal=expected_amount,
             expected_currency="USD",
             idempotency_key=f"pay-{payment_obj.id}-{order_id}",
+            expected_custom_id=f"payment:{payment_obj.id}",
         )
     except Exception as e:
         log_payment_event("PAYPAL_CAPTURE_EXCEPTION", level="ERROR", exc_info=True, payment_id=payment_obj.id, order_id=order_id, error=str(e))
-        return JsonResponse({"status": "failed", "message": str(e)}, status=500)
+        return JsonResponse({"status": "failed", "message": "Unable to verify payment with PayPal. Please check your payment status before trying again."}, status=502)
 
     if not ok:
-        log_payment_event("PAYPAL_CAPTURE_FAILED", level="ERROR", payment_id=payment_obj.id, order_id=order_id, message=err_msg)
-        return JsonResponse({"status": "failed", "message": err_msg, "details": capture_json}, status=400)
+        payload, http_status = describe_capture_failure(capture_json, err_msg)
+        log_payment_event("PAYPAL_CAPTURE_FAILED", level="ERROR", payment_id=payment_obj.id, order_id=order_id, issue=payload["issue"], message=err_msg)
+        return JsonResponse(payload, status=http_status)
 
     try:
         with transaction.atomic():
@@ -2718,7 +2750,7 @@ def capture_paypal_order(request):
         return JsonResponse({"status": "success", "transaction_id": capture_id, "details": capture_json})
     except Exception as e:
         log_payment_event("PAYPAL_DB_UPDATE_ERROR", level="ERROR", exc_info=True, payment_id=payment_obj.id, order_id=order_id, error=str(e))
-        return JsonResponse({"status": "failed", "message": str(e)}, status=500)
+        return JsonResponse({"status": "failed", "message": "Your payment was received but we could not update your account. Please contact support with your PayPal receipt."}, status=500)
 
 
 @csrf_exempt
@@ -2794,7 +2826,7 @@ def capture_retest_payment(request):
     from decimal import Decimal
     from home.logging_utils import log_payment_event
     from home.models import Payments
-    from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
+    from home.paypal_utils import capture_and_verify_paypal_order, describe_capture_failure, record_paypal_reference_on_payment
 
     if request.method != 'POST':
         return JsonResponse({"status": "failed", "message": "Method not allowed"}, status=405)
@@ -2821,10 +2853,12 @@ def capture_retest_payment(request):
             expected_amount_decimal=expected_amount,
             expected_currency="USD",
             idempotency_key=f"retest-{student_exam.id}-{order_id}",
+            expected_custom_id=f"retest:{student_exam.id}",
         )
         if not ok:
-            log_payment_event("RETEST_CAPTURE_FAILED", level="ERROR", student_exam_id=student_exam.id, order_id=order_id, message=err_msg)
-            return JsonResponse({"status": "failed", "message": err_msg, "details": capture_json}, status=400)
+            payload, http_status = describe_capture_failure(capture_json, err_msg)
+            log_payment_event("RETEST_CAPTURE_FAILED", level="ERROR", student_exam_id=student_exam.id, order_id=order_id, issue=payload["issue"], message=err_msg)
+            return JsonResponse(payload, status=http_status)
 
         with transaction.atomic():
             student_exam = StudentsExams.objects.select_for_update().get(id=student_exam.id)
@@ -2881,7 +2915,7 @@ def capture_retest_payment(request):
 
     except Exception as e:
         log_payment_event("RETEST_CAPTURE_EXCEPTION", level="ERROR", exc_info=True, error=str(e))
-        return JsonResponse({"status": "error", "message": str(e)}, status=500)
+        return JsonResponse({"status": "error", "message": "Unable to verify payment with PayPal. Please check your payment status before trying again."}, status=500)
 
 
 def payment_success(request):
@@ -3377,7 +3411,7 @@ def inactive_capture_paypal_order(request):
     """Capture and strictly verify PayPal payment before marking student invoices paid."""
     from decimal import Decimal
     from home.logging_utils import log_payment_event
-    from home.paypal_utils import capture_and_verify_paypal_order, record_paypal_reference_on_payment
+    from home.paypal_utils import capture_and_verify_paypal_order, describe_capture_failure, record_paypal_reference_on_payment
 
     student = Students.objects.filter(user=request.user).first()
     if not student:
@@ -3404,19 +3438,21 @@ def inactive_capture_paypal_order(request):
 
     expected_value = Decimal(str(checkout["expected_amount"])).quantize(Decimal("0.01"))
     try:
-        ok, capture_id, _, err_msg = capture_and_verify_paypal_order(
+        ok, capture_id, capture_json, err_msg = capture_and_verify_paypal_order(
             order_id=order_id,
             expected_amount_decimal=expected_value,
             expected_currency="USD",
             idempotency_key=f"capture-{student.id}-{order_id}",
+            expected_custom_id=f"student:{student.id}:items:{','.join(str(pid) for pid in checkout['payment_ids'])}",
         )
     except Exception as e:
         log_payment_event("INACTIVE_CAPTURE_EXCEPTION", level="ERROR", exc_info=True, student_id=student.id, order_id=order_id, error=str(e))
         return JsonResponse({"status": "failed", "message": "Unable to verify payment with PayPal."}, status=502)
 
     if not ok:
-        log_payment_event("INACTIVE_CAPTURE_FAILED", level="ERROR", student_id=student.id, order_id=order_id, message=err_msg)
-        return JsonResponse({"status": "failed", "message": err_msg}, status=400)
+        payload, http_status = describe_capture_failure(capture_json, err_msg)
+        log_payment_event("INACTIVE_CAPTURE_FAILED", level="ERROR", student_id=student.id, order_id=order_id, issue=payload["issue"], message=err_msg)
+        return JsonResponse(payload, status=http_status)
 
     paid_payments = []
     with transaction.atomic():

@@ -690,7 +690,7 @@
 </div>
 
 {% if outstanding_items and balance_due > 0 and paypal_configured %}
-<script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD"></script>
+<script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD&intent=capture&components=buttons"></script>
 <script>
     (function() {
         const checkboxes = Array.from(document.querySelectorAll('.inactive-pay-item'));
@@ -779,7 +779,7 @@
                     return actions.reject(err);
                 });
             },
-            onApprove: function(data) {
+            onApprove: function(data, actions) {
                 setCheckoutBusy(true);
                 return fetch("{% url 'inactive_capture_paypal_order' %}", {
                     method: "POST",
@@ -802,8 +802,12 @@
                         setTimeout(function() {
                             window.location.reload();
                         }, 1500);
+                    } else if (payload.restart) {
+                        // Card/bank declined: reopen PayPal so the payer can choose another funding source.
+                        showFeedback('warning', '<i class="bi bi-credit-card me-1"></i> ' + payload.message);
+                        return actions.restart();
                     } else {
-                        showFeedback('danger', '<i class="bi bi-exclamation-octagon-fill me-1"></i> ' + (payload.message || 'Payment verification failed. Please contact support.'));
+                        showFeedback(payload.status === 'pending' ? 'warning' : 'danger', '<i class="bi bi-exclamation-octagon-fill me-1"></i> ' + (payload.message || 'Payment verification failed. Please contact support.'));
                     }
                 })
                 .catch(err => {
