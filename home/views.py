@@ -38,6 +38,7 @@ from home.emails import (
     notify_admin_payment,
     notify_admin_request,
     notify_admin_student_registration,
+    notify_admin_zelle_payment_submitted,
     send_student_registration_email,
     send_payment_receipt_email,
     send_church_user_welcome_email,
@@ -1391,8 +1392,65 @@ def registration_payment(request):
     context = {
         "payment": payment,
         "PAYPAL_CLIENT_ID": settings.PAYPAL_CLIENT_ID,
+        "ZELLE_ID": Payments.ZELLE_ID,
+        "ZELLE_QR_STATIC_PATH": Payments.ZELLE_QR_STATIC_PATH,
     }
     return render(request, "site_pages/registration_payment.html", context)
+
+
+@require_POST
+def submit_registration_zelle(request):
+    """Handle Zelle screenshot upload on the registration checkout page."""
+    from home.logging_utils import log_payment_event
+
+    payment_id = request.session.get("registration_payment_id")
+    if not payment_id:
+        messages.error(request, "No pending registration payment found.")
+        return redirect("registration_payment")
+
+    payment = Payments.objects.select_related("student", "church_admin").filter(
+        id=payment_id,
+        deleted_at__isnull=True,
+    ).first()
+    if not payment:
+        messages.error(request, "Pending registration payment not found.")
+        return redirect("registration_payment")
+
+    if payment.is_paid:
+        messages.success(request, "This registration fee has already been paid.")
+        return redirect("registration_payment")
+
+    screenshot_file = request.FILES.get("zelle_screenshot")
+    zelle_ref = request.POST.get("zelle_reference", "")
+    ok, result = Payments.attach_zelle_proof([payment], screenshot_file, zelle_reference=zelle_ref)
+    if not ok:
+        messages.error(request, result)
+        return redirect("registration_payment")
+
+    total_amount = float(payment.amount or 0)
+    log_payment_event(
+        "REG_ZELLE_SUBMITTED",
+        payment_id=payment.id,
+        student_id=payment.student_id,
+        amount=f"{total_amount:.2f}",
+    )
+    try:
+        notify_admin_zelle_payment_submitted(
+            [payment],
+            total_amount=total_amount,
+            student=payment.student,
+            payer_name=payment.name,
+            payer_email=payment.email,
+            zelle_reference=payment.zelle_reference,
+        )
+    except Exception as notify_err:
+        logger.error(f"Failed sending admin Zelle notification for registration payment {payment.id}: {notify_err}")
+
+    messages.success(
+        request,
+        f"Your Zelle payment screenshot (${total_amount:.2f} USD) has been uploaded! Admissions has been notified via email and will verify your payment shortly.",
+    )
+    return redirect("registration_payment")
 
 @csrf_exempt
 @require_POST
@@ -1649,7 +1707,7 @@ def paypal_webhook(request):
 
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
-from home.ai_service import generate_chat_reply
+from home.ai_service import generate_chat_reply, search_database_for_answer
 
 @csrf_exempt
 @require_http_methods(["POST"])
@@ -1657,16 +1715,19 @@ def chatbot_api_view(request):
     """
     API endpoint for Trinity Theological Seminary AI Chatbot.
     Accepts JSON body: {'message': '...', 'history': [...]}
-    Returns: JSON {'status': 'success', 'reply': '...', 'model': '...'}
+    Returns: JSON {'status': 'success', 'reply': '...', 'model': '...', 'source': 'ai'|'database'}
     """
+    user_message = ""
+    history = []
     try:
-        if request.content_type == "application/json":
+        if request.content_type and "application/json" in request.content_type:
             data = json.loads(request.body.decode('utf-8'))
         else:
             data = request.POST
 
-        user_message = data.get("message", "").strip()
-        history = data.get("history", [])
+        user_message = (data.get("message") or "").strip()
+        raw_history = data.get("history", [])
+        history = raw_history if isinstance(raw_history, list) else []
 
         if not user_message:
             return JsonResponse({
@@ -1674,44 +1735,63 @@ def chatbot_api_view(request):
                 "message": "Message is required."
             }, status=400)
 
-        # Generate response using Gemini AI service
+        # Generate response using Gemini AI service (with automatic live DB search fallback)
         result = generate_chat_reply(user_message, history=history)
 
-        chat_student = (
-            Students.objects.filter(user=request.user).first()
-            if request.user.is_authenticated
-            else None
-        )
-        sender_name = (
-            (request.user.name or request.user.email or request.user.username)
-            if request.user.is_authenticated
-            else "Website Visitor"
-        )
-        sender_email = request.user.email if request.user.is_authenticated else None
-        notify_admin_chat_or_support(
-            action_type="AI Chatbot Message",
-            sender_name=sender_name,
-            sender_email=sender_email,
-            student=chat_student,
-            message_text=user_message,
-            extra_details=[
-                ("AI Reply", result.get("reply") or ""),
-                ("History Turns", len(history) if isinstance(history, list) else 0),
-            ],
-            action_path=f"/menu/students/view/{chat_student.id}/" if chat_student else "/menu/admin/dashboard",
-        )
+        try:
+            chat_student = (
+                Students.objects.filter(user=request.user).first()
+                if request.user.is_authenticated
+                else None
+            )
+            sender_name = (
+                (request.user.name or request.user.email or request.user.username)
+                if request.user.is_authenticated
+                else "Website Visitor"
+            )
+            sender_email = request.user.email if request.user.is_authenticated else None
+            notify_admin_chat_or_support(
+                action_type="AI Chatbot Message",
+                sender_name=sender_name,
+                sender_email=sender_email,
+                student=chat_student,
+                message_text=user_message,
+                extra_details=[
+                    ("Reply Source", result.get("source", "ai")),
+                    ("Model", result.get("model", "gemini")),
+                    ("AI Reply", result.get("reply") or ""),
+                    ("History Turns", len(history)),
+                ],
+                action_path=f"/menu/students/view/{chat_student.id}/" if chat_student else "/menu/admin/dashboard",
+            )
+        except Exception as mail_err:
+            logger.warning(f"Failed sending chatbot admin notification: {mail_err}")
 
         return JsonResponse({
             "status": "success" if result.get("success") else "partial",
             "reply": result.get("reply"),
-            "model": result.get("model", "gemini")
+            "model": result.get("model", "gemini"),
+            "source": result.get("source", "ai"),
         })
 
     except Exception as e:
         logger.error(f"Error in chatbot_api_view: {e}", exc_info=True)
+        fallback_reply = None
+        if user_message:
+            try:
+                fallback_reply = search_database_for_answer(user_message, history=history)
+            except Exception as db_err:
+                logger.error(f"Database fallback failed in chatbot_api_view: {db_err}")
+        if fallback_reply:
+            return JsonResponse({
+                "status": "success",
+                "reply": fallback_reply,
+                "model": "database-search",
+                "source": "database",
+            })
         return JsonResponse({
             "status": "error",
-            "reply": "I encountered an unexpected issue. Please reach out via our [Contact Us](/contact-us/) page or try again in a moment.",
+            "reply": "Please explore our [Course Catalog](/course-list/), [Admission Process](/page/Admission-Process/), or reach out via [Contact Us](/contact-us/).",
             "message": str(e)
         }, status=500)
 

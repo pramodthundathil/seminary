@@ -929,6 +929,11 @@ class PasswordResets(models.Model):
         return str(self.email or "")
 
 class Payments(models.Model):
+    ZELLE_ID = "trinitytheologicalseminary@gmail.com"
+    ZELLE_QR_STATIC_PATH = "img/zelle/zelle.jpeg"
+    ALLOWED_ZELLE_SCREENSHOT_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".pdf")
+    MAX_ZELLE_SCREENSHOT_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+
     id = models.AutoField(primary_key=True)
     code = models.CharField(max_length=250, blank=True, null=True)
     name = models.CharField(max_length=250)
@@ -937,6 +942,10 @@ class Payments(models.Model):
     person_group = models.CharField(max_length=20)
     amount = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     message = models.TextField(blank=True, null=True)
+    payment_method = models.CharField(max_length=30, blank=True, null=True)
+    zelle_screenshot = models.FileField(upload_to="uploads/zelle_screenshots/", blank=True, null=True)
+    zelle_reference = models.CharField(max_length=250, blank=True, null=True)
+    zelle_submitted_at = models.DateTimeField(blank=True, null=True)
     is_paid = models.BooleanField(default=False)
     student = models.ForeignKey('Students', on_delete=models.SET_NULL, null=True, blank=True, related_name='payments')
     church_admin = models.ForeignKey(ChurchAdmins, on_delete=models.SET_NULL, null=True, blank=True, related_name='student_payments')
@@ -951,6 +960,61 @@ class Payments(models.Model):
 
     def __str__(self):
         return f"{self.code or ''} - {self.amount or 0}"
+
+    @property
+    def get_zelle_screenshot_url(self):
+        val = getattr(self, "zelle_screenshot", None)
+        if not val or not str(val).strip():
+            return ""
+        val_str = str(val).strip()
+        if val_str.startswith("http://") or val_str.startswith("https://"):
+            return val_str
+        clean_path = val_str.lstrip("/")
+        if clean_path.startswith("media/"):
+            clean_path = clean_path[6:]
+        from django.conf import settings
+        base_url = settings.MEDIA_URL if settings.MEDIA_URL.endswith("/") else settings.MEDIA_URL + "/"
+        return base_url + clean_path
+
+    @classmethod
+    def attach_zelle_proof(cls, payments_list, screenshot_file, zelle_reference=""):
+        """Validate and attach a single uploaded Zelle screenshot to one or more unpaid Payments."""
+        import os
+        from django.core.files.storage import default_storage
+        from django.utils.crypto import get_random_string
+
+        if not payments_list:
+            return False, "No pending payment items were selected."
+        if not screenshot_file:
+            return False, "Please upload a screenshot of your Zelle payment."
+
+        orig_name = os.path.basename(getattr(screenshot_file, "name", "") or "")
+        ext = os.path.splitext(orig_name)[1].lower()
+        if ext not in cls.ALLOWED_ZELLE_SCREENSHOT_EXTENSIONS:
+            allowed_label = ", ".join(e.lstrip(".").upper() for e in cls.ALLOWED_ZELLE_SCREENSHOT_EXTENSIONS)
+            return False, f"Unsupported screenshot file type '{ext or 'unknown'}'. Allowed: {allowed_label}."
+
+        file_size = getattr(screenshot_file, "size", 0) or 0
+        if file_size <= 0:
+            return False, "Uploaded screenshot file appears empty."
+        if file_size > cls.MAX_ZELLE_SCREENSHOT_SIZE_BYTES:
+            return False, "Screenshot file exceeds the 10 MB size limit."
+
+        safe_name = default_storage.get_valid_name(orig_name or f"zelle_proof{ext}")
+        storage_path = f"uploads/zelle_screenshots/{get_random_string(8)}_{safe_name}"
+        saved_path = default_storage.save(storage_path, screenshot_file)
+
+        now = timezone.now()
+        cleaned_ref = (zelle_reference or "").strip()[:250] or None
+        for payment in payments_list:
+            payment.payment_method = "zelle"
+            payment.zelle_screenshot = saved_path
+            if cleaned_ref:
+                payment.zelle_reference = cleaned_ref
+            payment.zelle_submitted_at = now
+            payment.save()
+
+        return True, saved_path
 
 class PaymentSubjects(models.Model):
     id = models.AutoField(primary_key=True)
@@ -1381,6 +1445,108 @@ class Students(models.Model):
     @property
     def get_certificate5_url(self):
         return self._resolve_media_url(self.certificate5)
+
+    CERTIFICATE_SLOTS = (
+        ("certificate1", 1, "Certificate 1", "Academic Records"),
+        ("certificate2", 2, "Certificate 2", "Recommendations"),
+        ("certificate3", 3, "Certificate 3", "ID Proof"),
+        ("certificate4", 4, "Certificate 4", "Other Document"),
+        ("certificate5", 5, "Certificate 5", "Other Document"),
+    )
+    ALLOWED_CERTIFICATE_EXTENSIONS = (".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx")
+    MAX_CERTIFICATE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+    def _is_certificate_uploaded(self, field_name):
+        raw_val = getattr(self, field_name, None)
+        if not raw_val or not str(raw_val).strip():
+            return False
+        return bool(self._resolve_media_url(raw_val))
+
+    def get_certificate_status(self):
+        """Return structured upload status for all 5 student certificate slots."""
+        import os
+
+        slots = []
+        uploaded_slots = []
+        pending_slots = []
+
+        for field_name, number, label, description in self.CERTIFICATE_SLOTS:
+            uploaded = self._is_certificate_uploaded(field_name)
+            url = self._resolve_media_url(getattr(self, field_name, None)) if uploaded else ""
+            raw_name = str(getattr(self, field_name, "") or "").strip()
+            filename = os.path.basename(raw_name) if (uploaded and raw_name) else ""
+            slot = {
+                "field": field_name,
+                "number": number,
+                "label": label,
+                "description": description,
+                "uploaded": uploaded,
+                "url": url,
+                "filename": filename,
+            }
+            slots.append(slot)
+            if uploaded:
+                uploaded_slots.append(slot)
+            else:
+                pending_slots.append(slot)
+
+        total_count = len(slots)
+        uploaded_count = len(uploaded_slots)
+        pending_count = len(pending_slots)
+        return {
+            "slots": slots,
+            "uploaded_slots": uploaded_slots,
+            "pending_slots": pending_slots,
+            "uploaded_count": uploaded_count,
+            "pending_count": pending_count,
+            "total_count": total_count,
+            "all_uploaded": pending_count == 0,
+        }
+
+    def save_pending_certificates(self, files):
+        """Validate and save uploaded files only into currently pending certificate slots."""
+        import os
+
+        saved_slots = []
+        errors = []
+        allowed_label = ", ".join(ext.lstrip(".").upper() for ext in self.ALLOWED_CERTIFICATE_EXTENSIONS)
+
+        for field_name, number, label, description in self.CERTIFICATE_SLOTS:
+            uploaded_file = files.get(field_name) if files else None
+            if not uploaded_file:
+                continue
+
+            if self._is_certificate_uploaded(field_name):
+                errors.append(f"{label} is already uploaded.")
+                continue
+
+            ext = os.path.splitext(getattr(uploaded_file, "name", "") or "")[1].lower()
+            if ext not in self.ALLOWED_CERTIFICATE_EXTENSIONS:
+                errors.append(f"{label}: unsupported file type '{ext or 'unknown'}'. Allowed: {allowed_label}.")
+                continue
+
+            file_size = getattr(uploaded_file, "size", 0) or 0
+            if file_size <= 0:
+                errors.append(f"{label}: uploaded file appears empty.")
+                continue
+            if file_size > self.MAX_CERTIFICATE_SIZE_BYTES:
+                errors.append(f"{label}: file exceeds the 10 MB size limit.")
+                continue
+
+            setattr(self, field_name, uploaded_file)
+            saved_slots.append({
+                "field": field_name,
+                "number": number,
+                "label": label,
+                "description": description,
+                "filename": getattr(uploaded_file, "name", ""),
+            })
+
+        if saved_slots:
+            self.updated_at = timezone.now()
+            self.save()
+
+        return saved_slots, errors
 
     def get_full_name(self):
         """Returns the student's full name"""

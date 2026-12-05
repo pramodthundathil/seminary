@@ -1,0 +1,82 @@
+<div class="certificates-panel" id="inactiveCertificatesPanel">
+    <h2 class="panel-section-title">
+        <span class="panel-section-title-left">
+            <i class="bi bi-file-earmark-medical text-primary"></i>
+            <span>Certificates &amp; Documents</span>
+        </span>
+        {% if cert_status.all_uploaded %}
+        <span class="cert-progress-pill complete">
+            <i class="bi bi-check-circle-fill"></i> {{ cert_status.uploaded_count }} / {{ cert_status.total_count }} Complete
+        </span>
+        {% else %}
+        <span class="cert-progress-pill pending">
+            <i class="bi bi-exclamation-circle-fill"></i> {{ cert_status.uploaded_count }} / {{ cert_status.total_count }} Uploaded
+        </span>
+        {% endif %}
+    </h2>
+
+    {% if cert_status.uploaded_slots %}
+    <div class="uploaded-cert-list">
+        {% for slot in cert_status.uploaded_slots %}
+        <div class="uploaded-cert-item">
+            <div class="uploaded-cert-meta">
+                <div class="uploaded-cert-icon">
+                    <i class="bi bi-file-earmark-check-fill"></i>
+                </div>
+                <div class="uploaded-cert-text">
+                    <span class="uploaded-cert-title">{{ slot.label }} <span class="cert-slot-sub">({{ slot.description }})</span></span>
+                    <span class="uploaded-cert-filename">{{ slot.filename|default:"Uploaded document" }}</span>
+                </div>
+            </div>
+            <a href="{{ slot.url }}" target="_blank" rel="noopener noreferrer" class="btn-cert-view">
+                <i class="bi bi-box-arrow-up-right"></i> View
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="alert alert-light border text-muted small mb-3">
+        <i class="bi bi-folder2-open me-1"></i> No certificates have been uploaded yet.
+    </div>
+    {% endif %}
+
+    {% if cert_status.pending_slots %}
+    <div class="pending-certs-box">
+        <p class="pending-certs-intro">
+            <i class="bi bi-cloud-arrow-up-fill me-1"></i>
+            <strong>Upload Remaining Certificates ({{ cert_status.pending_count }} Pending):</strong>
+            You can upload any missing supporting certificates below so admissions can complete your review.
+        </p>
+
+        <div id="inactiveCertErrorBanner" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+        <form id="inactiveCertUploadForm" action="{% url 'inactive_upload_certificates' %}" method="POST" enctype="multipart/form-data">
+            {% csrf_token %}
+            {% for slot in cert_status.pending_slots %}
+            <div class="cert-upload-field">
+                <label for="inactive_cert_{{ slot.number }}">
+                    <span>{{ slot.label }}</span>
+                    <span class="cert-slot-sub">{{ slot.description }}</span>
+                </label>
+                <input type="file"
+                       id="inactive_cert_{{ slot.number }}"
+                       name="{{ slot.field }}"
+                       class="cert-file-input"
+                       accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+            </div>
+            {% endfor %}
+
+            <span class="cert-upload-hint">Accepted formats: PDF, JPG, PNG, DOC, DOCX &bull; Max 10 MB per file.</span>
+            <button type="submit" id="inactiveCertSubmitBtn" class="btn-upload-certs">
+                <i class="bi bi-cloud-arrow-up"></i>
+                <span>Upload Remaining Certificates</span>
+            </button>
+        </form>
+    </div>
+    {% else %}
+    <div class="alert alert-success mb-0 d-flex align-items-center gap-2 rounded-3">
+        <i class="bi bi-check-circle-fill"></i>
+        <span>All {{ cert_status.total_count }} certificate slots have been uploaded and submitted for review.</span>
+    </div>
+    {% endif %}
+</div>

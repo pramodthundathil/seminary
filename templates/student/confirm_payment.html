@@ -269,6 +269,9 @@
         <div id="paypal-button-container"></div>
     </div>
 
+    {% url 'confirm_payment_zelle' as confirm_zelle_url %}
+    {% include 'partials/_zelle_payment_box.html' with zelle_form_action=confirm_zelle_url zelle_amount_display=payment.amount|floatformat:2 zelle_existing_screenshot_url=payment_record.get_zelle_screenshot_url zelle_amount_id='zelleConfirmAmount' zelle_form_id='zelleConfirmForm' zelle_file_input_id='zelleConfirmScreenshot' zelle_ref_input_id='zelleConfirmRef' %}
+
     <button class="btn-secondary" onclick="goBack()">
         ⬅ Back to My Payments
     </button>

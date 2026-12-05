@@ -44,9 +44,12 @@ urlpatterns = [
     path("repay-invoice/<int:payment_id>/", views.student_repay_invoice, name="student_repay_invoice"),
 
     path("confirm-payment/", views.student_confirm_payment, name="student_confirm_payment"),
+    path("confirm-payment/zelle/", views.confirm_payment_zelle, name="confirm_payment_zelle"),
     path("register/", views.signup_student, name="signup_student"),
     path('application/success/<str:student_id>/', views.student_application_success, name='student_application_success'),
     path("inactive/", views.student_inactive, name="student_inactive"),
+    path("inactive/upload-certificates/", views.inactive_upload_certificates, name="inactive_upload_certificates"),
+    path("inactive/zelle/submit/", views.inactive_submit_zelle, name="inactive_submit_zelle"),
     path("inactive/paypal/create-order/", views.inactive_create_paypal_order, name="inactive_create_paypal_order"),
     path("inactive/paypal/capture-order/", views.inactive_capture_paypal_order, name="inactive_capture_paypal_order"),
 

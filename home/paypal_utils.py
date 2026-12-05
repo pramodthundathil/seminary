@@ -453,6 +453,9 @@ def record_paypal_reference_on_payment(payment_obj, order_id=None, capture_id=No
     if not payment_obj.code and (capture_id or order_id):
         payment_obj.code = (capture_id or order_id)[:250]
 
+    if hasattr(payment_obj, "payment_method"):
+        payment_obj.payment_method = "paypal"
+
     if ref_parts:
         note = f"Paid via PayPal ({', '.join(ref_parts)})"
         existing_msg = (payment_obj.message or "").strip()

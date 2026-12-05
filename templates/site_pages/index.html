@@ -924,8 +924,8 @@ messages.info(request, 'Please verify your email.')
 
                 setTimeout(function () {
                     loader.style.display = 'none';
-                    // Re-enable scrolling
-                    document.body.style.overflow = 'auto';
+                    // Re-enable vertical scrolling while keeping horizontal overflow rules
+                    document.body.style.overflow = '';
                 }, 500);
             }
         }

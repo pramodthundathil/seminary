@@ -299,6 +299,7 @@
                         <tr>
                             <th>Transaction Ref</th>
                             <th>Payment Category</th>
+                            <th>Method &amp; Proof</th>
                             <th>Amount</th>
                             <th>Collection State</th>
                             <th>Timestamp</th>
@@ -330,12 +331,37 @@
                                 </span>
                             </td>
                             <td>
+                                {% if p.payment_method == "zelle" or p.zelle_screenshot %}
+                                    <span class="badge px-2 py-1 mb-1 d-inline-block" style="background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; font-size: 0.75rem;">
+                                        Zelle
+                                    </span>
+                                    {% if p.zelle_reference %}
+                                    <div class="small text-muted">Ref: {{ p.zelle_reference }}</div>
+                                    {% endif %}
+                                    {% if p.get_zelle_screenshot_url %}
+                                    <div>
+                                        <a href="{{ p.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="small fw-bold text-primary text-decoration-underline">
+                                            View Screenshot
+                                        </a>
+                                    </div>
+                                    {% endif %}
+                                {% elif p.payment_method == "paypal" or "Paid via PayPal" in p.message|default:"" %}
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1" style="font-size: 0.75rem;">PayPal</span>
+                                {% else %}
+                                    <span class="text-muted small">{{ p.payment_method|default:"Standard"|title }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
                                 <strong class="text-dark">${{ p.amount|floatformat:2 }}</strong>
                             </td>
                             <td>
                                 {% if p.is_paid %}
                                 <span class="pill-badge pill-badge-success">
                                     <i class="bi bi-check-circle-fill"></i> Cleared
+                                </span>
+                                {% elif p.payment_method == "zelle" and p.zelle_screenshot %}
+                                <span class="pill-badge" style="background: #f5f3ff; color: #6d28d9;">
+                                    <i class="bi bi-hourglass-split"></i> Zelle Verification Pending
                                 </span>
                                 {% else %}
                                 <span class="pill-badge pill-badge-warning">

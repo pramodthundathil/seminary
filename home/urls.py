@@ -74,6 +74,7 @@ urlpatterns = [
     # Registration Payment & PayPal Webhook
     path('register/payment/', views.registration_payment, name='registration_payment'),
     path('register/payment/capture/', views.capture_registration_payment, name='capture_registration_payment'),
+    path('register/payment/zelle/', views.submit_registration_zelle, name='submit_registration_zelle'),
     path('paypal/webhook/', views.paypal_webhook, name='paypal_webhook'),
 
     # Trinity AI Chatbot API

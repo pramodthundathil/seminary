@@ -1847,3 +1847,585 @@ class StudentPaymentLedgerTests(TestCase):
             self.assertIn("TEST_PAYMENT_ERR_AUDIT", pay_contents)
         with open(error_log, "r", encoding="utf-8") as f:
             self.assertIn("TEST_PAYMENT_ERR_AUDIT", f.read())
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class ChatbotOfflineAndGroundingTests(TestCase):
+    def setUp(self):
+        self.user = Users.objects.create_user(
+            username="chat_admin_creator",
+            email="creator@example.com",
+            password="Password123!",
+        )
+        self.qual = Qualifications.objects.create(
+            qualification_name="High School",
+            display_order=1,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        self.course_bth = Courses.objects.create(
+            course_name="Bachelor of Theology (B.Th.)",
+            course_code="BTH",
+            highest_qualification=self.qual,
+            credit_hours=Decimal("60.00"),
+            fees=None,
+            description="<p>Four year biblical foundation program.</p>",
+            status=1,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        self.course_mdiv = Courses.objects.create(
+            course_name="Master of Divinity (M.Div.)",
+            course_code="MDIV",
+            highest_qualification=self.qual,
+            credit_hours=Decimal("90.00"),
+            fees=None,
+            description="<p>Premier graduate ministry degree.</p>",
+            status=1,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        from home.models import Pages
+        Pages.objects.create(
+            code="Fees-Structure",
+            title="Fees Structure",
+            description="<p>Undergraduate Level Tuition is $100.00 per credit hour. Master's Level is $150.00.</p>",
+            status=1,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        Pages.objects.create(
+            code="Admission-Process",
+            title="Admission Process",
+            description="<p>Complete the online form at www.mytts.org and upload supporting documents.</p>",
+            status=1,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        self.branch = Branches.objects.create(
+            branch_name="HERMENEUTICS",
+            branch_code="HM100",
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        Subjects.objects.create(
+            branches=self.branch,
+            subject_name="FOUNDATION OF HERMENEUTICS",
+            subject_code="FH001",
+            no_of_exams=2,
+            class_hours=Decimal("4.00"),
+            status=True,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        Languages.objects.create(
+            language_name="English",
+            status=True,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+
+    def test_build_context_includes_live_db_courses_pages_and_subjects(self):
+        from home.ai_service import build_seminary_context
+
+        ctx = build_seminary_context()
+        self.assertIn("Bachelor of Theology (B.Th.)", ctx)
+        self.assertIn("60 Credit Hours", ctx)
+        self.assertIn("90 Credit Hours", ctx)
+        self.assertIn("$100.00 per credit hour", ctx)
+        self.assertIn("FOUNDATION OF HERMENEUTICS", ctx)
+        self.assertNotIn("110 Credit Hours", ctx)
+        self.assertNotIn("$1,010.00", ctx)
+
+    @patch("home.ai_service.requests.post")
+    def test_chatbot_falls_back_to_database_when_ai_is_offline(self, mock_post):
+        import requests
+
+        mock_post.side_effect = requests.exceptions.ConnectionError("AI offline")
+
+        res_courses = self.client.post(
+            reverse("chatbot_api"),
+            data=json.dumps({"message": "List all active courses", "history": []}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_courses.status_code, 200)
+        body = res_courses.json()
+        self.assertEqual(body["status"], "success")
+        self.assertEqual(body["source"], "database")
+        self.assertIn("Bachelor of Theology (B.Th.)", body["reply"])
+        self.assertIn("60 Credit Hours", body["reply"])
+        self.assertIn("Master of Divinity (M.Div.)", body["reply"])
+
+        res_fees = self.client.post(
+            reverse("chatbot_api"),
+            data=json.dumps({"message": "What are the tuition fees?", "history": []}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_fees.status_code, 200)
+        fees_body = res_fees.json()
+        self.assertEqual(fees_body["source"], "database")
+        self.assertIn("$100.00 per credit hour", fees_body["reply"])
+
+        res_sub = self.client.post(
+            reverse("chatbot_api"),
+            data=json.dumps({"message": "Do you teach Hermeneutics?", "history": []}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_sub.status_code, 200)
+        self.assertIn("FOUNDATION OF HERMENEUTICS", res_sub.json()["reply"])
+
+        res_unmatched = self.client.post(
+            reverse("chatbot_api"),
+            data=json.dumps({"message": "What is the weather in Tokyo?", "history": []}),
+            content_type="application/json",
+        )
+        self.assertEqual(res_unmatched.status_code, 200)
+        self.assertIn("did not find an exact topic match", res_unmatched.json()["reply"])
+
+    @patch("home.ai_service.get_api_key", return_value=None)
+    def test_chatbot_works_from_db_without_api_key(self, _mock_key):
+        res = self.client.post(
+            reverse("chatbot_api"),
+            data=json.dumps({"message": "How does the admission process work?", "history": []}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["source"], "database")
+        self.assertIn("upload supporting documents", data["reply"])
+        self.assertNotIn("having trouble", data["reply"].lower())
+
+    @patch("home.ai_service.get_api_key", return_value="test-key")
+    @patch("home.ai_service.requests.post")
+    def test_chatbot_uses_ai_when_online_with_db_context(self, mock_post, _mock_key):
+        ok_resp = Mock(status_code=200)
+        ok_resp.json.return_value = {
+            "candidates": [{
+                "content": {
+                    "parts": [{"text": "B.Th. requires 60 credit hours. [View](/courses/BTH/)"}]
+                }
+            }]
+        }
+        mock_post.return_value = ok_resp
+
+        res = self.client.post(
+            reverse("chatbot_api"),
+            data=json.dumps({"message": "Tell me about B.Th", "history": []}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["status"], "success")
+        self.assertEqual(data["source"], "ai")
+        self.assertEqual(data["model"], "gemini-3.5-flash")
+        self.assertIn("60 credit hours", data["reply"])
+        sent_system_text = mock_post.call_args.kwargs["json"]["system_instruction"]["parts"][0]["text"]
+        self.assertIn("Bachelor of Theology (B.Th.)", sent_system_text)
+        self.assertIn("$100.00 per credit hour", sent_system_text)
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class PendingCertificateUploadTests(TestCase):
+    def setUp(self):
+        import tempfile
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp_media.cleanup)
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
+        self.addCleanup(self._media_override.disable)
+
+        self.role_student = Roles.objects.create(name="Student", guard_name="web")
+        self.role_admin = Roles.objects.create(name="Admin", guard_name="web")
+
+        self.admin_user = Users.objects.create(
+            name="Super Admin",
+            email="admin@mytts.org",
+            username="admin@mytts.org",
+            is_active=True,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.admin_user.set_password("secret123")
+        self.admin_user.save()
+        RoleUsers.objects.create(user=self.admin_user, role=self.role_admin)
+
+        self.language = Languages.objects.create(
+            language_name="English",
+            status=True,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+        self.qualification = Qualifications.objects.create(
+            qualification_name="Master",
+            display_order=1,
+            status=True,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+        self.course = Courses.objects.create(
+            course_code="MDIV",
+            course_name="Master of Divinity (M.Div.)",
+            highest_qualification=self.qualification,
+            credit_hours=90,
+            fees=150.0,
+            status=1,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+
+        self.student_user = Users.objects.create(
+            name="Cert Student",
+            email="certstudent@example.com",
+            username="certstudent@example.com",
+            is_active=True,
+        )
+        self.student_user.set_password("secret123")
+        self.student_user.save()
+        RoleUsers.objects.create(user=self.student_user, role=self.role_student)
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.student = Students.objects.create(
+            student_id="TTSMDIV999",
+            user=self.student_user,
+            first_name="Cert",
+            last_name="Student",
+            email="certstudent@example.com",
+            timezone="UTC",
+            language=self.language,
+            course_applied=self.course,
+            certificate1=SimpleUploadedFile("initial_cert1.pdf", b"%PDF-1.4 initial", content_type="application/pdf"),
+            status=False,
+            active=False,
+            is_paid=False,
+        )
+
+    def test_inactive_screen_shows_pending_certificates_and_allows_uploading_remaining(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.client.force_login(self.student_user)
+        res = self.client.get(reverse("student_inactive"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Pending Payment Details")
+        self.assertContains(res, "Upload Remaining Certificates (4 Pending)")
+        self.assertContains(res, 'name="certificate2"')
+        self.assertContains(res, 'name="certificate5"')
+        # Certificate 1 is already uploaded so it should not appear as a pending upload input
+        self.assertNotContains(res, 'name="certificate1"')
+
+        # Invalid extension should be rejected safely
+        bad_res = self.client.post(
+            reverse("inactive_upload_certificates"),
+            {"certificate2": SimpleUploadedFile("bad.exe", b"MZ", content_type="application/octet-stream")},
+            follow=True,
+        )
+        self.assertEqual(bad_res.status_code, 200)
+        self.student.refresh_from_db()
+        self.assertFalse(bool(self.student.certificate2))
+
+        # Valid upload saves pending slots only and preserves certificate1
+        orig_cert1 = self.student.certificate1.name
+        ok_res = self.client.post(
+            reverse("inactive_upload_certificates"),
+            {
+                "certificate1": SimpleUploadedFile("overwrite.pdf", b"%PDF-1.4 hack", content_type="application/pdf"),
+                "certificate2": SimpleUploadedFile("rec.pdf", b"%PDF-1.4 rec", content_type="application/pdf"),
+                "certificate3": SimpleUploadedFile("id.png", b"\x89PNG\r\n\x1a\n", content_type="image/png"),
+            },
+            follow=True,
+        )
+        self.assertEqual(ok_res.status_code, 200)
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.certificate1.name, orig_cert1)
+        self.assertTrue(bool(self.student.certificate2))
+        self.assertTrue(bool(self.student.certificate3))
+        self.assertContains(ok_res, "Upload Remaining Certificates (2 Pending)")
+
+    def test_student_profile_allows_uploading_remaining_certificates(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.student.active = True
+        self.student.is_paid = True
+        self.student.status = True
+        self.student.save()
+
+        self.client.force_login(self.student_user)
+        profile_res = self.client.get(reverse("student_profile_view"))
+        self.assertEqual(profile_res.status_code, 200)
+        self.assertContains(profile_res, "Upload Remaining Certificates (4 Pending)")
+        self.assertContains(profile_res, self.student.get_certificate1_url)
+        self.assertNotContains(profile_res, "Opening Photo...")
+
+        up_res = self.client.post(
+            reverse("student_profile_view"),
+            {
+                "action": "upload_certificates",
+                "certificate4": SimpleUploadedFile("doc4.pdf", b"%PDF-1.4 doc4", content_type="application/pdf"),
+            },
+            follow=True,
+        )
+        self.assertEqual(up_res.status_code, 200)
+        self.student.refresh_from_db()
+        self.assertTrue(bool(self.student.certificate4))
+        self.assertContains(up_res, "Upload Remaining Certificates (3 Pending)")
+
+    def test_admin_student_detail_allows_uploading_remaining_certificates(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # Students cannot post to the admin upload endpoint
+        self.client.force_login(self.student_user)
+        stu_res = self.client.post(
+            reverse("admin_upload_student_certificates", args=[self.student.id]),
+            {"certificate2": SimpleUploadedFile("rec.pdf", b"%PDF-1.4 rec", content_type="application/pdf")},
+        )
+        self.assertEqual(stu_res.status_code, 302)
+        self.student.refresh_from_db()
+        self.assertFalse(bool(self.student.certificate2))
+
+        # Admin can view pending certificate inputs and upload all remaining certificates
+        self.client.force_login(self.admin_user)
+        detail_res = self.client.get(reverse("student_detail", args=[self.student.id]))
+        self.assertEqual(detail_res.status_code, 200)
+        self.assertContains(detail_res, "Upload Remaining Certificates (4 Pending)")
+
+        admin_up_res = self.client.post(
+            reverse("admin_upload_student_certificates", args=[self.student.id]),
+            {
+                "certificate2": SimpleUploadedFile("c2.pdf", b"%PDF-1.4 c2", content_type="application/pdf"),
+                "certificate3": SimpleUploadedFile("c3.pdf", b"%PDF-1.4 c3", content_type="application/pdf"),
+                "certificate4": SimpleUploadedFile("c4.pdf", b"%PDF-1.4 c4", content_type="application/pdf"),
+                "certificate5": SimpleUploadedFile("c5.pdf", b"%PDF-1.4 c5", content_type="application/pdf"),
+            },
+            follow=True,
+        )
+        self.assertEqual(admin_up_res.status_code, 200)
+        self.student.refresh_from_db()
+        cert_status = self.student.get_certificate_status()
+        self.assertTrue(cert_status["all_uploaded"])
+        self.assertEqual(cert_status["pending_count"], 0)
+        self.assertNotContains(admin_up_res, "id=\"adminUploadCertificatesForm\"")
+        self.assertContains(admin_up_res, "5 / 5 Uploaded")
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class ZellePaymentTests(TestCase):
+    def setUp(self):
+        import tempfile
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp_media.cleanup)
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
+        self.addCleanup(self._media_override.disable)
+
+        self.role_student = Roles.objects.create(name="Student", guard_name="web")
+        self.role_admin = Roles.objects.create(name="Admin", guard_name="web")
+
+        self.admin_user = Users.objects.create(
+            name="Super Admin",
+            email="admin@mytts.org",
+            username="admin@mytts.org",
+            is_active=True,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.admin_user.set_password("secret123")
+        self.admin_user.save()
+        RoleUsers.objects.create(user=self.admin_user, role=self.role_admin)
+
+        self.language = Languages.objects.create(
+            language_name="English",
+            status=True,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+        self.qualification = Qualifications.objects.create(
+            qualification_name="Master",
+            display_order=1,
+            status=True,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+        self.course = Courses.objects.create(
+            course_code="MDIV",
+            course_name="Master of Divinity (M.Div.)",
+            highest_qualification=self.qualification,
+            credit_hours=90,
+            fees=250.0,
+            status=1,
+            created_by=self.admin_user,
+            updated_by=self.admin_user,
+        )
+
+        self.student_user = Users.objects.create(
+            name="Zelle Student",
+            email="zellestudent@example.com",
+            username="zellestudent@example.com",
+            is_active=True,
+        )
+        self.student_user.set_password("secret123")
+        self.student_user.save()
+        RoleUsers.objects.create(user=self.student_user, role=self.role_student)
+
+        self.student = Students.objects.create(
+            student_id="TTSMDIV777",
+            user=self.student_user,
+            first_name="Zelle",
+            last_name="Student",
+            email="zellestudent@example.com",
+            timezone="UTC",
+            language=self.language,
+            course_applied=self.course,
+            status=False,
+            active=False,
+            is_paid=False,
+        )
+        self.reg_payment = Payments.objects.create(
+            student=self.student,
+            name="Zelle Student",
+            email="zellestudent@example.com",
+            person_group="student",
+            amount=Decimal("250.00"),
+            message="Program registration",
+            is_paid=False,
+        )
+
+    def test_inactive_zelle_upload_notifies_admin_and_displays_in_ledgers(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        self.client.force_login(self.student_user)
+        inactive_res = self.client.get(reverse("student_inactive"))
+        self.assertEqual(inactive_res.status_code, 200)
+        self.assertContains(inactive_res, "Pay with Zelle")
+        self.assertContains(inactive_res, "trinitytheologicalseminary@gmail.com")
+        self.assertContains(inactive_res, "img/zelle/zelle.jpeg")
+
+        # Reject invalid screenshot file type
+        bad_res = self.client.post(
+            reverse("inactive_submit_zelle"),
+            {
+                "item_keys": [f"payment:{self.reg_payment.id}"],
+                "zelle_screenshot": SimpleUploadedFile("bad.exe", b"MZ", content_type="application/octet-stream"),
+            },
+            follow=True,
+        )
+        self.assertEqual(bad_res.status_code, 200)
+        self.reg_payment.refresh_from_db()
+        self.assertFalse(bool(self.reg_payment.zelle_screenshot))
+
+        # Valid screenshot upload
+        mail.outbox = []
+        ok_res = self.client.post(
+            reverse("inactive_submit_zelle"),
+            {
+                "item_keys": [f"payment:{self.reg_payment.id}"],
+                "zelle_reference": "ZELLE-CONF-9988",
+                "zelle_screenshot": SimpleUploadedFile("zelle_receipt.png", b"\x89PNG\r\n\x1a\n", content_type="image/png"),
+            },
+            follow=True,
+        )
+        self.assertEqual(ok_res.status_code, 200)
+        self.reg_payment.refresh_from_db()
+        self.assertFalse(self.reg_payment.is_paid)
+        self.assertEqual(self.reg_payment.payment_method, "zelle")
+        self.assertEqual(self.reg_payment.zelle_reference, "ZELLE-CONF-9988")
+        self.assertTrue(bool(self.reg_payment.zelle_screenshot))
+        self.assertIsNotNone(self.reg_payment.zelle_submitted_at)
+        self.assertContains(ok_res, "Zelle Verification Pending")
+        self.assertContains(ok_res, self.reg_payment.get_zelle_screenshot_url)
+
+        # Admin email notification sent
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Zelle Payment Screenshot Submitted", mail.outbox[0].subject)
+        self.assertIn("250.00", mail.outbox[0].body)
+        self.assertIn("ZELLE-CONF-9988", mail.outbox[0].body)
+        self.assertIn(self.reg_payment.get_zelle_screenshot_url, mail.outbox[0].body)
+
+        # Admin student detail ledger shows Zelle badge, reference & screenshot link
+        self.client.force_login(self.admin_user)
+        admin_res = self.client.get(reverse("student_detail", args=[self.student.id]))
+        self.assertEqual(admin_res.status_code, 200)
+        self.assertContains(admin_res, "Zelle Verification Pending")
+        self.assertContains(admin_res, "View Zelle Screenshot")
+        self.assertContains(admin_res, "ZELLE-CONF-9988")
+        self.assertContains(admin_res, self.reg_payment.get_zelle_screenshot_url)
+
+        # Admin payment detail page also displays Zelle proof
+        pay_view_res = self.client.get(reverse("payments_view", args=[self.reg_payment.id]))
+        self.assertEqual(pay_view_res.status_code, 200)
+        self.assertContains(pay_view_res, "ZELLE-CONF-9988")
+        self.assertContains(pay_view_res, self.reg_payment.get_zelle_screenshot_url)
+
+        # Student my_payments ledger displays Zelle proof when active
+        self.student.active = True
+        self.student.is_paid = True
+        self.student.save()
+        self.client.force_login(self.student_user)
+        stu_ledger = self.client.get(reverse("student_my_payments"))
+        self.assertEqual(stu_ledger.status_code, 200)
+        self.assertContains(stu_ledger, "ZELLE-CONF-9988")
+        self.assertContains(stu_ledger, self.reg_payment.get_zelle_screenshot_url)
+
+    def test_registration_and_confirm_payment_zelle_uploads(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # 1. Registration checkout Zelle upload
+        session = self.client.session
+        session["registration_payment_id"] = self.reg_payment.id
+        session.save()
+
+        reg_get = self.client.get(reverse("registration_payment"))
+        self.assertEqual(reg_get.status_code, 200)
+        self.assertContains(reg_get, "Pay with Zelle")
+        self.assertContains(reg_get, "trinitytheologicalseminary@gmail.com")
+        self.assertContains(reg_get, "img/zelle/zelle.jpeg")
+
+        mail.outbox = []
+        reg_post = self.client.post(
+            reverse("submit_registration_zelle"),
+            {
+                "zelle_reference": "REG-ZELLE-101",
+                "zelle_screenshot": SimpleUploadedFile("reg_zelle.jpg", b"\xff\xd8\xff\xe0", content_type="image/jpeg"),
+            },
+            follow=True,
+        )
+        self.assertEqual(reg_post.status_code, 200)
+        self.reg_payment.refresh_from_db()
+        self.assertEqual(self.reg_payment.payment_method, "zelle")
+        self.assertEqual(self.reg_payment.zelle_reference, "REG-ZELLE-101")
+        self.assertEqual(len(mail.outbox), 1)
+
+        # 2. Confirm-payment Zelle upload for an active student repaying an invoice
+        self.student.active = True
+        self.student.is_paid = True
+        self.student.save()
+        inv = Payments.objects.create(
+            student=self.student,
+            code="ADMIN_FEE",
+            name="Zelle Student",
+            email="zellestudent@example.com",
+            person_group="student",
+            amount=Decimal("85.00"),
+            message="Transcript fee",
+            is_paid=False,
+        )
+        self.client.force_login(self.student_user)
+        repay_res = self.client.get(reverse("student_repay_invoice", args=[inv.id]), follow=True)
+        self.assertEqual(repay_res.status_code, 200)
+        self.assertContains(repay_res, "Pay with Zelle")
+        self.assertContains(repay_res, "img/zelle/zelle.jpeg")
+
+        mail.outbox = []
+        confirm_post = self.client.post(
+            reverse("confirm_payment_zelle"),
+            {
+                "zelle_reference": "INV-ZELLE-202",
+                "zelle_screenshot": SimpleUploadedFile("inv_zelle.png", b"\x89PNG\r\n\x1a\n", content_type="image/png"),
+            },
+            follow=True,
+        )
+        self.assertEqual(confirm_post.status_code, 200)
+        inv.refresh_from_db()
+        self.assertEqual(inv.payment_method, "zelle")
+        self.assertEqual(inv.zelle_reference, "INV-ZELLE-202")
+        self.assertFalse(inv.is_paid)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("INV-ZELLE-202", mail.outbox[0].body)

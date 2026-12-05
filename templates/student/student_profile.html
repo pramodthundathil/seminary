@@ -132,6 +132,8 @@
     box-shadow: var(--shadow-sm);
     border: 1px solid var(--border);
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    min-width: 0;
+    max-width: 100%;
   }
 
   .card:hover {
@@ -1015,65 +1017,255 @@
 
 
 
+<style>
+  .profile-doc-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+  }
+
+  .profile-doc-header .card-title {
+    margin-bottom: 0;
+  }
+
+  .profile-cert-upload-box {
+    margin-top: 1rem;
+    padding: 1rem;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 10px;
+  }
+
+  .profile-cert-upload-title {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: #92400e;
+    margin-bottom: 0.35rem;
+  }
+
+  .profile-cert-upload-desc {
+    font-size: 0.8rem;
+    color: #78350f;
+    margin-bottom: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .profile-cert-field {
+    margin-bottom: 0.75rem;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.65rem 0.75rem;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .profile-cert-field label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 0.4rem;
+  }
+
+  .profile-cert-field small {
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+
+  .profile-cert-input {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 0.45rem 0.5rem;
+    border: 1px dashed #94a3b8;
+    border-radius: 6px;
+    background: var(--bg-main);
+    font-size: 0.8125rem;
+    color: var(--text-primary);
+    cursor: pointer;
+    overflow: hidden;
+  }
+
+  @media (max-width: 480px) {
+    .document-item {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .document-name {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .btn-view {
+      width: 100%;
+      text-align: center;
+    }
+    .info-row {
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .info-label {
+      width: 100%;
+    }
+    .info-value {
+      width: 100%;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .profile-cert-input:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  .profile-cert-error {
+    display: none;
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8125rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .profile-cert-submit {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.625rem 1rem;
+    border: none;
+    border-radius: 8px;
+    background: var(--primary);
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: background 0.2s ease;
+  }
+
+  .profile-cert-submit:hover {
+    background: var(--primary-dark);
+  }
+
+  .profile-cert-submit:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+</style>
+
 <div class="card">
-  <h2 class="card-title">
-    <span>📄</span>
-    Documents
-  </h2>
-
-  {% if student.certificate1 %}
-  <div class="document-item">
-    <div class="document-info">
-      <div class="document-icon">PDF</div>
-
-      <div class="document-details">
-        <div class="document-name">{{ student.certificate1 }}</div>
-      </div>
-    </div>
-
-    <button class="btn-view" onclick="alert('Opening Photo...')">View</button>
+  <div class="profile-doc-header">
+    <h2 class="card-title">
+      <span>📄</span>
+      Documents
+    </h2>
+    {% if cert_status.all_uploaded %}
+    <span class="status-badge status-success">{{ cert_status.uploaded_count }} / {{ cert_status.total_count }} Uploaded</span>
+    {% else %}
+    <span class="status-badge status-warning">{{ cert_status.uploaded_count }} / {{ cert_status.total_count }} Uploaded</span>
+    {% endif %}
   </div>
-  {% endif %}
-  {% if student.certificate2 %}
-  <div class="document-item">
-    <div class="document-info">
-      <div class="document-icon">PDF</div>
 
-      <div class="document-details">
-        <div class="document-name">{{ student.certificate2 }}</div>
+  {% if cert_status.uploaded_slots %}
+    {% for slot in cert_status.uploaded_slots %}
+    <div class="document-item">
+      <div class="document-info">
+        <div class="document-icon">DOC</div>
+
+        <div class="document-details">
+          <div class="document-name">{{ slot.label }} &bull; {{ slot.description }}</div>
+          <div class="document-size">{{ slot.filename|default:"Uploaded file" }}</div>
+        </div>
       </div>
-    </div>
 
-    <button class="btn-view" onclick="alert('Opening Photo...')">View</button>
-  </div>
+      <a href="{{ slot.url }}" target="_blank" rel="noopener noreferrer" class="btn-view" style="text-decoration: none;">View</a>
+    </div>
+    {% endfor %}
+  {% else %}
+    <p style="font-size: 0.875rem; color: var(--text-secondary); margin-bottom: 0.5rem;">
+      No certificates have been uploaded yet.
+    </p>
   {% endif %}
-  {% if student.certificate3 %}
-  <div class="document-item">
-    <div class="document-info">
-      <div class="document-icon">PDF</div>
 
-      <div class="document-details">
-        <div class="document-name">{{ student.certificate3 }}</div>
-      </div>
+  {% if cert_status.pending_slots %}
+  <div class="profile-cert-upload-box">
+    <div class="profile-cert-upload-title">
+      Upload Remaining Certificates ({{ cert_status.pending_count }} Pending)
     </div>
+    <p class="profile-cert-upload-desc">
+      Add any missing certificates below (PDF, JPG, PNG, DOC, DOCX &bull; Max 10 MB each).
+    </p>
 
-    <button class="btn-view" onclick="alert('Opening Photo...')">View</button>
-  </div>
-  {% endif %}
-  {% if student.certificate4 %}
-  <div class="document-item">
-    <div class="document-info">
-      <div class="document-icon">PDF</div>
+    <div id="profileCertError" class="profile-cert-error" role="alert"></div>
 
-      <div class="document-details">
-        <div class="document-name">{{ student.certificate4 }}</div>
+    <form id="profileCertUploadForm" method="POST" action="{% url 'student_profile_view' %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="upload_certificates">
+      {% for slot in cert_status.pending_slots %}
+      <div class="profile-cert-field">
+        <label for="profile_cert_{{ slot.number }}">
+          <span>{{ slot.label }}</span>
+          <small>{{ slot.description }}</small>
+        </label>
+        <input type="file"
+               id="profile_cert_{{ slot.number }}"
+               name="{{ slot.field }}"
+               class="profile-cert-input"
+               accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
       </div>
-    </div>
+      {% endfor %}
 
-    <button class="btn-view" onclick="alert('Opening Photo...')">View</button>
+      <button type="submit" id="profileCertSubmitBtn" class="profile-cert-submit">
+        Upload Remaining Certificates
+      </button>
+    </form>
   </div>
   {% endif %}
 </div>
+
+<script>
+  (function () {
+    const form = document.getElementById('profileCertUploadForm');
+    if (!form) return;
+    const inputs = Array.from(form.querySelectorAll('.profile-cert-input'));
+    const errorBox = document.getElementById('profileCertError');
+    const submitBtn = document.getElementById('profileCertSubmitBtn');
+
+    inputs.forEach(inp => {
+      inp.addEventListener('change', function () {
+        if (errorBox) errorBox.style.display = 'none';
+      });
+    });
+
+    form.addEventListener('submit', function (e) {
+      const hasFile = inputs.some(inp => inp.files && inp.files.length > 0);
+      if (!hasFile) {
+        e.preventDefault();
+        if (errorBox) {
+          errorBox.textContent = 'Please select at least one certificate file to upload.';
+          errorBox.style.display = 'block';
+        }
+        if (inputs[0]) inputs[0].focus();
+        return;
+      }
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Uploading...';
+      }
+    });
+  })();
+</script>
 
 <!-- References -->
 <div id="referencesSection" style="display:none;">

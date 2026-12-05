@@ -72,6 +72,7 @@ from home.emails import (
     notify_admin_payment,
     notify_admin_request,
     notify_admin_student_registration,
+    notify_admin_zelle_payment_submitted,
     send_student_registration_email,
     send_payment_receipt_email,
 )
@@ -1590,7 +1591,14 @@ def student_profile_view(request):
                 logger.error(f"Error saving profile picture: {e}")
                 messages.error(request, "Failed to update profile picture.")
             return redirect('student_profile_view')
-        
+
+        # Check if it's a pending certificate upload
+        elif request.POST.get('action') == 'upload_certificates' or any(
+            f"certificate{i}" in request.FILES for i in range(1, 6)
+        ):
+            _process_student_certificate_upload(request, student, source_label="Student Profile")
+            return redirect('student_profile_view')
+
         # Check if it's an AJAX save request
         elif request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
             import json
@@ -1644,8 +1652,34 @@ def student_profile_view(request):
             "student": student,
             "church_admin": church_admin,
             "pending_application": pending_application,
+            "cert_status": student.get_certificate_status(),
         }
     )
+
+
+def _process_student_certificate_upload(request, student, source_label="Student Portal"):
+    """Validate/save pending certificates, set user messages, and notify admins."""
+    saved_slots, errors = student.save_pending_certificates(request.FILES)
+    if saved_slots:
+        labels = ", ".join(slot["label"] for slot in saved_slots)
+        messages.success(request, f"Successfully uploaded {labels}.")
+        try:
+            notify_admin_request(
+                "Pending Certificate(s) Uploaded",
+                student=student,
+                details=[
+                    ("Uploaded From", source_label),
+                    ("Certificates Added", labels),
+                ],
+                action_path=f"/menu/students/view/{student.id}/",
+            )
+        except Exception as notify_err:
+            logger.error(f"Failed to notify admin of certificate upload for student {student.id}: {notify_err}")
+    if errors:
+        messages.error(request, " ".join(errors))
+    if not saved_slots and not errors:
+        messages.warning(request, "Please choose at least one certificate file to upload.")
+    return saved_slots, errors
 
 
 # -----------------------------------------
@@ -2306,12 +2340,75 @@ def student_confirm_payment(request):
     if not payment:
         messages.warning(request, "No active payment session found. Please select an invoice to proceed.")
         return redirect("student_my_payments")
-    
-    context={
+
+    payment_record = None
+    payment_id = payment.get("id")
+    if payment_id:
+        payment_record = Payments.objects.filter(id=payment_id, deleted_at__isnull=True).first()
+
+    context = {
         "payment": payment,
+        "payment_record": payment_record,
         "PAYPAL_CLIENT_ID": getattr(settings, "PAYPAL_CLIENT_ID", ""),
+        "ZELLE_ID": Payments.ZELLE_ID,
+        "ZELLE_QR_STATIC_PATH": Payments.ZELLE_QR_STATIC_PATH,
     }
     return render(request, "student/confirm_payment.html", context)
+
+
+@login_required(login_url='signin')
+@require_POST
+def confirm_payment_zelle(request):
+    """Allow student/church user to upload a Zelle payment screenshot for an invoice payment."""
+    from home.logging_utils import log_payment_event
+
+    payment_temp = request.session.get("payment_temp")
+    if not payment_temp or not payment_temp.get("id"):
+        messages.warning(request, "No active invoice session found. Please select an invoice to pay.")
+        return redirect("student_my_payments")
+
+    student = Students.objects.filter(user=request.user).first()
+    qs = Payments.objects.filter(id=payment_temp.get("id"), is_paid=False, deleted_at__isnull=True)
+    if student:
+        qs = qs.filter(student=student)
+    payment_obj = qs.first()
+    if not payment_obj:
+        messages.error(request, "Pending invoice not found or already paid.")
+        return redirect("student_my_payments")
+
+    screenshot_file = request.FILES.get("zelle_screenshot")
+    zelle_ref = request.POST.get("zelle_reference", "")
+    ok, result = Payments.attach_zelle_proof([payment_obj], screenshot_file, zelle_reference=zelle_ref)
+    if not ok:
+        messages.error(request, result)
+        return redirect("student_confirm_payment")
+
+    total_amount = float(payment_obj.amount or 0)
+    log_payment_event(
+        "CONFIRM_ZELLE_SUBMITTED",
+        student_id=student.id if student else None,
+        payment_id=payment_obj.id,
+        amount=f"{total_amount:.2f}",
+    )
+    try:
+        notify_admin_zelle_payment_submitted(
+            [payment_obj],
+            total_amount=total_amount,
+            student=student or payment_obj.student,
+            payer_name=payment_obj.name,
+            payer_email=payment_obj.email,
+            zelle_reference=payment_obj.zelle_reference,
+        )
+    except Exception as notify_err:
+        logger.error(f"Failed sending admin Zelle notification for payment {payment_obj.id}: {notify_err}")
+
+    messages.success(
+        request,
+        f"Zelle payment screenshot uploaded for ${total_amount:.2f} USD. Admissions has been notified via email and will verify your payment shortly.",
+    )
+    if student and not student.active:
+        return redirect("student_inactive")
+    return redirect("student_my_payments")
 
 @login_required
 @student_or_church_user
@@ -3322,18 +3419,105 @@ def student_inactive(request):
 
     _, client_id, client_secret = get_paypal_api_config()
 
+    pending_zelle_payments = [
+        p for p in summary["unpaid_payments"]
+        if p.payment_method == "zelle" and p.zelle_screenshot
+    ]
+
     context = {
         "student": student,
         "outstanding_items": summary["outstanding_items"],
         "payments": summary["payments"],
+        "pending_zelle_payments": pending_zelle_payments,
         "total_fee_expected": summary["total_fee_expected"],
         "discount": summary["discount"],
         "total_paid": summary["total_paid"],
         "balance_due": summary["balance_due"],
         "PAYPAL_CLIENT_ID": client_id,
         "paypal_configured": bool(client_id and client_secret),
+        "ZELLE_ID": Payments.ZELLE_ID,
+        "ZELLE_QR_STATIC_PATH": Payments.ZELLE_QR_STATIC_PATH,
+        "cert_status": student.get_certificate_status(),
     }
     return render(request, "student/inactive.html", context)
+
+
+@login_required
+@require_POST
+def inactive_submit_zelle(request):
+    """Allow inactive students to upload a Zelle payment screenshot for selected pending fees."""
+    from decimal import Decimal
+    from home.logging_utils import log_payment_event
+
+    student = Students.objects.filter(user=request.user).first()
+    if not student:
+        messages.error(request, "Student profile not found.")
+        return redirect("signin")
+
+    item_keys = [k for k in request.POST.getlist("item_keys") if str(k).strip()]
+    if not item_keys:
+        summary = student.get_financial_summary()
+        item_keys = [item["key"] for item in summary["outstanding_items"]]
+
+    if not item_keys:
+        messages.warning(request, "No pending payment items were found.")
+        return redirect("student_inactive")
+
+    resolved_payments = []
+    seen_ids = set()
+    for raw_key in item_keys:
+        payment = student.resolve_or_create_outstanding_payment(raw_key)
+        if payment and payment.id not in seen_ids and not payment.is_paid and float(payment.amount or 0) > 0:
+            seen_ids.add(payment.id)
+            resolved_payments.append(payment)
+
+    if not resolved_payments:
+        messages.error(request, "Please select at least one valid unpaid payment item.")
+        return redirect("student_inactive")
+
+    screenshot_file = request.FILES.get("zelle_screenshot")
+    zelle_ref = request.POST.get("zelle_reference", "")
+    ok, result = Payments.attach_zelle_proof(resolved_payments, screenshot_file, zelle_reference=zelle_ref)
+    if not ok:
+        messages.error(request, result)
+        return redirect("student_inactive")
+
+    total_amount = sum(Decimal(str(round(float(p.amount or 0), 2))) for p in resolved_payments).quantize(Decimal("0.01"))
+    payment_ids = [p.id for p in resolved_payments]
+    log_payment_event(
+        "INACTIVE_ZELLE_SUBMITTED",
+        student_id=student.id,
+        payment_ids=payment_ids,
+        amount=f"{total_amount:.2f}",
+    )
+    try:
+        notify_admin_zelle_payment_submitted(
+            resolved_payments,
+            total_amount=float(total_amount),
+            student=student,
+            zelle_reference=zelle_ref.strip() or None,
+        )
+    except Exception as notify_err:
+        logger.error(f"Failed sending admin Zelle notification for student {student.id}: {notify_err}")
+
+    messages.success(
+        request,
+        f"Zelle payment screenshot uploaded for ${total_amount:.2f} USD. Admissions has been notified via email and will verify your payment shortly.",
+    )
+    return redirect("student_inactive")
+
+
+@login_required
+@require_POST
+def inactive_upload_certificates(request):
+    """Allow inactive/pending students to upload any missing certificates (1-5)."""
+    student = Students.objects.filter(user=request.user).first()
+    if not student:
+        messages.error(request, "Student profile not found.")
+        return redirect("signin")
+
+    _process_student_certificate_upload(request, student, source_label="Inactive Status Screen")
+    return redirect("student_inactive")
 
 
 @login_required

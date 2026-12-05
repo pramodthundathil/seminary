@@ -223,7 +223,7 @@
     /* Grids & Cards */
     .detail-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
         gap: 20px;
     }
 
@@ -358,7 +358,8 @@
     .premium-table {
         border: 1px solid #e2e8f0;
         border-radius: 16px;
-        overflow: hidden;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
         box-shadow: var(--card-shadow-sm);
         background: #ffffff;
     }
@@ -726,6 +727,67 @@
     .card-header[aria-expanded="true"] .transition-icon {
         transform: rotate(180deg);
     }
+
+    .admin-cert-file-input {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    @media (max-width: 768px) {
+        .view-content-wrapper {
+            overflow-x: hidden;
+        }
+        .profile-cover-banner {
+            height: 110px;
+        }
+        .profile-header-content {
+            padding: 0 16px 20px 16px;
+            margin-top: -46px;
+            gap: 14px;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        .profile-avatar-wrapper {
+            width: 92px;
+            height: 92px;
+        }
+        .profile-info-block {
+            min-width: 0;
+            width: 100%;
+        }
+        .profile-name-title {
+            color: var(--theme-navy) !important;
+            font-size: 1.4rem;
+        }
+        .student-actions-bar {
+            padding: 12px 14px;
+            gap: 10px;
+        }
+        .actions-group-left,
+        .actions-group-right {
+            width: 100%;
+        }
+        .action-btn {
+            flex: 1 1 auto;
+            justify-content: center;
+        }
+        .student-profile-tabs {
+            display: flex;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .student-profile-tabs .nav-link {
+            white-space: nowrap;
+            padding: 10px 14px;
+            font-size: 0.82rem;
+        }
+        .tab-content-container {
+            padding: 18px 14px;
+        }
+    }
 </style>
 
 <div class="view-content-wrapper">
@@ -799,6 +861,10 @@
 
                             {% if student.user.church_admin %}
                             <span class="pill-badge bg-primary text-white" style="border: 1px solid #0d6efd;"><i class="fas fa-church"></i> Church User</span>
+                            {% endif %}
+
+                            {% if pending_zelle_payments %}
+                            <span class="pill-badge" style="background-color: #f5f3ff; color: #6d28d9; border-color: #ddd6fe;"><i class="fas fa-qrcode"></i> Zelle Proof Pending ({{ pending_zelle_payments|length }})</span>
                             {% endif %}
                         </div>
                     </div>
@@ -961,7 +1027,7 @@
                 </li>
                 <li class="nav-item" role="presentation">
                     <button class="nav-link" id="fee-tab" data-bs-toggle="tab" data-bs-target="#fee" type="button" role="tab" aria-controls="fee" aria-selected="false">
-                        <i class="fas fa-wallet"></i> Ledger & Balance
+                        <i class="fas fa-wallet"></i> Ledger & Balance{% if pending_zelle_payments %} <span class="badge bg-warning text-dark ms-1">{{ pending_zelle_payments|length }}</span>{% endif %}
                     </button>
                 </li>
             </ul>
@@ -1093,71 +1159,85 @@
                     <!-- Documents Section -->
                     <div class="row">
                         <div class="col-md-12">
-                            <h6 class="section-title-modern mb-4">Certificates & Verification Credentials</h6>
-                            <div class="row g-3">
-                                {% if student.certificate1 %}
-                                <div class="col-sm-6 col-md-4">
-                                    <div class="card h-100 doc-card">
-                                        <div class="card-body text-center p-4">
-                                            <div class="doc-icon-container mb-3"><i class="far fa-file-pdf fa-3x"></i></div>
-                                            <h6 class="font-weight-bold text-dark mb-3" style="font-size: 0.92rem;">Certificate 1</h6>
-                                            <a href="{{ student.get_certificate1_url }}" target="_blank" class="btn btn-sm btn-custom btn-custom-secondary w-100">View File</a>
-                                        </div>
-                                    </div>
-                                </div>
-                                {% endif %}
-                                {% if student.certificate2 %}
-                                <div class="col-sm-6 col-md-4">
-                                    <div class="card h-100 doc-card">
-                                        <div class="card-body text-center p-4">
-                                            <div class="doc-icon-container mb-3"><i class="far fa-file-pdf fa-3x"></i></div>
-                                            <h6 class="font-weight-bold text-dark mb-3" style="font-size: 0.92rem;">Certificate 2</h6>
-                                            <a href="{{ student.get_certificate2_url }}" target="_blank" class="btn btn-sm btn-custom btn-custom-secondary w-100">View File</a>
-                                        </div>
-                                    </div>
-                                </div>
-                                {% endif %}
-                                {% if student.certificate3 %}
-                                <div class="col-sm-6 col-md-4">
-                                    <div class="card h-100 doc-card">
-                                        <div class="card-body text-center p-4">
-                                            <div class="doc-icon-container mb-3"><i class="far fa-file-pdf fa-3x"></i></div>
-                                            <h6 class="font-weight-bold text-dark mb-3" style="font-size: 0.92rem;">Certificate 3</h6>
-                                            <a href="{{ student.get_certificate3_url }}" target="_blank" class="btn btn-sm btn-custom btn-custom-secondary w-100">View File</a>
-                                        </div>
-                                    </div>
-                                </div>
-                                {% endif %}
-                                {% if student.certificate4 %}
-                                <div class="col-sm-6 col-md-4">
-                                    <div class="card h-100 doc-card">
-                                        <div class="card-body text-center p-4">
-                                            <div class="doc-icon-container mb-3"><i class="far fa-file-pdf fa-3x"></i></div>
-                                            <h6 class="font-weight-bold text-dark mb-3" style="font-size: 0.92rem;">Certificate 4</h6>
-                                            <a href="{{ student.get_certificate4_url }}" target="_blank" class="btn btn-sm btn-custom btn-custom-secondary w-100">View File</a>
-                                        </div>
-                                    </div>
-                                </div>
-                                {% endif %}
-                                {% if student.certificate5 %}
-                                <div class="col-sm-6 col-md-4">
-                                    <div class="card h-100 doc-card">
-                                        <div class="card-body text-center p-4">
-                                            <div class="doc-icon-container mb-3"><i class="far fa-file-pdf fa-3x"></i></div>
-                                            <h6 class="font-weight-bold text-dark mb-3" style="font-size: 0.92rem;">Certificate 5</h6>
-                                            <a href="{{ student.get_certificate5_url }}" target="_blank" class="btn btn-sm btn-custom btn-custom-secondary w-100">View File</a>
-                                        </div>
-                                    </div>
-                                </div>
-                                {% endif %}
-                                {% if not student.certificate1 and not student.certificate2 and not student.certificate3 and not student.certificate4 and not student.certificate5 %}
-                                <div class="col-md-12">
-                                    <div class="text-center p-4 rounded-4" style="background-color: #f8fafc; border: 1px dashed #cbd5e1;">
-                                        <p class="text-muted mb-0"><i class="far fa-folder-open me-2"></i> No credentials or academic certificates have been uploaded by the applicant.</p>
-                                    </div>
-                                </div>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                                <h6 class="section-title-modern mb-0">Certificates &amp; Verification Credentials</h6>
+                                {% if cert_status.all_uploaded %}
+                                <span class="pill-badge pill-badge-active">
+                                    <i class="fas fa-check-circle"></i> {{ cert_status.uploaded_count }} / {{ cert_status.total_count }} Uploaded
+                                </span>
+                                {% else %}
+                                <span class="pill-badge pill-badge-pending">
+                                    <i class="fas fa-exclamation-circle"></i> {{ cert_status.uploaded_count }} / {{ cert_status.total_count }} Uploaded &bull; {{ cert_status.pending_count }} Pending
+                                </span>
                                 {% endif %}
                             </div>
+
+                            <div class="row g-3 mb-4">
+                                {% for slot in cert_status.uploaded_slots %}
+                                <div class="col-sm-6 col-md-4">
+                                    <div class="card h-100 doc-card">
+                                        <div class="card-body text-center p-4 d-flex flex-column justify-content-between">
+                                            <div>
+                                                <div class="doc-icon-container mb-3"><i class="far fa-file-alt fa-3x"></i></div>
+                                                <h6 class="font-weight-bold text-dark mb-1" style="font-size: 0.94rem;">{{ slot.label }}</h6>
+                                                <p class="text-muted small mb-1">{{ slot.description }}</p>
+                                                {% if slot.filename %}
+                                                <p class="text-muted small text-truncate mb-3" title="{{ slot.filename }}">{{ slot.filename }}</p>
+                                                {% endif %}
+                                            </div>
+                                            <a href="{{ slot.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-custom btn-custom-secondary w-100">View File</a>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% empty %}
+                                <div class="col-md-12">
+                                    <div class="text-center p-4 rounded-4" style="background-color: #f8fafc; border: 1px dashed #cbd5e1;">
+                                        <p class="text-muted mb-0"><i class="far fa-folder-open me-2"></i> No credentials or academic certificates have been uploaded by the applicant yet.</p>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+
+                            {% if cert_status.pending_slots %}
+                            <div class="p-4 border rounded-4" style="background: linear-gradient(135deg, #fffbeb 0%, #fefce8 100%); border-color: #fde68a !important; border-radius: 16px;">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <h6 class="mb-0 font-weight-bold text-dark">
+                                        <i class="fas fa-cloud-upload-alt text-warning me-2"></i>
+                                        Upload Remaining Certificates ({{ cert_status.pending_count }} Pending)
+                                    </h6>
+                                    <span class="badge bg-warning text-dark">Pending Slots</span>
+                                </div>
+                                <p class="text-muted small mb-3">
+                                    Upload any missing certificates below without leaving this page. Accepted formats: PDF, JPG, PNG, DOC, DOCX (Max 10 MB per file).
+                                </p>
+
+                                <div id="adminCertErrorAlert" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+                                <form action="{% url 'admin_upload_student_certificates' student.id %}" method="POST" enctype="multipart/form-data" id="adminUploadCertificatesForm">
+                                    {% csrf_token %}
+                                    <div class="row g-3 mb-3">
+                                        {% for slot in cert_status.pending_slots %}
+                                        <div class="col-md-6">
+                                            <div class="p-3 bg-white border rounded-3 h-100">
+                                                <label for="admin_cert_{{ slot.number }}" class="form-label-custom d-flex justify-content-between align-items-center">
+                                                    <span>{{ slot.label }} ({{ slot.description }})</span>
+                                                    <span class="badge bg-light text-secondary border" style="text-transform: none;">Pending</span>
+                                                </label>
+                                                <input type="file"
+                                                       id="admin_cert_{{ slot.number }}"
+                                                       name="{{ slot.field }}"
+                                                       class="form-control form-control-custom admin-cert-file-input"
+                                                       accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+                                            </div>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                    <button type="submit" id="adminCertUploadBtn" class="btn-custom btn-custom-primary text-white">
+                                        <i class="fas fa-cloud-upload-alt"></i> Upload Remaining Certificates
+                                    </button>
+                                </form>
+                            </div>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
@@ -1474,6 +1554,26 @@
                     </div>
 
                     <h6 class="section-title-modern mb-4">Tuition & Enrollment Transaction Log</h6>
+                    {% if pending_zelle_payments %}
+                    <div class="alert border rounded-4 mb-4 d-flex flex-column gap-2" role="alert" style="background: #f5f3ff; border-color: #ddd6fe !important; color: #4c1d95;">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <strong><i class="fas fa-qrcode me-2"></i>Zelle Payment Screenshot Submitted ({{ pending_zelle_payments|length }} Pending Verification)</strong>
+                            <span class="badge" style="background: #6d28d9; color: #fff;">Verify &amp; Click Mark Paid</span>
+                        </div>
+                        {% for zp in pending_zelle_payments %}
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 bg-white p-2 px-3 rounded-3 border">
+                            <span class="small">
+                                <strong>#{{ zp.id }}</strong> &bull; ${{ zp.amount|floatformat:2 }} USD
+                                {% if zp.zelle_reference %} &bull; Ref: <code>{{ zp.zelle_reference }}</code>{% endif %}
+                                {% if zp.zelle_submitted_at %} &bull; Submitted: {{ zp.zelle_submitted_at|date:"Y-m-d H:i" }}{% endif %}
+                            </span>
+                            <a href="{{ zp.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary fw-bold">
+                                <i class="fas fa-image me-1"></i> View Zelle Screenshot
+                            </a>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                     {% if payments %}
                     <div class="table-responsive premium-table mb-5">
                         <table class="table mb-0">
@@ -1481,6 +1581,7 @@
                                 <tr>
                                     <th>Transaction Ref</th>
                                     <th>Payer & Payment Category</th>
+                                    <th>Method &amp; Proof</th>
                                     <th>Amount</th>
                                     <th>Collection State</th>
                                     <th>Timestamp</th>
@@ -1506,13 +1607,43 @@
                                             {% endif %}
                                         </span>
                                     </td>
+                                    <td>
+                                        {% if p.payment_method == "zelle" or p.zelle_screenshot %}
+                                            <span class="badge px-2 py-1 mb-1 d-inline-block" style="background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; font-size: 0.74rem;">
+                                                <i class="fas fa-qrcode me-1"></i> Zelle
+                                            </span>
+                                            {% if p.zelle_reference %}
+                                            <div class="small text-muted">Ref: {{ p.zelle_reference }}</div>
+                                            {% endif %}
+                                            {% if p.zelle_submitted_at %}
+                                            <div class="small text-muted">{{ p.zelle_submitted_at|date:"Y-m-d H:i" }}</div>
+                                            {% endif %}
+                                            {% if p.get_zelle_screenshot_url %}
+                                            <div class="mt-1">
+                                                <a href="{{ p.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary font-weight-bold" style="font-size: 0.7rem; padding: 3px 8px; border-radius: 6px;">
+                                                    <i class="fas fa-image me-1"></i> View Zelle Screenshot
+                                                </a>
+                                            </div>
+                                            {% endif %}
+                                        {% elif p.payment_method == "paypal" or "Paid via PayPal" in p.message|default:"" %}
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1" style="font-size: 0.74rem;">
+                                                <i class="fab fa-paypal me-1"></i> PayPal
+                                            </span>
+                                        {% else %}
+                                            <span class="text-muted small">{{ p.payment_method|default:"Standard"|title }}</span>
+                                        {% endif %}
+                                    </td>
                                     <td><span class="font-weight-bold text-dark">${{ p.amount|floatformat:2 }}</span></td>
                                     <td>
                                         {% if p.is_paid %}
                                         <span class="pill-badge bg-success-subtle text-success border border-success py-1 px-2" style="background-color: #ecfdf5; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-check-circle"></i> Success</span>
                                         {% else %}
                                         <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            {% if p.payment_method == "zelle" and p.zelle_screenshot %}
+                                            <span class="pill-badge py-1 px-2" style="background-color: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-hourglass-half"></i> Zelle Verification Pending</span>
+                                            {% else %}
                                             <span class="pill-badge bg-warning-subtle text-warning border border-warning py-1 px-2" style="background-color: #fffbeb; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-exclamation-triangle"></i> Unpaid Invoice</span>
+                                            {% endif %}
                                             <form action="{% url 'manual_mark_payment_paid' p.id %}" method="POST" onsubmit="return confirm('Are you sure you want to mark this transaction as Paid manually?')">
                                                 {% csrf_token %}
                                                 <button type="submit" class="btn btn-xs btn-success font-weight-bold" style="font-size: 0.68rem; padding: 2px 8px; border-radius: 6px; box-shadow: 0 2px 4px rgba(16, 185, 129, 0.15);">
@@ -2119,6 +2250,36 @@
                 if (!anyChecked) {
                     e.preventDefault();
                     alert('Please select at least one payment item to mark as paid.');
+                }
+            });
+        }
+
+        const adminCertForm = document.getElementById('adminUploadCertificatesForm');
+        if (adminCertForm) {
+            const adminCertInputs = Array.from(adminCertForm.querySelectorAll('.admin-cert-file-input'));
+            const adminCertErr = document.getElementById('adminCertErrorAlert');
+            const adminCertBtn = document.getElementById('adminCertUploadBtn');
+
+            adminCertInputs.forEach(inp => {
+                inp.addEventListener('change', function() {
+                    if (adminCertErr) adminCertErr.classList.add('d-none');
+                });
+            });
+
+            adminCertForm.addEventListener('submit', function(e) {
+                const hasFile = adminCertInputs.some(inp => inp.files && inp.files.length > 0);
+                if (!hasFile) {
+                    e.preventDefault();
+                    if (adminCertErr) {
+                        adminCertErr.textContent = 'Please select at least one pending certificate file to upload.';
+                        adminCertErr.classList.remove('d-none');
+                    }
+                    if (adminCertInputs[0]) adminCertInputs[0].focus();
+                    return;
+                }
+                if (adminCertBtn) {
+                    adminCertBtn.disabled = true;
+                    adminCertBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Uploading...';
                 }
             });
         }

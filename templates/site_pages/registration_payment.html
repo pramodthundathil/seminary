@@ -22,7 +22,7 @@
     }
 
     .checkout-wrapper {
-        max-width: 800px;
+        max-width: 960px;
         margin: 40px auto;
         padding: 0 20px;
         margin-top: -120px !important;
@@ -36,16 +36,22 @@
         border: 1px solid var(--gray-200);
         overflow: hidden;
         display: grid;
-        grid-template-columns: 1.2fr 1fr;
+        grid-template-columns: 1fr 1.15fr;
     }
 
     @media (max-width: 768px) {
         .checkout-wrapper {
             margin-top: -80px !important;
             padding-top: 140px !important;
+            padding-left: 12px;
+            padding-right: 12px;
         }
         .checkout-card {
             grid-template-columns: 1fr;
+        }
+        .checkout-details,
+        .checkout-payment {
+            padding: 22px 16px !important;
         }
     }
 
@@ -249,12 +255,23 @@
 
         <!-- Right: Checkout Gateway -->
         <div class="checkout-payment">
+            {% if messages %}
+            <div class="mb-3">
+                {% for message in messages %}
+                <div class="alert alert-{{ message.tags|default:'info' }} rounded-3 mb-2">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
             <div class="amount-box">
                 <span>Total Amount Due</span>
                 <h2>${{ payment.amount }} <span style="font-size: 1.2rem; font-weight: 600;">USD</span></h2>
             </div>
 
             <div id="paypal-button-container"></div>
+
+            {% url 'submit_registration_zelle' as reg_zelle_url %}
+            {% include 'partials/_zelle_payment_box.html' with zelle_form_action=reg_zelle_url zelle_amount_display=payment.amount|floatformat:2 zelle_existing_screenshot_url=payment.get_zelle_screenshot_url zelle_amount_id='zelleRegAmount' zelle_form_id='zelleRegForm' zelle_file_input_id='zelleRegScreenshot' zelle_ref_input_id='zelleRegRef' %}
 
             {% if request.user.is_authenticated %}
             <a href="{% url 'signout' %}" class="cancel-link">

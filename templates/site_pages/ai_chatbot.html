@@ -589,10 +589,19 @@
         margin-bottom: 5px;
     }
 
-    .bot-bubble h6, .bot-bubble h5 {
+    .bot-bubble h6, .bot-bubble h5, .bot-bubble h4 {
         font-weight: 700;
         margin: 10px 0 6px 0;
         color: #1B2845;
+    }
+
+    .bot-bubble code {
+        background: #e2e8f0;
+        color: #0f172a;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
     .bot-bubble strong {
@@ -928,20 +937,28 @@
         formatted = formatted.replace(/^---$/gim, '<hr>');
 
         // Headers
+        formatted = formatted.replace(/^#### (.*$)/gim, '<h6>$1</h6>');
         formatted = formatted.replace(/^### (.*$)/gim, '<h6>$1</h6>');
         formatted = formatted.replace(/^## (.*$)/gim, '<h5>$1</h5>');
+
+        // Inline code `text`
+        formatted = formatted.replace(/`([^`]+)`/g, '<code>$1</code>');
+
+        // Markdown Links [Text](url) — convert before bold/italic inside labels safely
+        formatted = formatted.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function(match, label, url) {
+            let cleanUrl = url.trim();
+            if (!/^(https?:\/\/|\/|mailto:|tel:)/i.test(cleanUrl)) {
+                cleanUrl = '#';
+            }
+            const safeLabel = label.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            return `<a href="${cleanUrl}" target="_self" class="chat-link">${safeLabel} <i class="fa-solid fa-arrow-up-right-from-square"></i></a>`;
+        });
 
         // Bold **text**
         formatted = formatted.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
 
         // Italic *text*
-        formatted = formatted.replace(/\*(.*?)\*/g, '<em>$1</em>');
-
-        // Markdown Links [Text](url)
-        formatted = formatted.replace(/\[(.*?)\]\((.*?)\)/g, function(match, label, url) {
-            let cleanUrl = url.trim();
-            return `<a href="${cleanUrl}" target="_self" class="chat-link">${label} <i class="fa-solid fa-arrow-up-right-from-square"></i></a>`;
-        });
+        formatted = formatted.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
 
         // Bullet lists
         const lines = formatted.split('\n');
@@ -1054,7 +1071,12 @@
                 })
             });
 
-            const data = await response.json();
+            let data = null;
+            try {
+                data = await response.json();
+            } catch (parseErr) {
+                console.warn('Chatbot returned non-JSON response:', parseErr);
+            }
 
             // Hide typing indicator
             typingIndicator.style.display = 'none';
@@ -1064,12 +1086,18 @@
                 chatState.history.push({ role: 'model', text: data.reply });
                 saveSessionHistory();
             } else {
-                appendMessage('model', "I apologize, I could not process that at the moment. Please visit our [Course Catalog](/course-list/) or [Contact Us](/contact-us/) directly.", true);
+                const fallbackMsg = "Please explore our [Course Catalog](/course-list/), [Admission Process](/page/Admission-Process/), or [Contact Us](/contact-us/) for details.";
+                appendMessage('model', fallbackMsg, true);
+                chatState.history.push({ role: 'model', text: fallbackMsg });
+                saveSessionHistory();
             }
         } catch (error) {
             console.error('Chatbot API error:', error);
             typingIndicator.style.display = 'none';
-            appendMessage('model', "Sorry, I'm having trouble connecting right now. Please explore our [Courses](/course-list/) or [Contact Us](/contact-us/) for assistance.", true);
+            const offlineMsg = "Unable to reach the server right now. Please check your connection or explore our [Courses](/course-list/) and [Contact Us](/contact-us/) pages.";
+            appendMessage('model', offlineMsg, true);
+            chatState.history.push({ role: 'model', text: offlineMsg });
+            saveSessionHistory();
         } finally {
             chatState.isThinking = false;
             sendBtn.disabled = false;

@@ -3073,6 +3073,10 @@ def student_detail(request, student_id):
     
     # 4. Payments/Fees structure (shared single source of truth)
     summary = student.get_financial_summary()
+    pending_zelle_payments = [
+        p for p in summary['unpaid_payments']
+        if p.payment_method == 'zelle' and p.zelle_screenshot
+    ]
 
     context = {
         'student': student,
@@ -3081,6 +3085,7 @@ def student_detail(request, student_id):
         'assignments': assignments,
         'payments': summary['payments'],
         'unpaid_payments': summary['unpaid_payments'],
+        'pending_zelle_payments': pending_zelle_payments,
         'outstanding_items': summary['outstanding_items'],
         'discounted_items': summary['discounted_items'],
         'course_fee': summary['course_fee'],
@@ -3091,8 +3096,27 @@ def student_detail(request, student_id):
         'discount': summary['discount'],
         'total_paid': summary['total_paid'],
         'balance_due': summary['balance_due'],
+        'cert_status': student.get_certificate_status(),
     }
     return render(request, 'admin/students/view.html', context)
+
+
+@login_required
+@require_http_methods(["POST"])
+def admin_upload_student_certificates(request, student_id):
+    """Upload remaining/pending certificates for a student directly from the admin detail view."""
+    student = get_object_or_404(Students, id=student_id)
+    saved_slots, errors = student.save_pending_certificates(request.FILES)
+
+    if saved_slots:
+        labels = ", ".join(slot["label"] for slot in saved_slots)
+        messages.success(request, f"Successfully uploaded {labels} for {student.get_full_name()}.")
+    if errors:
+        messages.error(request, " ".join(errors))
+    if not saved_slots and not errors:
+        messages.warning(request, "Please select at least one pending certificate file to upload.")
+
+    return redirect('student_detail', student_id=student.id)
 
 
 @login_required

@@ -1,148 +1,205 @@
 {% extends 'site_pages/index.html' %}
 {% block content %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
 <style>
+    html, body {
+        overflow-x: hidden;
+        max-inline-size: 100%;
+    }
+
+    *, *::before, *::after {
+        box-sizing: border-box;
+    }
+
     body {
         background: linear-gradient(135deg, #4f46e5 20%, #06b6d4 70%);
-        min-height: 100vh;
+        min-block-size: 100dvh;
     }
 
     .inactive-container {
-        max-width: 750px;
-        margin: 60px auto;
-        padding: 0 20px;
-        text-align: center;
-        min-height: calc(100vh - 120px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        inline-size: 100%;
+        max-inline-size: min(1200px, 96vw);
+        margin-inline: auto;
+        margin-block: 36px 56px;
+        padding-inline: 12px;
+        box-sizing: border-box;
     }
 
     .inactive-card {
-        background: white;
+        inline-size: 100%;
+        max-inline-size: 100%;
+        background: #ffffff;
         border-radius: 24px;
-        padding: 60px 50px;
+        padding: clamp(20px, 3.5vw, 48px);
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
         border: none;
         position: relative;
         overflow: hidden;
+        text-align: left;
     }
 
     /* Decorative background shapes */
     .inactive-card::before {
         content: '';
         position: absolute;
-        top: -100px;
-        right: -100px;
-        width: 300px;
-        height: 300px;
+        top: -110px;
+        right: -110px;
+        width: 320px;
+        height: 320px;
         background: linear-gradient(135deg, rgba(6, 182, 212, 0.1), rgba(79, 70, 229, 0.1));
         border-radius: 50%;
         z-index: 0;
+        pointer-events: none;
     }
 
     .inactive-card::after {
         content: '';
         position: absolute;
-        bottom: -80px;
-        left: -80px;
-        width: 250px;
-        height: 250px;
+        bottom: -90px;
+        left: -90px;
+        width: 260px;
+        height: 260px;
         background: linear-gradient(135deg, rgba(79, 70, 229, 0.08), rgba(6, 182, 212, 0.08));
         border-radius: 50%;
         z-index: 0;
+        pointer-events: none;
     }
 
     .inactive-content {
         position: relative;
         z-index: 1;
+        min-inline-size: 0;
+        max-inline-size: 100%;
     }
 
-    /* Pulse/Review Icon */
+    /* Hero Status Header */
+    .status-hero {
+        text-align: center;
+        max-inline-size: 820px;
+        margin-inline: auto;
+        margin-block-end: 28px;
+    }
+
     .status-icon-box {
-        width: 120px;
-        height: 120px;
+        width: 96px;
+        height: 96px;
         background: linear-gradient(135deg, #f59e0b, #e11d48);
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        margin: 0 auto 30px;
+        margin: 0 auto 20px;
         animation: rotatePulse 2s infinite ease-in-out;
-        box-shadow: 0 10px 40px rgba(245, 158, 11, 0.4);
+        box-shadow: 0 10px 35px rgba(245, 158, 11, 0.35);
         position: relative;
     }
 
     .status-icon-box::before {
         content: '';
         position: absolute;
-        width: 140px;
-        height: 140px;
+        width: 114px;
+        height: 114px;
         border: 3px solid rgba(245, 158, 11, 0.3);
         border-radius: 50%;
         animation: pulseRing 2s infinite;
     }
 
     .status-icon-box i {
-        font-size: 3.5rem;
+        font-size: 2.75rem;
         color: white;
         filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
     }
 
     @keyframes rotatePulse {
-        0%, 100% {
-            transform: scale(1);
-        }
-        50% {
-            transform: scale(1.08);
-        }
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.06); }
     }
 
     @keyframes pulseRing {
-        0% {
-            transform: scale(0.95);
-            opacity: 0.8;
-        }
-        100% {
-            transform: scale(1.25);
-            opacity: 0;
-        }
+        0% { transform: scale(0.95); opacity: 0.8; }
+        100% { transform: scale(1.22); opacity: 0; }
     }
 
     .status-title {
-        font-size: 2.2rem;
+        font-size: clamp(1.6rem, 2.5vw, 2.25rem);
         font-weight: 800;
         background: linear-gradient(135deg, #1e1b4b, #4338ca);
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
         background-clip: text;
-        margin-bottom: 20px;
+        margin-bottom: 12px;
+        line-height: 1.2;
     }
 
     .status-message {
-        font-size: 1.15rem;
-        color: #4b5563;
-        line-height: 1.7;
-        margin-bottom: 35px;
+        font-size: 1.06rem;
+        color: #475569;
+        line-height: 1.65;
+        margin-bottom: 0;
     }
 
+    /* Main Responsive Two-Column Grid */
+    .inactive-main-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+        margin-block: 24px;
+    }
+
+    @media (min-width: 960px) {
+        .inactive-main-grid {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+            gap: 28px;
+        }
+    }
+
+    .inactive-col-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        min-inline-size: 0;
+    }
+
+    /* Student Account Info Box */
     .student-info-box {
         background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
         border: 2px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 25px;
-        margin: 35px 0;
+        border-radius: 18px;
+        padding: 24px;
         text-align: left;
-        position: relative;
-        overflow: hidden;
+        min-inline-size: 0;
+        max-inline-size: 100%;
+    }
+
+    .panel-section-title {
+        font-size: 1.1rem;
+        font-weight: 800;
+        color: #1e1b4b;
+        margin: 0 0 16px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .panel-section-title-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
     }
 
     .info-row {
         display: flex;
         justify-content: space-between;
+        align-items: center;
+        gap: 12px;
         margin-bottom: 12px;
         border-bottom: 1px dashed #cbd5e1;
-        padding-bottom: 8px;
+        padding-bottom: 10px;
+        flex-wrap: wrap;
     }
 
     .info-row:last-child {
@@ -155,157 +212,234 @@
         font-weight: 600;
         color: #64748b;
         text-transform: uppercase;
-        font-size: 0.85rem;
+        font-size: 0.8rem;
         letter-spacing: 0.5px;
     }
 
     .info-val {
         font-weight: 700;
         color: #1e293b;
+        text-align: right;
+        min-inline-size: 0;
+        overflow-wrap: anywhere;
     }
 
-    .info-list {
-        text-align: left;
-        background: linear-gradient(135deg, #fafafa 0%, #f4f4f5 100%);
-        border-radius: 16px;
-        padding: 30px 35px;
-        margin: 35px 0;
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+    /* Certificates Panel */
+    .certificates-panel {
+        background: #ffffff;
+        border: 2px solid #e2e8f0;
+        border-radius: 18px;
+        padding: 24px;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+        min-inline-size: 0;
+        max-inline-size: 100%;
     }
 
-    .info-list h3 {
-        font-size: 1.25rem;
-        color: #1e1b4b;
-        margin-bottom: 20px;
+    .cert-progress-pill {
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 0.78rem;
         font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .cert-progress-pill.complete {
+        background: #ecfdf5;
+        color: #047857;
+        border: 1px solid #a7f3d0;
+    }
+
+    .cert-progress-pill.pending {
+        background: #fffbeb;
+        color: #b45309;
+        border: 1px solid #fde68a;
+    }
+
+    .uploaded-cert-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 18px;
+    }
+
+    .uploaded-cert-item {
         display: flex;
         align-items: center;
-        gap: 10px;
-    }
-
-    .info-list h3::before {
-        content: '✨';
-        font-size: 1.4rem;
-    }
-
-    .info-list ul {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-    }
-
-    .info-list li {
-        padding: 12px 0;
-        color: #4b5563;
-        display: flex;
-        align-items: start;
-        transition: all 0.3s;
-        border-radius: 8px;
-    }
-
-    .info-list li i {
-        color: #4f46e5;
-        margin-right: 15px;
-        margin-top: 3px;
-        font-size: 1.2rem;
-        min-width: 20px;
-    }
-
-    .action-buttons {
-        display: flex;
-        gap: 15px;
-        justify-content: center;
-        margin-top: 45px;
-    }
-
-    .btn-action {
-        padding: 16px 36px;
-        border: none;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
         border-radius: 12px;
-        font-size: 1.05rem;
+        flex-wrap: wrap;
+    }
+
+    .uploaded-cert-meta {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-inline-size: 0;
+        flex: 1;
+    }
+
+    .uploaded-cert-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: #eef2ff;
+        color: #4f46e5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.15rem;
+        flex-shrink: 0;
+    }
+
+    .uploaded-cert-text {
+        min-inline-size: 0;
+        flex: 1;
+    }
+
+    .uploaded-cert-title {
         font-weight: 700;
-        cursor: pointer;
-        transition: all 0.3s;
+        color: #1e293b;
+        font-size: 0.92rem;
+        display: block;
+    }
+
+    .uploaded-cert-filename {
+        font-size: 0.78rem;
+        color: #64748b;
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .btn-cert-view {
+        padding: 7px 14px;
+        border-radius: 8px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        color: #334155;
+        font-size: 0.82rem;
+        font-weight: 700;
         text-decoration: none;
         display: inline-flex;
         align-items: center;
-        gap: 10px;
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        gap: 6px;
+        transition: all 0.2s ease;
+        flex-shrink: 0;
     }
 
-    .btn-action-primary {
-        background: linear-gradient(135deg, #4f46e5, #4338ca);
-        color: white;
+    .btn-cert-view:hover {
+        background: #4f46e5;
+        border-color: #4f46e5;
+        color: #ffffff;
     }
 
-    .btn-action-primary:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 8px 25px rgba(79, 70, 229, 0.5);
-        color: white;
+    .pending-certs-box {
+        background: linear-gradient(135deg, #fffbeb 0%, #fefce8 100%);
+        border: 1px solid #fde68a;
+        border-radius: 14px;
+        padding: 18px;
     }
 
-    .btn-action-outline {
-        background: white;
-        color: #1e293b;
-        border: 2px solid #e2e8f0;
+    .pending-certs-intro {
+        font-size: 0.88rem;
+        color: #78350f;
+        margin-bottom: 14px;
+        line-height: 1.5;
     }
 
-    .btn-action-outline:hover {
-        border-color: #ef4444;
-        color: white;
-        background: #ef4444;
-        transform: translateY(-3px);
-        box-shadow: 0 8px 25px rgba(239, 68, 68, 0.3);
+    .cert-upload-field {
+        margin-bottom: 14px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 12px 14px;
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        overflow: hidden;
     }
 
-    .help-text {
-        margin-top: 45px;
-        color: #6b7280;
-        font-size: 0.95rem;
-    }
-
-    .help-text a {
-        color: #4f46e5;
-        text-decoration: none;
+    .cert-upload-field label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 8px;
         font-weight: 700;
-        transition: all 0.3s;
+        font-size: 0.88rem;
+        color: #1e293b;
+        margin-bottom: 8px;
     }
 
-    .help-text a:hover {
-        text-decoration: underline;
+    .cert-slot-sub {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #64748b;
     }
 
-    @media (max-width: 768px) {
-        .inactive-container {
-            margin: 40px auto;
-        }
+    .cert-file-input {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        padding: 8px 10px;
+        border: 1px dashed #94a3b8;
+        border-radius: 8px;
+        background: #f8fafc;
+        font-size: 0.88rem;
+        color: #334155;
+        cursor: pointer;
+        overflow: hidden;
+    }
 
-        .inactive-card {
-            padding: 40px 30px;
-            border-radius: 20px;
-        }
+    .cert-file-input:focus-visible {
+        outline: 3px solid #4f46e5;
+        outline-offset: 2px;
+        border-color: #4f46e5;
+    }
 
-        .status-icon-box {
-            width: 100px;
-            height: 100px;
-        }
+    .cert-upload-hint {
+        font-size: 0.78rem;
+        color: #64748b;
+        margin-bottom: 14px;
+        display: block;
+    }
 
-        .status-icon-box i {
-            font-size: 2.8rem;
-        }
+    .btn-upload-certs {
+        width: 100%;
+        min-height: 48px;
+        padding: 12px 20px;
+        border: none;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #4f46e5, #4338ca);
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 0.96rem;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition: all 0.25s ease;
+        box-shadow: 0 4px 14px rgba(79, 70, 229, 0.28);
+    }
 
-        .status-title {
-            font-size: 1.8rem;
-        }
+    .btn-upload-certs:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 20px rgba(79, 70, 229, 0.38);
+    }
 
-        .action-buttons {
-            flex-direction: column;
-        }
-
-        .btn-action {
-            width: 100%;
-            justify-content: center;
-        }
+    .btn-upload-certs:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+        transform: none;
     }
 
     /* Pending Payment & PayPal Checkout Panel */
@@ -313,10 +447,11 @@
         background: #ffffff;
         border: 2px solid #e2e8f0;
         border-radius: 18px;
-        padding: 28px;
-        margin: 30px 0;
+        padding: 24px;
         text-align: left;
         box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+        min-inline-size: 0;
+        max-inline-size: 100%;
     }
 
     .payment-panel-header {
@@ -325,13 +460,13 @@
         justify-content: space-between;
         align-items: center;
         gap: 12px;
-        padding-bottom: 16px;
+        padding-bottom: 14px;
         border-bottom: 1px solid #e2e8f0;
-        margin-bottom: 20px;
+        margin-bottom: 18px;
     }
 
     .payment-panel-title {
-        font-size: 1.2rem;
+        font-size: 1.15rem;
         font-weight: 800;
         color: #1e1b4b;
         margin: 0;
@@ -347,14 +482,14 @@
         padding: 6px 14px;
         border-radius: 50px;
         font-weight: 700;
-        font-size: 0.9rem;
+        font-size: 0.88rem;
     }
 
     .ledger-summary-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-        gap: 12px;
-        margin-bottom: 20px;
+        grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+        gap: 10px;
+        margin-bottom: 18px;
     }
 
     .ledger-stat {
@@ -365,7 +500,7 @@
     }
 
     .ledger-stat-label {
-        font-size: 0.72rem;
+        font-size: 0.7rem;
         text-transform: uppercase;
         letter-spacing: 0.05em;
         color: #64748b;
@@ -374,7 +509,7 @@
     }
 
     .ledger-stat-value {
-        font-size: 1.08rem;
+        font-size: 1.05rem;
         font-weight: 800;
         color: #0f172a;
     }
@@ -383,15 +518,16 @@
         border: 1px solid #e2e8f0;
         border-radius: 12px;
         overflow: hidden;
-        margin-bottom: 18px;
+        margin-bottom: 16px;
     }
 
     .pending-item-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 14px 16px;
+        gap: 10px 12px;
+        padding: 13px 15px;
         border-bottom: 1px solid #f1f5f9;
         cursor: pointer;
         transition: background-color 0.2s ease;
@@ -410,11 +546,13 @@
         display: flex;
         align-items: center;
         gap: 12px;
+        min-inline-size: 0;
+        flex: 1 1 180px;
     }
 
     .pending-item-cat {
         display: inline-block;
-        font-size: 0.7rem;
+        font-size: 0.68rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
@@ -429,29 +567,39 @@
         display: block;
         font-weight: 700;
         color: #1e293b;
-        font-size: 0.95rem;
+        font-size: 0.92rem;
+        overflow-wrap: anywhere;
     }
 
     .pending-item-amount {
         font-weight: 800;
         color: #0f172a;
-        font-size: 1rem;
+        font-size: 0.98rem;
         white-space: nowrap;
     }
 
     .selected-total-bar {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         align-items: center;
+        gap: 8px;
         background: linear-gradient(135deg, #eef2ff 0%, #ecfeff 100%);
         border: 1px solid #c7d2fe;
         border-radius: 12px;
         padding: 14px 18px;
-        margin-bottom: 18px;
+        margin-bottom: 16px;
+    }
+
+    #paypal-button-container {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
     }
 
     .selected-total-bar strong {
-        font-size: 1.25rem;
+        font-size: 1.2rem;
         color: #1e1b4b;
     }
 
@@ -468,6 +616,124 @@
 
     .security-footer i {
         color: #10b981;
+    }
+
+    /* What Happens Next */
+    .info-list {
+        text-align: left;
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border: 1px solid #e2e8f0;
+        border-radius: 18px;
+        padding: 24px 26px;
+        margin: 8px 0 0 0;
+    }
+
+    .info-list h3 {
+        font-size: 1.15rem;
+        color: #1e1b4b;
+        margin-bottom: 16px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .info-list ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+        gap: 16px;
+    }
+
+    .info-list li {
+        padding: 14px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        color: #4b5563;
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        font-size: 0.92rem;
+        line-height: 1.5;
+    }
+
+    .info-list li i {
+        color: #4f46e5;
+        font-size: 1.25rem;
+        flex-shrink: 0;
+        margin-top: 2px;
+    }
+
+    /* Action Buttons & Support */
+    .action-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+        justify-content: center;
+        margin-top: 28px;
+    }
+
+    .btn-action {
+        padding: 14px 32px;
+        min-height: 48px;
+        border: none;
+        border-radius: 12px;
+        font-size: 1rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.25s;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    }
+
+    .btn-action-primary {
+        background: linear-gradient(135deg, #4f46e5, #4338ca);
+        color: white;
+    }
+
+    .btn-action-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(79, 70, 229, 0.45);
+        color: white;
+    }
+
+    .btn-action-outline {
+        background: white;
+        color: #1e293b;
+        border: 2px solid #e2e8f0;
+    }
+
+    .btn-action-outline:hover {
+        border-color: #ef4444;
+        color: white;
+        background: #ef4444;
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(239, 68, 68, 0.3);
+    }
+
+    .help-text {
+        margin-top: 24px;
+        text-align: center;
+        color: #6b7280;
+        font-size: 0.94rem;
+        overflow-wrap: anywhere;
+    }
+
+    .help-text a {
+        color: #4f46e5;
+        text-decoration: none;
+        font-weight: 700;
+    }
+
+    .help-text a:hover {
+        text-decoration: underline;
     }
 
     .paypal-loading-overlay {
@@ -495,6 +761,79 @@
         width: 100%;
         box-shadow: 0 25px 50px rgba(0, 0, 0, 0.25);
     }
+
+    @media (max-width: 768px) {
+        .inactive-container {
+            max-inline-size: 100%;
+            margin-block: 16px 32px;
+            padding-inline: 10px;
+        }
+        .inactive-card {
+            padding: 20px 14px;
+            border-radius: 18px;
+        }
+        .status-icon-box {
+            width: 76px;
+            height: 76px;
+            margin-bottom: 14px;
+        }
+        .status-icon-box::before {
+            width: 92px;
+            height: 92px;
+        }
+        .status-icon-box i {
+            font-size: 2.1rem;
+        }
+        .status-message {
+            font-size: 0.96rem;
+        }
+        .inactive-main-grid,
+        .inactive-col-stack {
+            gap: 16px;
+        }
+        .student-info-box,
+        .certificates-panel,
+        .payment-panel,
+        .info-list {
+            padding: 16px 14px;
+            border-radius: 14px;
+        }
+        .pending-certs-box {
+            padding: 14px 12px;
+        }
+        .info-row {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 4px;
+        }
+        .info-val {
+            text-align: left;
+            width: 100%;
+        }
+        .uploaded-cert-item {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .btn-cert-view {
+            width: 100%;
+            justify-content: center;
+            min-height: 44px;
+        }
+        .pending-item-row {
+            padding: 12px;
+        }
+        .selected-total-bar {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        .action-buttons {
+            flex-direction: column;
+            margin-top: 20px;
+        }
+        .btn-action {
+            width: 100%;
+        }
+    }
 </style>
 
 <div id="paypalLoadingOverlay" class="paypal-loading-overlay">
@@ -508,154 +847,204 @@
 <div class="inactive-container">
     <div class="inactive-card">
         <div class="inactive-content">
-            <!-- Pulsing Status Icon -->
-            <div class="status-icon-box">
-                {% if balance_due > 0 %}
-                <i class="bi bi-credit-card-2-front"></i>
-                {% else %}
-                <i class="bi bi-clock-history"></i>
-                {% endif %}
+            <!-- Hero Header -->
+            <div class="status-hero">
+                <div class="status-icon-box">
+                    {% if balance_due > 0 %}
+                    <i class="bi bi-credit-card-2-front"></i>
+                    {% else %}
+                    <i class="bi bi-clock-history"></i>
+                    {% endif %}
+                </div>
+
+                <h1 class="status-title">
+                    {% if balance_due > 0 %}
+                    Account Pending Activation &amp; Payment
+                    {% else %}
+                    Account Pending Approval
+                    {% endif %}
+                </h1>
+
+                <p class="status-message">
+                    {% if balance_due > 0 %}
+                    Your student account is currently pending activation and has an outstanding balance of
+                    <strong>${{ balance_due|floatformat:2 }} USD</strong>. You can securely complete your payment below using PayPal
+                    {% if cert_status.pending_count > 0 %}and upload any remaining certificates{% endif %}
+                    while admissions finalizes your review.
+                    {% else %}
+                    Thank you! All required payments have been cleared.
+                    Your student account is currently undergoing final review by the admissions team.
+                    {% if cert_status.pending_count > 0 %}
+                    You can also upload any remaining certificates below to speed up verification.
+                    {% else %}
+                    You will receive an email notification as soon as your account is fully activated.
+                    {% endif %}
+                    {% endif %}
+                </p>
             </div>
 
-            <!-- Title -->
-            <h1 class="status-title">
-                {% if balance_due > 0 %}
-                Account Pending Activation &amp; Payment
-                {% else %}
-                Account Pending Approval
-                {% endif %}
-            </h1>
-
             {% if messages %}
-            <div class="mb-3 text-start">
+            <div class="mb-3" role="status" aria-live="polite">
                 {% for message in messages %}
                 <div class="alert alert-{{ message.tags|default:'info' }} rounded-3 mb-2">{{ message }}</div>
                 {% endfor %}
             </div>
             {% endif %}
 
-            <!-- Message -->
-            <p class="status-message">
-                {% if balance_due > 0 %}
-                Your student account is currently pending activation and has an outstanding balance of
-                <strong>${{ balance_due|floatformat:2 }} USD</strong>. You can securely complete your payment below using PayPal while admissions finalizes your review.
-                {% else %}
-                Thank you! All required payments have been cleared.
-                Your student account is currently undergoing final review by the admissions team.
-                You will receive an email notification as soon as your account is fully activated.
-                {% endif %}
-            </p>
-
-            <!-- Student ID and Info Box -->
-            <div class="student-info-box">
-                <div class="info-row">
-                    <span class="info-label">Name</span>
-                    <span class="info-val">{{ student.get_full_name }}</span>
-                </div>
-                <div class="info-row">
-                    <span class="info-label">Student ID</span>
-                    <span class="info-val">{{ student.student_id|default:"Pending" }}</span>
-                </div>
-                {% if student.course_applied %}
-                <div class="info-row">
-                    <span class="info-label">Course Applied</span>
-                    <span class="info-val">{{ student.course_applied.course_name }}</span>
-                </div>
-                {% endif %}
-                <div class="info-row">
-                    <span class="info-label">Account Status</span>
-                    <span class="info-val" style="color: #f59e0b;"><i class="bi bi-shield-fill-exclamation"></i> Pending Activation</span>
-                </div>
-                <div class="info-row">
-                    <span class="info-label">Payment Status</span>
-                    {% if balance_due > 0 %}
-                    <span class="info-val" style="color: #dc2626;"><i class="bi bi-exclamation-circle-fill"></i> Balance Due: ${{ balance_due|floatformat:2 }}</span>
-                    {% else %}
-                    <span class="info-val" style="color: #059669;"><i class="bi bi-check-circle-fill"></i> All Fees Paid</span>
-                    {% endif %}
-                </div>
-            </div>
-
-            {% if outstanding_items and balance_due > 0 %}
-            <!-- Pending Payment & PayPal Checkout -->
-            <div class="payment-panel" id="inactivePaymentPanel">
-                <div class="payment-panel-header">
-                    <h2 class="payment-panel-title">
-                        <i class="bi bi-wallet2 text-primary"></i>
-                        <span>Pending Payment Details</span>
-                    </h2>
-                    <span class="balance-pill">Due: ${{ balance_due|floatformat:2 }} USD</span>
-                </div>
-
-                <div class="ledger-summary-grid">
-                    <div class="ledger-stat">
-                        <span class="ledger-stat-label">Total Fees</span>
-                        <span class="ledger-stat-value">${{ total_fee_expected|floatformat:2 }}</span>
-                    </div>
-                    {% if discount > 0 %}
-                    <div class="ledger-stat">
-                        <span class="ledger-stat-label">Discount</span>
-                        <span class="ledger-stat-value text-primary">-${{ discount|floatformat:2 }}</span>
-                    </div>
-                    {% endif %}
-                    <div class="ledger-stat">
-                        <span class="ledger-stat-label">Total Paid</span>
-                        <span class="ledger-stat-value text-success">${{ total_paid|floatformat:2 }}</span>
-                    </div>
-                    <div class="ledger-stat">
-                        <span class="ledger-stat-label">Outstanding</span>
-                        <span class="ledger-stat-value text-danger">${{ balance_due|floatformat:2 }}</span>
-                    </div>
-                </div>
-
-                <label class="form-label fw-bold text-secondary small text-uppercase mb-2 d-block">
-                    Select Item(s) to Pay
-                </label>
-                <div class="pending-items-list">
-                    {% for item in outstanding_items %}
-                    <label class="pending-item-row">
-                        <span class="pending-item-meta">
-                            <input type="checkbox" class="form-check-input inactive-pay-item mt-0" value="{{ item.key }}" data-amount="{{ item.amount|floatformat:2 }}" checked>
-                            <span>
-                                <span class="pending-item-cat">{{ item.category }}</span>
-                                <span class="pending-item-title">{{ item.label }}</span>
+            <!-- Main Two-Column Content Grid -->
+            <div class="inactive-main-grid">
+                <!-- Left Column: Account Details + (Certificates when payment is also shown) -->
+                <div class="inactive-col-stack">
+                    <div class="student-info-box">
+                        <h2 class="panel-section-title">
+                            <span class="panel-section-title-left">
+                                <i class="bi bi-person-badge text-primary"></i>
+                                <span>Student Account Overview</span>
                             </span>
-                        </span>
-                        <span class="pending-item-amount">${{ item.amount|floatformat:2 }}</span>
-                    </label>
-                    {% endfor %}
+                        </h2>
+                        <div class="info-row">
+                            <span class="info-label">Name</span>
+                            <span class="info-val">{{ student.get_full_name }}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Student ID</span>
+                            <span class="info-val">{{ student.student_id|default:"Pending" }}</span>
+                        </div>
+                        {% if student.course_applied %}
+                        <div class="info-row">
+                            <span class="info-label">Course Applied</span>
+                            <span class="info-val">{{ student.course_applied.course_name }}</span>
+                        </div>
+                        {% endif %}
+                        <div class="info-row">
+                            <span class="info-label">Account Status</span>
+                            <span class="info-val" style="color: #d97706;"><i class="bi bi-shield-fill-exclamation"></i> Pending Activation</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Payment Status</span>
+                            {% if balance_due > 0 %}
+                            <span class="info-val" style="color: #dc2626;"><i class="bi bi-exclamation-circle-fill"></i> Balance Due: ${{ balance_due|floatformat:2 }}</span>
+                            {% else %}
+                            <span class="info-val" style="color: #059669;"><i class="bi bi-check-circle-fill"></i> All Fees Paid</span>
+                            {% endif %}
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">Certificates</span>
+                            {% if cert_status.all_uploaded %}
+                            <span class="info-val" style="color: #059669;"><i class="bi bi-check-circle-fill"></i> {{ cert_status.uploaded_count }} / {{ cert_status.total_count }} Uploaded</span>
+                            {% else %}
+                            <span class="info-val" style="color: #d97706;"><i class="bi bi-file-earmark-arrow-up"></i> {{ cert_status.uploaded_count }} / {{ cert_status.total_count }} Uploaded ({{ cert_status.pending_count }} Remaining)</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if outstanding_items and balance_due > 0 %}
+                    <!-- Certificates Card sits in Left Column when Payment Panel is on the Right -->
+                    {% include 'student/partials/_inactive_certificates_panel.html' %}
+                    {% endif %}
                 </div>
 
-                <div class="selected-total-bar">
-                    <span class="fw-semibold text-dark">Selected Payment Total</span>
-                    <strong id="selectedPayTotal">${{ balance_due|floatformat:2 }} USD</strong>
-                </div>
+                <!-- Right Column: Payment Panel if due, otherwise Certificates Panel -->
+                <div class="inactive-col-stack">
+                    {% if outstanding_items and balance_due > 0 %}
+                    <div class="payment-panel" id="inactivePaymentPanel">
+                        <div class="payment-panel-header">
+                            <h2 class="payment-panel-title">
+                                <i class="bi bi-wallet2 text-primary"></i>
+                                <span>Pending Payment Details</span>
+                            </h2>
+                            <span class="balance-pill">Due: ${{ balance_due|floatformat:2 }} USD</span>
+                        </div>
 
-                <div id="paypalFeedbackBanner" class="alert d-none mb-3" role="alert"></div>
+                        <div class="ledger-summary-grid">
+                            <div class="ledger-stat">
+                                <span class="ledger-stat-label">Total Fees</span>
+                                <span class="ledger-stat-value">${{ total_fee_expected|floatformat:2 }}</span>
+                            </div>
+                            {% if discount > 0 %}
+                            <div class="ledger-stat">
+                                <span class="ledger-stat-label">Discount</span>
+                                <span class="ledger-stat-value text-primary">-${{ discount|floatformat:2 }}</span>
+                            </div>
+                            {% endif %}
+                            <div class="ledger-stat">
+                                <span class="ledger-stat-label">Total Paid</span>
+                                <span class="ledger-stat-value text-success">${{ total_paid|floatformat:2 }}</span>
+                            </div>
+                            <div class="ledger-stat">
+                                <span class="ledger-stat-label">Outstanding</span>
+                                <span class="ledger-stat-value text-danger">${{ balance_due|floatformat:2 }}</span>
+                            </div>
+                        </div>
 
-                {% if paypal_configured %}
-                <div id="paypal-button-container"></div>
-                {% else %}
-                <div class="alert alert-warning mb-0">
-                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                    Online PayPal checkout is currently unavailable. Please contact admissions for payment assistance.
-                </div>
-                {% endif %}
+                        <label class="form-label fw-bold text-secondary small text-uppercase mb-2 d-block">
+                            Select Item(s) to Pay
+                        </label>
+                        <div class="pending-items-list">
+                            {% for item in outstanding_items %}
+                            <label class="pending-item-row">
+                                <span class="pending-item-meta">
+                                    <input type="checkbox" class="form-check-input inactive-pay-item mt-0" value="{{ item.key }}" data-amount="{{ item.amount|floatformat:2 }}" checked>
+                                    <span>
+                                        <span class="pending-item-cat">{{ item.category }}</span>
+                                        <span class="pending-item-title">{{ item.label }}</span>
+                                    </span>
+                                </span>
+                                <span class="pending-item-amount">${{ item.amount|floatformat:2 }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
 
-                <div class="security-footer">
-                    <i class="bi bi-shield-lock-fill"></i>
-                    <span>256-bit SSL Encrypted &bull; Server-Verified PayPal Checkout</span>
+                        <div class="selected-total-bar">
+                            <span class="fw-semibold text-dark">Selected Payment Total</span>
+                            <strong id="selectedPayTotal">${{ balance_due|floatformat:2 }} USD</strong>
+                        </div>
+
+                        {% if pending_zelle_payments %}
+                        <div class="alert alert-warning rounded-3 mb-3 small" role="status">
+                            <i class="bi bi-hourglass-split me-1"></i>
+                            <strong>Zelle Verification Pending:</strong>
+                            {% for zp in pending_zelle_payments %}
+                            <span class="d-block mt-1">
+                                ${{ zp.amount|floatformat:2 }} USD submitted{% if zp.zelle_submitted_at %} on {{ zp.zelle_submitted_at|date:"M d, Y H:i" }}{% endif %}
+                                &mdash; <a href="{{ zp.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="fw-bold text-decoration-underline">View Screenshot</a>
+                            </span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+
+                        <div id="paypalFeedbackBanner" class="alert d-none mb-3" role="alert"></div>
+
+                        {% if paypal_configured %}
+                        <div id="paypal-button-container"></div>
+                        {% else %}
+                        <div class="alert alert-warning mb-3">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                            Online PayPal checkout is currently unavailable. You can use Zelle below or contact admissions.
+                        </div>
+                        {% endif %}
+
+                        {% url 'inactive_submit_zelle' as inactive_zelle_url %}
+                        {% include 'partials/_zelle_payment_box.html' with zelle_form_action=inactive_zelle_url zelle_amount_display=balance_due|floatformat:2 zelle_amount_id='zelleInactivePayAmount' zelle_form_id='zelleInactiveForm' zelle_hidden_items_id='zelleInactiveHiddenItems' zelle_file_input_id='zelleInactiveScreenshot' zelle_ref_input_id='zelleInactiveRef' %}
+
+                        <div class="security-footer">
+                            <i class="bi bi-shield-lock-fill"></i>
+                            <span>256-bit SSL Encrypted &bull; Server-Verified PayPal &amp; Zelle Checkout</span>
+                        </div>
+                    </div>
+                    {% else %}
+                    {% include 'student/partials/_inactive_certificates_panel.html' %}
+                    {% endif %}
                 </div>
             </div>
-            {% endif %}
 
             <!-- Process Details -->
             <div class="info-list">
-                <h3>What Happens Next?</h3>
+                <h3><i class="bi bi-stars text-primary"></i> What Happens Next?</h3>
                 <ul>
                     <li>
                         <i class="bi bi-shield-check"></i>
-                        <span><strong>Document Verification:</strong> The admissions board verifies your references and certificates.</span>
+                        <span><strong>Document Verification:</strong> The admissions board verifies your references and uploaded certificates.</span>
                     </li>
                     <li>
                         <i class="bi bi-envelope-check"></i>
@@ -682,12 +1071,107 @@
 
             <!-- Contact Support -->
             <p class="help-text">
-                Need immediate assistance? We're happy to help!<br>
+                Need immediate assistance? We're happy to help!
                 Reach us at <a href="mailto:trinitytheologicalseminary@gmail.com">trinitytheologicalseminary@gmail.com</a>
             </p>
         </div>
     </div>
 </div>
+
+<script>
+    (function() {
+        const certForm = document.getElementById('inactiveCertUploadForm');
+        if (certForm) {
+            const fileInputs = Array.from(certForm.querySelectorAll('.cert-file-input'));
+            const errorBanner = document.getElementById('inactiveCertErrorBanner');
+            const submitBtn = document.getElementById('inactiveCertSubmitBtn');
+
+            fileInputs.forEach(input => {
+                input.addEventListener('change', function() {
+                    if (errorBanner) {
+                        errorBanner.classList.add('d-none');
+                    }
+                });
+            });
+
+            certForm.addEventListener('submit', function(e) {
+                const hasFile = fileInputs.some(input => input.files && input.files.length > 0);
+                if (!hasFile) {
+                    e.preventDefault();
+                    if (errorBanner) {
+                        errorBanner.textContent = 'Please select at least one remaining certificate file before uploading.';
+                        errorBanner.classList.remove('d-none');
+                    }
+                    if (fileInputs[0]) {
+                        fileInputs[0].focus();
+                    }
+                    return;
+                }
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Uploading Certificates...';
+                }
+            });
+        }
+    })();
+</script>
+
+{% if outstanding_items and balance_due > 0 %}
+<script>
+    (function() {
+        const checkboxes = Array.from(document.querySelectorAll('.inactive-pay-item'));
+        const totalEl = document.getElementById('selectedPayTotal');
+        const zelleTotalEl = document.getElementById('zelleInactivePayAmount');
+        const zelleHiddenBox = document.getElementById('zelleInactiveHiddenItems');
+        const zelleForm = document.getElementById('zelleInactiveForm');
+        const paypalContainer = document.getElementById('paypal-button-container');
+
+        function syncSelectionUI() {
+            const selected = checkboxes.filter(cb => cb.checked);
+            const sum = selected.reduce((acc, cb) => acc + (parseFloat(cb.dataset.amount) || 0), 0);
+            if (totalEl) {
+                totalEl.textContent = '$' + sum.toFixed(2) + ' USD';
+            }
+            if (zelleTotalEl) {
+                zelleTotalEl.textContent = sum.toFixed(2);
+            }
+            if (zelleHiddenBox) {
+                zelleHiddenBox.innerHTML = '';
+                selected.forEach(cb => {
+                    const inp = document.createElement('input');
+                    inp.type = 'hidden';
+                    inp.name = 'item_keys';
+                    inp.value = cb.value;
+                    zelleHiddenBox.appendChild(inp);
+                });
+            }
+            if (paypalContainer) {
+                paypalContainer.style.opacity = sum > 0 ? '1' : '0.45';
+                paypalContainer.style.pointerEvents = sum > 0 ? 'auto' : 'none';
+            }
+        }
+
+        checkboxes.forEach(cb => cb.addEventListener('change', syncSelectionUI));
+        syncSelectionUI();
+
+        if (zelleForm) {
+            zelleForm.addEventListener('submit', function(e) {
+                const selected = checkboxes.filter(cb => cb.checked);
+                if (!selected.length) {
+                    e.preventDefault();
+                    alert('Please select at least one pending payment item before submitting your Zelle screenshot.');
+                    return;
+                }
+                const submitBtn = zelleForm.querySelector('.zelle-submit-btn');
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Submitting Zelle Screenshot...';
+                }
+            });
+        }
+    })();
+</script>
+{% endif %}
 
 {% if outstanding_items and balance_due > 0 and paypal_configured %}
 <script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD&intent=capture&components=buttons"></script>
@@ -803,7 +1287,6 @@
                             window.location.reload();
                         }, 1500);
                     } else if (payload.restart) {
-                        // Card/bank declined: reopen PayPal so the payer can choose another funding source.
                         showFeedback('warning', '<i class="bi bi-credit-card me-1"></i> ' + payload.message);
                         return actions.restart();
                     } else {

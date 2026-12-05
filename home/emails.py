@@ -396,6 +396,78 @@ def notify_admin_payment(payment, payment_status="Paid", extra_details=None):
     )
 
 
+def notify_admin_zelle_payment_submitted(
+    payments,
+    total_amount=None,
+    student=None,
+    payer_name=None,
+    payer_email=None,
+    zelle_reference=None,
+    screenshot_url=None,
+):
+    """Notify admin via email when a Zelle payment screenshot is uploaded for verification."""
+    payments = list(payments or [])
+    primary = payments[0] if payments else None
+    resolved_student = student or getattr(primary, "student", None)
+    rows = student_identity_rows(resolved_student)
+
+    if total_amount is None:
+        total_amount = sum(float(getattr(p, "amount", 0) or 0) for p in payments)
+    amount_str = f"${float(total_amount):.2f} USD"
+
+    actor_name = (
+        payer_name
+        or getattr(primary, "name", None)
+        or (resolved_student.get_full_name() if resolved_student else "Student")
+    )
+    actor_email = (
+        payer_email
+        or getattr(primary, "email", None)
+        or (getattr(resolved_student, "email", None) if resolved_student else None)
+        or "N/A"
+    )
+
+    item_labels = []
+    for p in payments:
+        label = (p.message or p.code or f"Payment #{p.id}").split(" | ")[0][:60]
+        item_labels.append(f"#{p.id}: {label} (${float(p.amount or 0):.2f})")
+
+    rows.extend([
+        ("Payer Name", actor_name),
+        ("Payer Email", actor_email),
+        ("Payment Method", "Zelle (Verification Pending)"),
+        ("Zelle Recipient ID", "trinitytheologicalseminary@gmail.com"),
+        ("Total Amount Submitted", amount_str),
+        ("Invoice Item(s)", "; ".join(item_labels) if item_labels else "N/A"),
+    ])
+    if zelle_reference:
+        rows.append(("Zelle Reference / Note", zelle_reference))
+    resolved_screenshot = screenshot_url or (primary.get_zelle_screenshot_url if primary else "")
+    if resolved_screenshot:
+        rows.append(("Zelle Screenshot", build_site_url(resolved_screenshot)))
+    rows.append(("Submitted At", format_timestamp()))
+
+    if resolved_student and getattr(resolved_student, "id", None):
+        action_path = f"/menu/students/view/{resolved_student.id}/#fee"
+        action_label = "Review Payment Ledger"
+    elif primary and getattr(primary, "id", None):
+        action_path = f"/menu/payments/{primary.id}/view/"
+        action_label = "View Payment Record"
+    else:
+        action_path = "/menu/admin/payments/"
+        action_label = "Open Payments"
+
+    return send_admin_notification(
+        subject=f"Zelle Payment Screenshot Submitted: {actor_name} ({amount_str})",
+        title="Zelle Payment Proof Received",
+        summary=f"{actor_name} uploaded a Zelle payment screenshot for {amount_str}. Please review the proof in the payment ledger and mark the invoice paid once verified.",
+        details=rows,
+        action_path=action_path,
+        action_label=action_label,
+        category="Zelle Payment Verification",
+    )
+
+
 def notify_admin_student_approved(student, approved_by="Administration", is_church_user=False):
     """Notify admin when a student or church user account is approved."""
     role_label = "Church User" if is_church_user else "Student"

@@ -66,6 +66,7 @@ class PermissionAccessMiddleware:
                         'student_update': 'edit-students',
                         'student_delete': 'delete-students',
                         'student_detail': 'list-students',
+                        'admin_upload_student_certificates': 'edit-students',
                         'student_toggle_active': 'edit-students',
                         'student_toggle_approval': 'edit-students',
                         'student_approve_action': 'edit-students',
