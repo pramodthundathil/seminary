@@ -955,13 +955,12 @@
 
     <div class="application-header">
         <h1>Payment Form</h1>
-        <p class="info-text">Complete the form below to process your payment. All fields marked with <span
-                class="required">*</span> are required.</p>
+        <p class="info-text">No login required for guests. Enter your details below, then choose <strong>PayPal / Card</strong> or <strong>Zelle</strong> on the next step. All fields marked with <span class="required">*</span> are required.</p>
     </div>
 
     {% if messages %}
     {% for message in messages %}
-    <div class="alert alert-{{ message.tags }}">
+    <div class="alert alert-{{ message.tags|default:'info' }}">
         <i class="fas fa-{% if message.tags == 'success' %}check-circle{% else %}exclamation-circle{% endif %}"></i>
         <span>{{ message }}</span>
     </div>
@@ -975,7 +974,7 @@
         </div>
         <div class="progress-step">
             <div class="progress-circle">2</div>
-            <span class="progress-label">Payment</span>
+            <span class="progress-label">PayPal / Zelle</span>
         </div>
         <div class="progress-step">
             <div class="progress-circle">3</div>
@@ -983,7 +982,7 @@
         </div>
     </div>
 
-    <form id="paymentForm" method="POST" onsubmit="return validateForm(event)" action="" novalidate>
+    <form id="paymentForm" method="POST" action="{% url 'payment_options' %}" novalidate>
         {% csrf_token %}
 
         <!-- Personal Information -->
@@ -996,13 +995,15 @@
                 <div class="form-group">
                     <label for="full_name">Full Name <span class="required">*</span></label>
                     <input type="text" id="full_name" name="full_name" class="form-control"
-                        placeholder="Enter your full name" required>
+                        value="{{ request.POST.full_name|default:'' }}"
+                        placeholder="Enter your full name" autocomplete="name" required>
                     <small class="error-message" id="full_name_error"></small>
                 </div>
                 <div class="form-group">
                     <label for="email">Email Address <span class="required">*</span></label>
-                    <input type="email" id="email" name="email" class="form-control" placeholder="example@email.com"
-                        required>
+                    <input type="email" id="email" name="email" class="form-control"
+                        value="{{ request.POST.email|default:'' }}"
+                        placeholder="example@email.com" autocomplete="email" required>
                     <small class="error-message" id="email_error"></small>
                 </div>
             </div>
@@ -1010,29 +1011,29 @@
             <div class="form-row two-cols">
                 <!-- Phone Number -->
                 <div class="form-group">
-                    <label>Phone Number <span class="required">*</span></label>
+                    <label for="phone_number">Phone Number <span class="required">*</span></label>
                     <div class="phone-group">
                         <select id="phone_code" name="phone_code" class="form-select" required>
                             <option value="">Code</option>
                             {% for country in countries %}
-                            <option value="{{ country.phonecode }}">
+                            <option value="{{ country.phonecode }}" {% if request.POST.phone_code == country.phonecode|stringformat:"s" %}selected{% endif %}>
                                 {{ country.name }} (+{{ country.phonecode }})
                             </option>
                             {% endfor %}
                         </select>
-                        <input type="tel" name="phone_number" class="form-control"
-                            value="{{ request.POST.phone_number|default:'' }}" required placeholder="Phone Number">
+                        <input type="tel" id="phone_number" name="phone_number" class="form-control"
+                            value="{{ request.POST.phone_number|default:'' }}" autocomplete="tel-national" required placeholder="Phone Number">
                     </div>
                     <small id="phone_number_error" class="error-message"></small>
                 </div>
                 <div class="form-group">
-                    <label for="person_group">Person Group<span class="required">*</span></label>
-                    <select name="person_group" class="form-select" required>
+                    <label for="person_group">Person Group <span class="required">*</span></label>
+                    <select id="person_group" name="person_group" class="form-select" required>
                         <option value="">--- Select ---</option>
-                        <option value="student">Student</option>
-                        <option value="applicant">Applicant</option>
-                        <option value="guest">Guest</option>
-                        <option value="donor">Donor</option>
+                        <option value="guest" {% if request.POST.person_group == "guest" %}selected{% endif %}>Guest</option>
+                        <option value="student" {% if request.POST.person_group == "student" %}selected{% endif %}>Student</option>
+                        <option value="applicant" {% if request.POST.person_group == "applicant" %}selected{% endif %}>Applicant</option>
+                        <option value="donor" {% if request.POST.person_group == "donor" %}selected{% endif %}>Donor</option>
                     </select>
                     <small class="error-message" id="person_group_error"></small>
                 </div>
@@ -1046,29 +1047,35 @@
                 Payment Details
             </h2>
             <div class="form-group">
-                <label for="amount">Payment Amount <span class="required">*</span></label>
+                <label for="amount">Payment Amount (USD) <span class="required">*</span></label>
                 <div class="amount-input-wrapper">
                     <span class="currency-symbol">$</span>
                     <input type="number" id="amount" name="amount" class="form-control" step="0.01" min="1"
+                        value="{{ request.POST.amount|default:'' }}"
                         placeholder="0.00" required>
                 </div>
                 <small class="error-message" id="amount_error"></small>
             </div>
+            <div style="margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 0.88rem; color: #334155;">
+                <i class="fas fa-shield-alt text-primary me-1"></i>
+                Available on next step: <strong>PayPal / Debit &amp; Credit Card</strong> or <strong>Zelle (QR Code &amp; Screenshot Upload)</strong>.
+            </div>
         </div>
+
         <!-- Additional Information -->
         <div class="form-section">
             <h2 class="section-title">
                 <i class="fas fa-comment-alt section-icon"></i>
                 Additional Information
-            </h2>           
+            </h2>
 
             <div class="form-row">
                 <div class="form-group">
-                <label for="message">Message/Notes (Optional)</label>
-                <textarea id="message" name="message" class="form-control" rows="5" maxlength="500"
-                    placeholder="Add any additional information or special instructions..."></textarea>
-                <small class="character-count">0 / 500 characters</small>
-            </div>
+                    <label for="message">Message/Notes (Optional)</label>
+                    <textarea id="message" name="message" class="form-control" rows="4" maxlength="500"
+                        placeholder="Add any additional information or payment purpose...">{{ request.POST.message|default:'' }}</textarea>
+                    <small class="character-count">0 / 500 characters</small>
+                </div>
             </div>
 
             <div class="g-recaptcha" data-sitekey="{{ RECAPTCHA_SITE_KEY }}"></div>
@@ -1080,7 +1087,6 @@
                     <i class="fas fa-paper-plane"></i> Proceed to Payment
                 </button>
             </div>
-
         </div>
     </form>
 </div>
@@ -1092,302 +1098,120 @@
         const submitBtn = document.getElementById('submitBtn');
         const messageTextarea = document.getElementById('message');
         const charCount = document.querySelector('.character-count');
-        const paymentMethodCards = document.querySelectorAll('.payment-method-card');
-        const paymentMethodInput = document.getElementById('payment_method');
-
-        const requiredFields = ['full_name', 'email', 'contact', 'payment_type', 'amount', 'payment_method'];
         const emailPattern = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-        const touchedFields = {};
 
-        // Cancel button
-        if (cancelBtn) {
+        if (cancelBtn && form) {
             cancelBtn.addEventListener('click', function () {
                 form.reset();
                 if (charCount) charCount.textContent = '0 / 500 characters';
-                paymentMethodCards.forEach(card => card.classList.remove('selected'));
                 form.querySelectorAll('.input-error').forEach(f => f.classList.remove('input-error'));
                 form.querySelectorAll('.error-message').forEach(e => { e.textContent = ''; e.style.display = 'none'; });
             });
         }
-        $(document).ready(function () {
-            $('#phone_code').select2({
-                placeholder: "Search code or country",
-                allowClear: true
-            });
-        });
 
-        // Character counter
         if (messageTextarea && charCount) {
-            messageTextarea.addEventListener('input', function () {
-                const count = this.value.length;
+            const updateCount = () => {
+                const count = messageTextarea.value.length;
                 charCount.textContent = `${count} / 500 characters`;
                 charCount.style.color = count > 450 ? '#dc3545' : '#666';
-            });
+            };
+            messageTextarea.addEventListener('input', updateCount);
+            updateCount();
         }
 
-        // Payment method selection
-        paymentMethodCards.forEach(card => {
-            card.addEventListener('click', function () {
-                paymentMethodCards.forEach(c => c.classList.remove('selected'));
-                this.classList.add('selected');
-                paymentMethodInput.value = this.dataset.method;
-                touchedFields['payment_method'] = true;
-                validateField('payment_method');
-                validateForm();
-            });
-        });
-
-        // Track touched fields
-        requiredFields.forEach(id => {
-            const el = document.getElementById(id);
-            if (!el || id === 'payment_method') return;
-            el.addEventListener('input', () => {
-                touchedFields[id] = true;
-                validateField(id);
-                validateForm();
-            });
-            el.addEventListener('blur', () => {
-                touchedFields[id] = true;
-                validateField(id);
-            });
-        });
-
-        function showError(el, box, message) {
-            el.classList.add('input-error');
-            el.classList.remove('input-valid');
-            if (box) {
-                box.textContent = message;
-                box.style.display = 'block';
+        function setFieldError(el, box, msg) {
+            if (!el) return true;
+            if (msg) {
+                el.classList.add('input-error');
+                if (box) {
+                    box.textContent = msg;
+                    box.style.display = 'block';
+                }
+                return false;
             }
-        }
-
-        function clearError(el, box) {
             el.classList.remove('input-error');
             if (box) {
                 box.textContent = '';
                 box.style.display = 'none';
             }
-        }
-
-        function validateEmail(id) {
-            const el = document.getElementById(id);
-            const box = document.getElementById(id + '_error');
-            if (!el) return true;
-            const val = el.value.trim();
-            if (!touchedFields[id]) { clearError(el, box); return false; }
-            if (!val) { showError(el, box, 'This field is required'); return false; }
-            if (!emailPattern.test(val)) { showError(el, box, 'Invalid email format'); return false; }
-            clearError(el, box);
-            el.classList.add('input-valid');
             return true;
         }
 
-        function validatePhone(id) {
-            const el = document.getElementById(id);
-            const box = document.getElementById(id + '_error');
-            if (!el) return true;
-            const raw = el.value.trim();
-            if (!touchedFields[id]) { clearError(el, box); return false; }
-            if (!raw) { showError(el, box, 'This field is required'); return false; }
-            const digits = raw.replace(/\D/g, '');
-            if (digits.length < 7 || digits.length > 15) { showError(el, box, 'Phone number must be 7–15 digits'); return false; }
-            clearError(el, box);
-            el.classList.add('input-valid');
-            return true;
-        }
+        function validatePaymentForm() {
+            let valid = true;
+            const fullName = document.getElementById('full_name');
+            const email = document.getElementById('email');
+            const phoneCode = document.getElementById('phone_code');
+            const phoneNumber = document.getElementById('phone_number');
+            const personGroup = document.getElementById('person_group');
+            const amount = document.getElementById('amount');
 
-        function validateAmount(id) {
-            const el = document.getElementById(id);
-            const box = document.getElementById(id + '_error');
-            if (!el) return true;
-            const val = el.value.trim();
-            if (!touchedFields[id]) { clearError(el, box); return false; }
-            if (!val) { showError(el, box, 'This field is required'); return false; }
-            if (parseFloat(val) < 1) { showError(el, box, 'Amount must be at least $1.00'); return false; }
-            clearError(el, box);
-            el.classList.add('input-valid');
-            return true;
-        }
-
-        function validateField(id) {
-            const el = document.getElementById(id);
-            const box = document.getElementById(id + '_error');
-            if (!el) return true;
-
-            if (id === 'contact') return validatePhone(id);
-            if (id === 'email') return validateEmail(id);
-            if (id === 'amount') return validateAmount(id);
-
-            const val = el.value.trim();
-            if (!val && touchedFields[id]) {
-                showError(el, box, 'This field is required');
-                return false;
+            if (!fullName || !fullName.value.trim()) {
+                valid = setFieldError(fullName, document.getElementById('full_name_error'), 'Full name is required.') && valid;
+            } else {
+                setFieldError(fullName, document.getElementById('full_name_error'), '');
             }
-            clearError(el, box);
-            if (val) el.classList.add('input-valid');
-            else el.classList.remove('input-valid');
-            return true;
-        }
 
-        function validateForm() {
-            let allValid = true;
-            for (const id of requiredFields) {
-                if (!validateField(id)) allValid = false;
+            if (!email || !email.value.trim() || !emailPattern.test(email.value.trim())) {
+                valid = setFieldError(email, document.getElementById('email_error'), 'Please enter a valid email address.') && valid;
+            } else {
+                setFieldError(email, document.getElementById('email_error'), '');
             }
-            if (submitBtn) submitBtn.disabled = !allValid;
-            return allValid;
+
+            const phoneDigits = (phoneNumber ? phoneNumber.value : '').replace(/\D/g, '');
+            if (!phoneCode || !phoneCode.value || phoneDigits.length < 7) {
+                valid = setFieldError(phoneNumber, document.getElementById('phone_number_error'), 'Please select a country code and enter a valid phone number.') && valid;
+            } else {
+                setFieldError(phoneNumber, document.getElementById('phone_number_error'), '');
+            }
+
+            if (!personGroup || !personGroup.value) {
+                valid = setFieldError(personGroup, document.getElementById('person_group_error'), 'Please select a group.') && valid;
+            } else {
+                setFieldError(personGroup, document.getElementById('person_group_error'), '');
+            }
+
+            const amtVal = parseFloat(amount ? amount.value : '');
+            if (isNaN(amtVal) || amtVal < 1) {
+                valid = setFieldError(amount, document.getElementById('amount_error'), 'Amount must be at least $1.00 USD.') && valid;
+            } else {
+                setFieldError(amount, document.getElementById('amount_error'), '');
+            }
+
+            return valid;
         }
 
-        // Initial state
-        if (submitBtn) submitBtn.disabled = true;
-
-        // Form submit
         if (form) {
+            form.querySelectorAll('input, select').forEach(el => {
+                el.addEventListener('input', () => el.classList.remove('input-error'));
+                el.addEventListener('change', () => el.classList.remove('input-error'));
+            });
+
             form.addEventListener('submit', function (e) {
-                requiredFields.forEach(id => touchedFields[id] = true);
-                if (!validateForm()) {
+                if (!validatePaymentForm()) {
                     e.preventDefault();
-                    const firstError = document.querySelector('.input-error');
-                    if (firstError) firstError.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    alert('Please fill in all required fields correctly.');
+                    const firstErr = form.querySelector('.input-error');
+                    if (firstErr) {
+                        firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        firstErr.focus();
+                    }
                     return;
                 }
 
-                // Show loading
+                if (typeof grecaptcha !== 'undefined') {
+                    const recaptcha = grecaptcha.getResponse();
+                    if (!recaptcha || recaptcha.length === 0) {
+                        e.preventDefault();
+                        alert('Please complete the reCAPTCHA before submitting.');
+                        return;
+                    }
+                }
+
                 const overlay = document.getElementById('loadingOverlay');
                 if (overlay) overlay.classList.add('active');
                 if (submitBtn) submitBtn.disabled = true;
             });
         }
-    })
-
-    // Section completion tracking
-    document.addEventListener('DOMContentLoaded', function () {
-        const form = document.getElementById('paymentForm');
-        const progressSteps = document.querySelectorAll('.progress-step');
-
-        const sections = [
-            {
-                // Section 1: Personal Information
-                fields: [
-                    'full_name',
-                    'email',
-                    'phone_code',
-                    'phone_number',
-                    'person_group'
-                ]
-            },
-            {
-                // Section 2: Payment Details
-                fields: [
-                    'amount'
-                ]
-            },
-            {
-                // Section 3: Additional Information / Confirm Section
-                fields: [
-                    'message',
-                    'g-recaptcha-response'
-                ]
-            }
-        ];
-
-
-        // Function to check if a section is complete
-        function checkSectionCompletion(sectionIndex) {
-            const sectionFields = sections[sectionIndex].fields;
-
-            // If no required fields (like documents section), mark as complete
-            if (sectionFields.length === 0) {
-                return true;
-            }
-
-            // Check if all required fields in this section are filled
-            return sectionFields.every(fieldName => {
-                const field = form.elements[fieldName];
-                if (!field) return true; // Field doesn't exist, skip
-
-                if (field.type === 'select-one') {
-                    return field.value !== '';
-                }
-                return field.value.trim() !== '';
-            });
-        }
-
-        // Function to update progress tracker
-        function updateProgressTracker() {
-            sections.forEach((section, index) => {
-                if (checkSectionCompletion(index)) {
-                    progressSteps[index].classList.add('completed');
-                    progressSteps[index].classList.remove('active');
-                } else {
-                    progressSteps[index].classList.remove('completed');
-                }
-            });
-
-            // Set the first incomplete section as active
-            for (let i = 0; i < sections.length; i++) {
-                if (!checkSectionCompletion(i)) {
-                    progressSteps[i].classList.add('active');
-                    break;
-                }
-            }
-        }
-
-        // Listen to all form field changes
-        const formInputs = form.querySelectorAll('input, select, textarea');
-        formInputs.forEach(input => {
-            input.addEventListener('change', updateProgressTracker);
-            input.addEventListener('blur', updateProgressTracker);
-        });
-
-        // Initial check on page load
-        updateProgressTracker();
     });
-
-    // Update scroll-based progress tracking to work with completion
-    window.addEventListener('scroll', function () {
-        const sections = document.querySelectorAll('.form-section');
-        const progressSteps = document.querySelectorAll('.progress-step');
-
-        sections.forEach((section, index) => {
-            const rect = section.getBoundingClientRect();
-            if (rect.top < window.innerHeight / 2 && rect.bottom > 0) {
-                // Only set active if not already completed
-                if (!progressSteps[index].classList.contains('completed')) {
-                    progressSteps[index].classList.add('active');
-                }
-            } else if (rect.top > window.innerHeight / 2) {
-                // Remove active when scrolling away (but keep completed)
-                if (!progressSteps[index].classList.contains('completed')) {
-                    progressSteps[index].classList.remove('active');
-                }
-            }
-        });
-    });
-     function validateForm(event) {
-    const recaptcha = grecaptcha.getResponse();
-
-    // If reCAPTCHA not checked
-    if (!recaptcha || recaptcha.length === 0) {
-        alert("Please complete the reCAPTCHA before submitting.");
-        event.preventDefault(); // STOP submission
-        return false;
-    }
-
-    // If valid, allow submit and then reset form
-    setTimeout(() => {
-        // document.getElementById("paymentForm").reset();
-    }, 300);
-
-    return true;
-}
 </script>
-
-{% if messages %}
-{% for message in messages %}
-<div class="alert alert-{{ message.tags }}">{{ message }}</div>
-{% endfor %}
-{% endif %}
-
 {% endblock %}

@@ -361,135 +361,135 @@ def reference_form(request):
         return render(request, "site_pages/reference_form.html")
 
 def payment_options(request):
-    # -------------------------------
-    # Payment Details of the student
-    # -------------------------------
-    try: 
-        countries = Countries.objects.all()       
+    from decimal import Decimal, InvalidOperation
+    from home.logging_utils import log_payment_event
+
+    try:
+        countries = Countries.objects.all()
         logger.info("Countries fetched successfully for dropdown")
     except Exception as e:
         logger.error(f"Error fetching countries: {e}", exc_info=True)
         messages.error(request, "Could not load country list. Please try again later.")
         countries = []
 
-    # -------------------------------
-    # Handle POST request
-    # -------------------------------
+    def render_payment_form():
+        return render(
+            request,
+            "site_pages/payment_options.html",
+            {
+                "countries": countries,
+                "RECAPTCHA_SITE_KEY": settings.RECAPTCHA_SITE_KEY,
+            },
+        )
+
     if request.method == "POST":
         try:
-            name = request.POST.get("full_name")
-            email = request.POST.get("email")
-            phone_code = request.POST.get("phone_code")
-            phone_number = request.POST.get("phone")
-            person_group = request.POST.get("person_group")
-            amount = request.POST.get("amount")
-            message_text = request.POST.get("message")
+            name = (request.POST.get("full_name") or "").strip()
+            email = (request.POST.get("email") or "").strip()
+            phone_code = (request.POST.get("phone_code") or "").strip()
+            phone_number = (request.POST.get("phone_number") or request.POST.get("phone") or "").strip()
+            person_group = (request.POST.get("person_group") or "guest").strip() or "guest"
+            amount_raw = (request.POST.get("amount") or "").strip()
+            message_text = (request.POST.get("message") or "").strip()
 
-            phone = f"{phone_code}{phone_number}" if phone_code and phone_number else None
-           
-            # Get reCAPTCHA response           
-            recaptcha_response = request.POST.get('g-recaptcha-response')
+            if not name or not email or not amount_raw:
+                messages.error(request, "Please provide your full name, email address, and payment amount.")
+                return render_payment_form()
 
             try:
-                data = {
-                    'secret': settings.RECAPTCHA_SECRET_KEY,
-                    'response': recaptcha_response
-                }
+                amount_decimal = Decimal(amount_raw).quantize(Decimal("0.01"))
+                if amount_decimal < Decimal("1.00"):
+                    messages.error(request, "Payment amount must be at least $1.00 USD.")
+                    return render_payment_form()
+            except (InvalidOperation, ValueError):
+                messages.error(request, "Please enter a valid numeric payment amount.")
+                return render_payment_form()
 
-                r = requests.post('https://www.google.com/recaptcha/api/siteverify', data=data, timeout=5)
+            phone = f"{phone_code}{phone_number}" if phone_code and phone_number else (phone_number or None)
+
+            recaptcha_response = request.POST.get("g-recaptcha-response")
+            try:
+                r = requests.post(
+                    "https://www.google.com/recaptcha/api/siteverify",
+                    data={
+                        "secret": settings.RECAPTCHA_SECRET_KEY,
+                        "response": recaptcha_response,
+                    },
+                    timeout=5,
+                )
                 result = r.json()
-                
-                print("--- reCAPTCHA payment_options DEBUG ---")
-                print("Secret Key:", settings.RECAPTCHA_SECRET_KEY)
-                print("Response token in POST:", recaptcha_response)
-                print("Google API verification result:", result)
-                print("---------------------------------------")
-
-                # If Google says "failed"
-                if not result.get('success'):
-                    error_msgs = result.get('error-codes', [])
+                if not result.get("success"):
+                    error_msgs = result.get("error-codes", [])
                     err_str = f" ({', '.join(error_msgs)})" if error_msgs else ""
                     messages.error(request, f"Invalid reCAPTCHA{err_str}. Please try again.")
-                    return render(request, 'site_pages/payment_options.html')
+                    return render_payment_form()
             except requests.exceptions.RequestException as e:
-                print("--- reCAPTCHA payment_options EXCEPTION ---")
-                print("Request exception:", e)
-                print("-------------------------------------------")
                 messages.error(request, f"reCAPTCHA verification failed due to a network issue: {str(e)}. Please try again.")
-                return render(request, 'site_pages/payment_options.html')
-
-            except ValueError as e:
-                print("--- reCAPTCHA payment_options EXCEPTION ---")
-                print("Value/JSON exception:", e)
-                print("-------------------------------------------")
+                return render_payment_form()
+            except ValueError:
                 messages.error(request, "Unexpected reCAPTCHA response. Please try again.")
-                return render(request, 'site_pages/payment_options.html')
+                return render_payment_form()
 
-            logger.info(f"Received payment Form submission from {name}")
-            # 1. Fetch Student (email is unique in your system)
+            logger.info(f"Received payment Form submission from {name} ({person_group})")
+
             student = Students.objects.select_related("course_applied").filter(email=email).first()
+            church_admin = None
+            if student:
+                try:
+                    church_admin = student.church_admins.first()
+                except Exception:
+                    church_admin = None
 
-            # 2. Fetch Related ChurchAdmin for this student
-            church_admin = student.church_admins.first() if student else None
+            subject_obj = None
+            if student:
+                ss_record = StudentsSubjects.objects.select_related("subject").filter(
+                    student=student,
+                    is_approved=True,
+                    deleted_at__isnull=True,
+                ).first()
+                if ss_record and ss_record.subject:
+                    subject_obj = ss_record.subject
 
-            # 3. Fetch Subject based on student's course
-            student_subject_record = StudentsSubjects.objects.filter(
-                student=student,
-                is_approved=True
-            ).first()
-                        # -------------------------------
-            # Save to database
-            # -------------------------------
-            try:
-                payment_obj = Payments.objects.create(
+            payment_code = "STUDENT_PAY" if student else "GUEST_PAY"
+            payment_obj = Payments.objects.create(
+                code=payment_code,
                 name=name,
                 email=email,
-                phone=phone,
-                person_group=person_group,
-                amount=amount,
+                phone=phone[:15] if phone else None,
+                person_group=person_group[:20],
+                amount=amount_decimal,
                 message=message_text,
                 is_paid=False,
                 student=student,
                 church_admin=church_admin,
-                subjects_id=student_subject_record 
-                )
-                logger.info(f"payment Form saved successfully for {name}")
+                subjects_id=subject_obj,
+            )
+            log_payment_event(
+                "MAKE_PAYMENT_INITIATED",
+                payment_id=payment_obj.id,
+                student_id=student.id if student else None,
+                person_group=person_group,
+                amount=f"{amount_decimal:.2f}",
+            )
 
-                # Store data in session for the confirmation page
-                request.session['payment_temp'] = {
-                    'id': payment_obj.id,
-                    'name': name,
-                    'email': email,
-                    'phone': phone,
-                    'group': person_group,
-                    'amount': amount,
-                    'message': message_text
-                }
-                
-                return redirect("student_confirm_payment")
-            except Exception as e:
-                logger.error(f"Error saving payment Form: {e}", exc_info=True)
-                messages.error(request, f"Could not save form: {e}")
-        
+            request.session["payment_temp"] = {
+                "id": payment_obj.id,
+                "name": name,
+                "email": email,
+                "phone": phone,
+                "group": person_group,
+                "student_name": student.get_full_name() if student else name,
+                "amount": f"{amount_decimal:.2f}",
+                "message": message_text,
+            }
+            request.session.modified = True
+            return redirect("student_confirm_payment")
+
         except Exception as e:
             logger.error(f"Error processing payment Form submission: {e}", exc_info=True)
             messages.error(request, f"Error processing form: {e}")
 
-    # -------------------------------
-    # Default GET request
-    # -------------------------------
-    try:
-       
-        context = {               
-            'countries': countries,           
-            "RECAPTCHA_SITE_KEY": settings.RECAPTCHA_SITE_KEY
-        }   
-
-        return render(request, "site_pages/payment_options.html", context)
-    except Exception as e:
-        logger.error(f"Error rendering payment form page: {e}", exc_info=True)
-        messages.error(request, "Could not load the payment form page.")
-        return render(request, "site_pages/payment_options.html")    
+    return render_payment_form()
     
 
 def signin(request):

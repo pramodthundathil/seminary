@@ -2334,12 +2334,14 @@ def student_payment_input(request):
 
     return render(request, "student/payment_input.html", context)
 
-@login_required(login_url='signin')
 def student_confirm_payment(request):
     payment = request.session.get("payment_temp")
     if not payment:
-        messages.warning(request, "No active payment session found. Please select an invoice to proceed.")
-        return redirect("student_my_payments")
+        if request.user.is_authenticated:
+            messages.warning(request, "No active payment session found. Please select an invoice to proceed.")
+            return redirect("student_my_payments")
+        messages.warning(request, "Please enter your payment details below to proceed.")
+        return redirect("payment_options")
 
     payment_record = None
     payment_id = payment.get("id")
@@ -2353,28 +2355,47 @@ def student_confirm_payment(request):
         "ZELLE_ID": Payments.ZELLE_ID,
         "ZELLE_QR_STATIC_PATH": Payments.ZELLE_QR_STATIC_PATH,
     }
-    return render(request, "student/confirm_payment.html", context)
+
+    is_portal_user = False
+    if request.user.is_authenticated:
+        try:
+            role_user = request.user.user_roles.first()
+            role_name = role_user.role.name if (role_user and role_user.role) else None
+            if role_name in ("Student", "Church User", "Church Admin"):
+                is_portal_user = True
+        except Exception:
+            pass
+
+    if is_portal_user:
+        return render(request, "student/confirm_payment.html", context)
+    return render(request, "site_pages/guest_payment_checkout.html", context)
 
 
-@login_required(login_url='signin')
 @require_POST
 def confirm_payment_zelle(request):
-    """Allow student/church user to upload a Zelle payment screenshot for an invoice payment."""
+    """Allow guest or student/church user to upload a Zelle payment screenshot for an invoice payment."""
     from home.logging_utils import log_payment_event
 
     payment_temp = request.session.get("payment_temp")
     if not payment_temp or not payment_temp.get("id"):
-        messages.warning(request, "No active invoice session found. Please select an invoice to pay.")
-        return redirect("student_my_payments")
+        if request.user.is_authenticated:
+            messages.warning(request, "No active invoice session found. Please select an invoice to pay.")
+            return redirect("student_my_payments")
+        messages.warning(request, "Please fill out the payment form first.")
+        return redirect("payment_options")
 
-    student = Students.objects.filter(user=request.user).first()
-    qs = Payments.objects.filter(id=payment_temp.get("id"), is_paid=False, deleted_at__isnull=True)
-    if student:
-        qs = qs.filter(student=student)
-    payment_obj = qs.first()
-    if not payment_obj:
+    student = None
+    if request.user.is_authenticated:
+        student = Students.objects.filter(user=request.user).first()
+
+    payment_obj = Payments.objects.filter(
+        id=payment_temp.get("id"),
+        is_paid=False,
+        deleted_at__isnull=True,
+    ).first()
+    if not payment_obj or (student and payment_obj.student_id and payment_obj.student_id != student.id):
         messages.error(request, "Pending invoice not found or already paid.")
-        return redirect("student_my_payments")
+        return redirect("student_my_payments" if request.user.is_authenticated else "payment_options")
 
     screenshot_file = request.FILES.get("zelle_screenshot")
     zelle_ref = request.POST.get("zelle_reference", "")
@@ -2386,7 +2407,7 @@ def confirm_payment_zelle(request):
     total_amount = float(payment_obj.amount or 0)
     log_payment_event(
         "CONFIRM_ZELLE_SUBMITTED",
-        student_id=student.id if student else None,
+        student_id=student.id if student else payment_obj.student_id,
         payment_id=payment_obj.id,
         amount=f"{total_amount:.2f}",
     )
@@ -2408,7 +2429,9 @@ def confirm_payment_zelle(request):
     )
     if student and not student.active:
         return redirect("student_inactive")
-    return redirect("student_my_payments")
+    if request.user.is_authenticated and student:
+        return redirect("student_my_payments")
+    return redirect("student_confirm_payment")
 
 @login_required
 @student_or_church_user
@@ -3016,7 +3039,9 @@ def capture_retest_payment(request):
 
 
 def payment_success(request):
-    return render(request, "student/payment_success.html")
+    if request.user.is_authenticated:
+        return render(request, "student/payment_success.html")
+    return render(request, "site_pages/guest_payment_success.html")
 
 
 def payment_failed(request):

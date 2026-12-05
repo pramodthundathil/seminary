@@ -4134,7 +4134,7 @@
                 <div class="profile-dropdown">
                     <button class="icon-btn" onclick="toggleNotifications()">
                         <i class="fas fa-bell"></i>
-                        {% with total_notif=new_students_count|add:pending_books_count|add:pending_subjects_count|add:pending_exams_count %}
+                        {% with total_notif=new_students_count|add:pending_books_count|add:pending_subjects_count|add:pending_exams_count|add:pending_zelle_count|add:recent_paid_payments_count %}
                         {% if total_notif > 0 %}
                         <span class="notification-badge">{{ total_notif }}</span>
                         {% endif %}
@@ -4277,7 +4277,27 @@
                         {% endfor %}
                         {% endif %}
 
-                        {% if not new_students_list and not pending_subjects and not pending_books and not pending_exams %}
+                        {% if pending_zelle_payments_notif %}
+                        {% for zpay in pending_zelle_payments_notif %}
+                        <a href="{% if zpay.student %}{% url 'student_detail' zpay.student.id %}#fee{% else %}{% url 'payments_view' zpay.id %}{% endif %}" class="notif-item">
+                            <span class="notif-badge badge-warn">Zelle Proof Pending</span>
+                            <span class="notif-title">{{ zpay.name }} ({{ zpay.person_group|default:"guest"|title }}): ${{ zpay.amount|floatformat:2 }}</span>
+                            <span class="notif-meta">{{ zpay.zelle_submitted_at|date:"M d, H:i" }}</span>
+                        </a>
+                        {% endfor %}
+                        {% endif %}
+
+                        {% if recent_paid_payments_notif %}
+                        {% for rpay in recent_paid_payments_notif %}
+                        <a href="{% if rpay.student %}{% url 'student_detail' rpay.student.id %}#fee{% else %}{% url 'payments_view' rpay.id %}{% endif %}" class="notif-item">
+                            <span class="notif-badge" style="background: #d1fae5; color: #047857;">Payment Received</span>
+                            <span class="notif-title">{{ rpay.name }} ({{ rpay.person_group|default:"guest"|title }}): ${{ rpay.amount|floatformat:2 }} ({{ rpay.payment_method|default:"Online"|title }})</span>
+                            <span class="notif-meta">{{ rpay.updated_at|date:"M d, H:i" }}</span>
+                        </a>
+                        {% endfor %}
+                        {% endif %}
+
+                        {% if not new_students_list and not pending_subjects and not pending_books and not pending_exams and not pending_zelle_payments_notif and not recent_paid_payments_notif %}
                         
                         <div class="notif-item" style="text-align: center; color: var(--text-light);">No new
                             notifications</div>
@@ -4857,7 +4877,11 @@
                 <div class="request-header">
                     <div class="request-title">
                         <i class="fas fa-money-bill-wave text-success"></i> Recent Payments
+                        {% if pending_zelle_count > 0 %}
+                        <span class="badge bg-warning text-dark ms-2" style="font-size: 11px;">{{ pending_zelle_count }} Zelle Pending</span>
+                        {% endif %}
                     </div>
+                    <a href="{% url 'payments_list' %}" class="btn btn-sm btn-outline-secondary" style="font-size: 12px; padding: 3px 10px;">All Payments</a>
                 </div>
                 
                 <div class="request-content">
@@ -4865,8 +4889,8 @@
                     <table class="request-table">
                         <thead>
                             <tr>
-                                <th>Student</th>
-                                <th>Amount</th>
+                                <th>Payer</th>
+                                <th>Amount &amp; Method</th>
                                 <th>Date</th>
                                 <th>Status</th>
                                 <th>Action</th>
@@ -4877,18 +4901,24 @@
                             <tr>
                                 <td>
                                     {% if pay.student %}
-                                        <a href="{% url 'student_detail' pay.student.id %}" class="fw-bold text-dark text-decoration-none">{{ pay.student.first_name }}</a>
+                                        <a href="{% url 'student_detail' pay.student.id %}" class="fw-bold text-dark text-decoration-none">{{ pay.student.get_full_name }}</a>
                                     {% else %}
-                                        Unknown
+                                        <span class="fw-bold text-dark">{{ pay.name|default:"Guest" }}</span>
+                                        <span class="badge bg-light text-dark border ms-1" style="font-size: 10px;">{{ pay.person_group|default:"guest"|title }}</span>
                                     {% endif %}
                                 </td>
                                 <td>
-                                    <a href="{% url 'payments_view' pay.id %}" class="fw-bold text-dark text-decoration-none">${{ pay.amount }}</a>
+                                    <a href="{% url 'payments_view' pay.id %}" class="fw-bold text-dark text-decoration-none">${{ pay.amount|floatformat:2 }}</a>
+                                    {% if pay.payment_method %}
+                                    <div class="small text-muted">{{ pay.payment_method|title }}</div>
+                                    {% endif %}
                                 </td>
-                                <td>{{ pay.created_at|date:"M d" }}</td>
+                                <td>{{ pay.updated_at|default:pay.created_at|date:"M d" }}</td>
                                 <td>
                                     {% if pay.is_paid %}
                                         <span class="status-badge-sm" style="background: #d1fae5; color: #047857;">Paid</span>
+                                    {% elif pay.payment_method == "zelle" and pay.zelle_screenshot %}
+                                        <span class="status-badge-sm" style="background: #f5f3ff; color: #6d28d9;">Zelle Pending</span>
                                     {% else %}
                                         <span class="status-badge-sm pending">Unpaid</span>
                                     {% endif %}

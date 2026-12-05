@@ -1,0 +1,387 @@
+{% extends "site_pages/index.html" %}
+{% load static %}
+
+{% block title %}
+<title>Guest Payment Checkout - Trinity Theological Seminary</title>
+{% endblock %}
+
+{% block content %}
+<style>
+    body {
+        background: #d7eaff !important;
+        min-height: 100vh;
+    }
+
+    .guest-checkout-wrap {
+        width: 100%;
+        max-width: min(1040px, 96vw);
+        margin: 0 auto;
+        padding: 36px 12px 56px;
+        box-sizing: border-box;
+    }
+
+    .guest-checkout-card {
+        background: #ffffff;
+        border-radius: 20px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 18px 45px rgba(27, 40, 69, 0.14);
+        overflow: hidden;
+    }
+
+    .guest-checkout-header {
+        background: linear-gradient(135deg, #1B2845 0%, #2e3d5e 100%);
+        color: #ffffff;
+        padding: 24px 28px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .guest-checkout-header h1 {
+        font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+        font-weight: 800;
+        margin: 0 0 4px 0;
+        color: #ffffff;
+    }
+
+    .guest-checkout-header p {
+        margin: 0;
+        color: #cbd5e1;
+        font-size: 0.92rem;
+    }
+
+    .guest-amount-pill {
+        background: rgba(0, 206, 209, 0.16);
+        border: 1px solid rgba(0, 206, 209, 0.45);
+        color: #ffffff;
+        padding: 10px 18px;
+        border-radius: 12px;
+        font-weight: 800;
+        font-size: 1.2rem;
+    }
+
+    .guest-checkout-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+        padding: 28px;
+    }
+
+    @media (min-width: 880px) {
+        .guest-checkout-grid {
+            grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+            gap: 28px;
+        }
+    }
+
+    .guest-summary-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 20px;
+        min-width: 0;
+    }
+
+    .guest-summary-title {
+        font-size: 1rem;
+        font-weight: 800;
+        color: #1B2845;
+        margin-bottom: 14px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .guest-detail-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 10px 0;
+        border-bottom: 1px dashed #cbd5e1;
+        flex-wrap: wrap;
+    }
+
+    .guest-detail-row:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+
+    .guest-detail-label {
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748b;
+        font-weight: 700;
+    }
+
+    .guest-detail-value {
+        font-size: 0.94rem;
+        font-weight: 700;
+        color: #0f172a;
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+
+    .guest-methods-box {
+        min-width: 0;
+    }
+
+    .guest-paypal-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 18px;
+        margin-bottom: 16px;
+    }
+
+    .guest-paypal-title {
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: #1e293b;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    #paypal-button-container {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .guest-actions-footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 18px;
+    }
+
+    .btn-guest-back {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 10px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-weight: 700;
+        font-size: 0.9rem;
+        text-decoration: none;
+        min-height: 44px;
+    }
+
+    .btn-guest-back:hover {
+        background: #f8fafc;
+        color: #0f172a;
+    }
+
+    .loading-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.72);
+        z-index: 9999;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        color: #ffffff;
+        padding: 20px;
+        text-align: center;
+    }
+
+    .loading-overlay.active {
+        display: flex;
+    }
+
+    @media (max-width: 640px) {
+        .guest-checkout-wrap {
+            padding: 18px 10px 36px;
+        }
+        .guest-checkout-header,
+        .guest-checkout-grid {
+            padding: 18px 14px;
+        }
+        .guest-detail-row {
+            flex-direction: column;
+            gap: 4px;
+        }
+        .guest-detail-value {
+            text-align: left;
+        }
+        .btn-guest-back {
+            width: 100%;
+        }
+    }
+</style>
+
+<div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner-border text-light mb-3" role="status" style="width: 3rem; height: 3rem;"></div>
+    <h5 class="fw-bold mb-1">Verifying Payment...</h5>
+    <p class="small mb-0">Please do not close or refresh this window.</p>
+</div>
+
+<div class="guest-checkout-wrap">
+    <div class="guest-checkout-card">
+        <div class="guest-checkout-header">
+            <div>
+                <h1>Complete Your Payment</h1>
+                <p>Choose PayPal / Card or Pay with Zelle below. No account login required.</p>
+            </div>
+            <div class="guest-amount-pill">${{ payment.amount }} USD</div>
+        </div>
+
+        <div class="guest-checkout-grid">
+            <!-- Left: Payer Summary -->
+            <div class="guest-summary-box">
+                <h2 class="guest-summary-title">
+                    <i class="fas fa-receipt text-primary"></i>
+                    <span>Payment Summary</span>
+                </h2>
+                <div class="guest-detail-row">
+                    <span class="guest-detail-label">Payer Name</span>
+                    <span class="guest-detail-value">{{ payment.name }}</span>
+                </div>
+                <div class="guest-detail-row">
+                    <span class="guest-detail-label">Email</span>
+                    <span class="guest-detail-value">{{ payment.email }}</span>
+                </div>
+                {% if payment.phone %}
+                <div class="guest-detail-row">
+                    <span class="guest-detail-label">Phone</span>
+                    <span class="guest-detail-value">{{ payment.phone }}</span>
+                </div>
+                {% endif %}
+                <div class="guest-detail-row">
+                    <span class="guest-detail-label">Group</span>
+                    <span class="guest-detail-value">{{ payment.group|default:"guest"|title }}</span>
+                </div>
+                <div class="guest-detail-row">
+                    <span class="guest-detail-label">Amount Due</span>
+                    <span class="guest-detail-value text-success">${{ payment.amount }} USD</span>
+                </div>
+                {% if payment.message %}
+                <div class="guest-detail-row">
+                    <span class="guest-detail-label">Notes</span>
+                    <span class="guest-detail-value">{{ payment.message }}</span>
+                </div>
+                {% endif %}
+
+                <div class="guest-actions-footer">
+                    <a href="{% url 'payment_options' %}" class="btn-guest-back">
+                        <i class="fas fa-arrow-left"></i> Edit Details / New Payment
+                    </a>
+                </div>
+            </div>
+
+            <!-- Right: PayPal & Zelle Options -->
+            <div class="guest-methods-box">
+                {% if messages %}
+                <div class="mb-3" role="status" aria-live="polite">
+                    {% for message in messages %}
+                    <div class="alert alert-{{ message.tags|default:'info' }} rounded-3 mb-2">{{ message }}</div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if payment_record and payment_record.is_paid %}
+                <div class="alert alert-success rounded-3">
+                    <i class="fas fa-check-circle me-1"></i>
+                    <strong>Payment Completed!</strong> Your receipt has been sent to <strong>{{ payment.email }}</strong>.
+                </div>
+                {% else %}
+                <div class="guest-paypal-card">
+                    <div class="guest-paypal-title">
+                        <i class="fab fa-paypal text-primary"></i>
+                        <span>Option 1: Pay with PayPal or Card</span>
+                    </div>
+                    <div id="paypal-button-container"></div>
+                </div>
+
+                {% url 'confirm_payment_zelle' as guest_zelle_url %}
+                {% include 'partials/_zelle_payment_box.html' with zelle_form_action=guest_zelle_url zelle_amount_display=payment.amount zelle_existing_screenshot_url=payment_record.get_zelle_screenshot_url zelle_amount_id='zelleGuestAmount' zelle_form_id='zelleGuestForm' zelle_file_input_id='zelleGuestScreenshot' zelle_ref_input_id='zelleGuestRef' %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if not payment_record or not payment_record.is_paid %}
+<script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD&intent=capture&components=buttons"></script>
+<script>
+    if (typeof paypal !== 'undefined') {
+        paypal.Buttons({
+            createOrder: function (data, actions) {
+                return fetch("{% url 'create_paypal_order' %}", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": "{{ csrf_token }}"
+                    },
+                    body: JSON.stringify({ purpose: "invoice" })
+                })
+                .then(res => res.json().then(orderData => {
+                    if (!res.ok || orderData.error || !orderData.orderID) {
+                        var msg = (orderData && orderData.details) ?
+                            (typeof orderData.details === 'object' ? JSON.stringify(orderData.details) : orderData.details)
+                            : "Failed to create PayPal order";
+                        throw new Error(msg);
+                    }
+                    return orderData.orderID;
+                }))
+                .catch(err => {
+                    console.error("PayPal order error:", err);
+                    alert("Error initiating PayPal checkout: " + (err.message || err));
+                    if (actions && typeof actions.reject === 'function') {
+                        return actions.reject(err);
+                    }
+                    throw err;
+                });
+            },
+            onApprove: function (data, actions) {
+                document.getElementById("loadingOverlay").classList.add("active");
+                return fetch("{% url 'capture_paypal_order' %}", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": "{{ csrf_token }}"
+                    },
+                    body: JSON.stringify({ orderID: data.orderID })
+                })
+                .then(res => res.json().catch(() => ({})))
+                .then(result => {
+                    if (result.status === "success") {
+                        window.location.href = "{% url 'payment_success' %}";
+                        return;
+                    }
+                    document.getElementById("loadingOverlay").classList.remove("active");
+                    if (result.restart) {
+                        alert(result.message);
+                        return actions.restart();
+                    }
+                    alert(result.message || "Payment could not be completed. No money was taken. Please try again.");
+                })
+                .catch(err => {
+                    console.error(err);
+                    document.getElementById("loadingOverlay").classList.remove("active");
+                    alert("Error capturing payment. Please contact support.");
+                });
+            },
+            onCancel: function () {
+                document.getElementById("loadingOverlay").classList.remove("active");
+            },
+            onError: function (err) {
+                console.error(err);
+                document.getElementById("loadingOverlay").classList.remove("active");
+            }
+        }).render('#paypal-button-container');
+    }
+</script>
+{% endif %}
+{% endblock %}

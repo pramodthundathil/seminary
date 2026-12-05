@@ -258,7 +258,7 @@ def admin_index(request):
         'contact_requests': Contacts.objects.filter(deleted_at__isnull=True).order_by('-created_at')[:5],
         'submitted_assignments': StudentsAssignment.objects.filter(submitted_on__isnull=False, deleted_at__isnull=True).select_related('student', 'assignment').order_by('-submitted_on')[:5],
         'support_requests': Support.objects.filter(deleted_at__isnull=True).select_related('student').order_by('-updated_at')[:5],
-        'recent_payments': Payments.objects.filter(deleted_at__isnull=True).select_related('student').order_by('-created_at')[:5],
+        'recent_payments': Payments.objects.filter(deleted_at__isnull=True).select_related('student').order_by('-updated_at', '-id')[:8],
     }
     
     return render(request, "admin/index.html", context)
@@ -3494,7 +3494,7 @@ def manual_mark_payment_paid(request, payment_id):
     messages.success(request, "Transaction marked as PAID successfully.")
     if payment.student:
         return redirect('student_detail', student_id=payment.student.id)
-    return redirect('admin_index')
+    return redirect('payments_view', id=payment.id)
 
 
 def _resolve_or_create_outstanding_payment(student, item_key):

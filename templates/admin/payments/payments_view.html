@@ -80,6 +80,17 @@
             <dt class="col-md-3">Created At</dt>
             <dd class="col-md-9">{{ payment.created_at|date:"Y-m-d H:i" }}</dd>
         </dl>
+
+        {% if not payment.is_paid %}
+        <div class="mt-3 pt-3 border-top">
+            <form action="{% url 'manual_mark_payment_paid' payment.id %}" method="POST" onsubmit="return confirm('Mark this payment of ${{ payment.amount|floatformat:2 }} as Paid?')">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-success">
+                    <i class="fas fa-check-circle"></i> Mark Payment as Paid
+                </button>
+            </form>
+        </div>
+        {% endif %}
     </div>
 </div>
 

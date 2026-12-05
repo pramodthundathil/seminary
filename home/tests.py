@@ -2429,3 +2429,152 @@ class ZellePaymentTests(TestCase):
         self.assertFalse(inv.is_paid)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("INV-ZELLE-202", mail.outbox[0].body)
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class GuestMakePaymentTests(TestCase):
+    def setUp(self):
+        import tempfile
+        self._tmp_media = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp_media.cleanup)
+        self._media_override = override_settings(MEDIA_ROOT=self._tmp_media.name)
+        self._media_override.enable()
+        self.addCleanup(self._media_override.disable)
+
+        self.role_admin = Roles.objects.create(name="Admin", guard_name="web")
+        self.admin_user = Users.objects.create(
+            name="Super Admin",
+            email="admin@mytts.org",
+            username="admin@mytts.org",
+            is_active=True,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.admin_user.set_password("secret123")
+        self.admin_user.save()
+        RoleUsers.objects.create(user=self.admin_user, role=self.role_admin)
+
+    @patch("home.views.requests.post")
+    def test_guest_paypal_and_zelle_payments_notify_admin_email_and_dashboard(self, mock_recaptcha):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        mock_recaptcha.return_value = Mock(status_code=200, json=lambda: {"success": True})
+
+        # 1. Guest submits /make-payment/ without logging in (PayPal flow)
+        res_post = self.client.post(
+            reverse("payment_options"),
+            {
+                "full_name": "Guest Donor",
+                "email": "guest.donor@example.com",
+                "phone_code": "1",
+                "phone_number": "4045550199",
+                "person_group": "guest",
+                "amount": "120.00",
+                "message": "Guest donation",
+                "g-recaptcha-response": "ok",
+            },
+            follow=True,
+        )
+        self.assertEqual(res_post.status_code, 200)
+        # Must NOT redirect to signin; must show guest checkout with PayPal and Zelle
+        self.assertContains(res_post, "Complete Your Payment")
+        self.assertContains(res_post, "paypal-button-container")
+        self.assertContains(res_post, "Pay with Zelle")
+        self.assertContains(res_post, "trinitytheologicalseminary@gmail.com")
+        self.assertContains(res_post, "img/zelle/zelle.jpeg")
+
+        pp_payment = Payments.objects.filter(email="guest.donor@example.com").first()
+        self.assertIsNotNone(pp_payment)
+        self.assertEqual(pp_payment.code, "GUEST_PAY")
+        self.assertEqual(pp_payment.person_group, "guest")
+        self.assertEqual(pp_payment.phone, "14045550199")
+
+        # Guest completes PayPal checkout without login
+        mail.outbox = []
+        fake = FakePayPal()
+        with fake.patch():
+            create_res = self.client.post(
+                reverse("create_paypal_order"),
+                data=json.dumps({"purpose": "invoice"}),
+                content_type="application/json",
+            )
+            self.assertEqual(create_res.status_code, 200)
+            order_id = create_res.json()["orderID"]
+
+            cap_res = self.client.post(
+                reverse("capture_paypal_order"),
+                data=json.dumps({"orderID": order_id}),
+                content_type="application/json",
+            )
+        self.assertEqual(cap_res.status_code, 200)
+        self.assertEqual(cap_res.json()["status"], "success")
+        pp_payment.refresh_from_db()
+        self.assertTrue(pp_payment.is_paid)
+        self.assertEqual(pp_payment.payment_method, "paypal")
+
+        # Both admin notification and guest receipt email sent
+        subjects = [m.subject for m in mail.outbox]
+        self.assertTrue(any("Fee Payment Paid" in s and "Guest Donor" in s for s in subjects))
+        self.assertTrue(any("Payment Receipt" in s for s in subjects))
+
+        # Payment success page works for unauthenticated guest
+        success_res = self.client.get(reverse("payment_success"))
+        self.assertEqual(success_res.status_code, 200)
+        self.assertContains(success_res, "Payment Successful")
+
+        # 2. Guest submits a second payment via /make-payment/ using Zelle screenshot upload
+        res_post2 = self.client.post(
+            reverse("payment_options"),
+            {
+                "full_name": "Zelle Guest",
+                "email": "zelle.guest@example.com",
+                "phone_code": "1",
+                "phone_number": "4045550122",
+                "person_group": "guest",
+                "amount": "95.00",
+                "message": "Guest Zelle offering",
+                "g-recaptcha-response": "ok",
+            },
+            follow=True,
+        )
+        self.assertEqual(res_post2.status_code, 200)
+
+        mail.outbox = []
+        zelle_res = self.client.post(
+            reverse("confirm_payment_zelle"),
+            {
+                "zelle_reference": "GUEST-ZELLE-555",
+                "zelle_screenshot": SimpleUploadedFile("guest_zelle.png", b"\x89PNG\r\n\x1a\n", content_type="image/png"),
+            },
+            follow=True,
+        )
+        self.assertEqual(zelle_res.status_code, 200)
+        zelle_payment = Payments.objects.filter(email="zelle.guest@example.com").first()
+        self.assertIsNotNone(zelle_payment)
+        self.assertFalse(zelle_payment.is_paid)
+        self.assertEqual(zelle_payment.payment_method, "zelle")
+        self.assertEqual(zelle_payment.zelle_reference, "GUEST-ZELLE-555")
+        self.assertTrue(bool(zelle_payment.zelle_screenshot))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Zelle Payment Screenshot Submitted", mail.outbox[0].subject)
+        self.assertIn("Zelle Guest", mail.outbox[0].subject)
+
+        # 3. Admin dashboard bell notifications and Recent Payments reflect both guest payments
+        self.client.force_login(self.admin_user)
+        dash_res = self.client.get(reverse("admin_index"))
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertContains(dash_res, "Zelle Proof Pending")
+        self.assertContains(dash_res, "Zelle Guest")
+        self.assertContains(dash_res, "Payment Received")
+        self.assertContains(dash_res, "Guest Donor")
+
+        # 4. Admin can view guest Zelle payment and mark it Paid from payments_view
+        view_res = self.client.get(reverse("payments_view", args=[zelle_payment.id]))
+        self.assertEqual(view_res.status_code, 200)
+        self.assertContains(view_res, "GUEST-ZELLE-555")
+        self.assertContains(view_res, "Mark Payment as Paid")
+
+        mark_res = self.client.post(reverse("manual_mark_payment_paid", args=[zelle_payment.id]), follow=True)
+        self.assertEqual(mark_res.status_code, 200)
+        zelle_payment.refresh_from_db()
+        self.assertTrue(zelle_payment.is_paid)

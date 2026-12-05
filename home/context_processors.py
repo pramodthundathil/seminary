@@ -227,7 +227,9 @@ def menu_context(request):
         }
 
 
-from .models import Students, StudentsSubjects, StudentsBooks, StudentsExams
+from datetime import timedelta
+from django.utils import timezone
+from .models import Students, StudentsSubjects, StudentsBooks, StudentsExams, Payments
 
 def notifications_context(request):
     """
@@ -259,12 +261,43 @@ def notifications_context(request):
     has_subjects = check_permission('manage-subject-assignments')
     has_books = check_permission('manage-book-assignments')
     has_exams = check_permission('manage-exam-assignment')
+    has_payments = check_permission('manage-payments')
 
     # notifications_context logic
     new_students_count = Students.objects.filter(status=False).count() if has_students else 0
     pending_subjects_count = StudentsSubjects.objects.filter(is_approved=False).count() if has_subjects else 0
     pending_books_count = StudentsBooks.objects.filter(is_approved=False).count() if has_books else 0
     pending_exams_count = StudentsExams.objects.filter(is_approved=False).count() if has_exams else 0
+
+    if has_payments:
+        pending_zelle_qs = (
+            Payments.objects.filter(
+                deleted_at__isnull=True,
+                is_paid=False,
+                payment_method='zelle',
+            )
+            .exclude(zelle_screenshot='')
+            .exclude(zelle_screenshot__isnull=True)
+        )
+        pending_zelle_count = pending_zelle_qs.count()
+        pending_zelle_payments_notif = list(
+            pending_zelle_qs.select_related('student').order_by('-zelle_submitted_at', '-id')[:5]
+        )
+
+        recent_paid_qs = Payments.objects.filter(
+            deleted_at__isnull=True,
+            is_paid=True,
+            updated_at__gte=timezone.now() - timedelta(days=7),
+        )
+        recent_paid_payments_count = recent_paid_qs.count()
+        recent_paid_payments_notif = list(
+            recent_paid_qs.select_related('student').order_by('-updated_at', '-id')[:5]
+        )
+    else:
+        pending_zelle_count = 0
+        pending_zelle_payments_notif = []
+        recent_paid_payments_count = 0
+        recent_paid_payments_notif = []
 
     new_students_list = Students.objects.filter(status=False).order_by('-created_at')[:5] if has_students else []
     pending_subjects = StudentsSubjects.objects.filter(is_approved=False).select_related('student', 'subject').order_by('-created_at')[:5] if has_subjects else []
@@ -276,11 +309,15 @@ def notifications_context(request):
         'pending_subjects_count': pending_subjects_count,
         'pending_books_count': pending_books_count,
         'pending_exams_count': pending_exams_count,
+        'pending_zelle_count': pending_zelle_count,
+        'recent_paid_payments_count': recent_paid_payments_count,
         # Notifications Data lists
         'new_students_list': new_students_list,
         'pending_subjects': pending_subjects,
         'pending_books': pending_books,
         'pending_exams': pending_exams,
+        'pending_zelle_payments_notif': pending_zelle_payments_notif,
+        'recent_paid_payments_notif': recent_paid_payments_notif,
     }
     
     return context
