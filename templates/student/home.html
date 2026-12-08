@@ -540,10 +540,17 @@
         -webkit-touch-callout: none;
     }
     /* Full screen: viewer fills the whole screen */
-    #handbookModal .modal-content:fullscreen { border-radius: 0 !important; display: flex; flex-direction: column; }
-    #handbookModal .modal-content:fullscreen #handbookContainer { height: auto !important; flex: 1 1 auto; max-height: none; }
-    #handbookModal .modal-content:-webkit-full-screen { border-radius: 0 !important; display: flex; flex-direction: column; width: 100%; height: 100%; }
-    #handbookModal .modal-content:-webkit-full-screen #handbookContainer { height: auto !important; flex: 1 1 auto; max-height: none; }
+    /* Full screen: viewer fills the whole screen, no empty space */
+    #handbookModal .modal-content.is-fs {
+        width: 100vw !important; height: 100vh !important; max-height: none !important;
+        border-radius: 0 !important; margin: 0 !important;
+        display: flex !important; flex-direction: column !important;
+    }
+    #handbookModal .modal-content.is-fs .modal-header { flex: 0 0 auto; }
+    #handbookModal .modal-content.is-fs #handbookContainer {
+        flex: 1 1 0 !important; min-height: 0 !important; max-height: none !important;
+    }
+    #handbookModal .modal-dialog.modal-fullscreen { margin: 0; max-width: none; width: 100vw; height: 100vh; }
     @media print {
         /* Never print the handbook */
         #handbookModal, #handbookPages { display: none !important; }
@@ -630,8 +637,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function isFs() { return fsElement() === modalContent || pseudoFs; }
 
+
+    // Size the viewer exactly to the screen while in full screen
+    function fitFullscreen() {
+        const on = isFs();
+        modalContent.classList.toggle('is-fs', on);
+        if (on) {
+            const headerH = modalContent.querySelector('.modal-header').offsetHeight;
+            const screenH = window.innerHeight;
+            container.style.height = Math.max(screenH - headerH, 200) + 'px';
+        } else {
+            container.style.height = '78vh';
+        }
+    }
+
     function updateFsButton() {
         const on = isFs();
+        fitFullscreen();
         fsIcon.className = on ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen';
         fsLabel.textContent = on ? 'Exit Full Screen' : 'Full Screen';
         fsBtn.title = on ? 'Exit Full Screen' : 'Full Screen';
@@ -640,7 +662,6 @@ document.addEventListener('DOMContentLoaded', function () {
     function setPseudoFs(on) {
         pseudoFs = on;
         modalEl.querySelector('.modal-dialog').classList.toggle('modal-fullscreen', on);
-        container.style.height = on ? 'auto' : '78vh';
         updateFsButton();
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(renderAll, 150);
@@ -676,6 +697,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     window.addEventListener('resize', function () {
         if (!modalEl.classList.contains('show')) return;
+        fitFullscreen();
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(renderAll, 250);
     });
