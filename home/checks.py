@@ -7,7 +7,11 @@ def paypal_production_check(app_configs, **kwargs):
     """`manage.py check --deploy`: catch PayPal settings that are wrong for production."""
     issues = []
     mode = (getattr(settings, "PAYPAL_MODE", "") or "").strip().lower()
-    api_base = (getattr(settings, "PAYPAL_API_BASE", "") or "").strip()
+    api_base = (
+        getattr(settings, "PAYPAL_API_BASE", "")
+        or getattr(settings, "PAYPAL_BASE_URL", "")
+        or ""
+    ).strip()
 
     if mode != "live":
         issues.append(Warning(

@@ -259,15 +259,27 @@
 
 <div class="payment-card">
 
-    <div class="payment-info-title">Complete Payment</div>
+    <div class="payment-info-title">Complete Payment &mdash; ${{ payment.amount|floatformat:2 }} USD</div>
     <div class="payment-info-text">
-        Click below to process and confirm your payment securely via PayPal.
+        Choose one of the two options below.
     </div>
 
-    <!-- PayPal Container -->
-    <div id="paypal-button-wrapper" style="margin-top: 15px; min-height: 50px;">
+    <!-- Option 1: PayPal (instant) -->
+    <section class="tts-pay-section tts-pay-instant" aria-label="Pay instantly with PayPal or card">
+    {% include 'partials/_instant_pay_header.html' %}
+    <div id="paypal-button-wrapper" style="min-height: 50px;">
+        {% if paypal_configured %}
         <div id="paypal-button-container"></div>
+        <div id="paypalFallbackBanner" class="alert alert-warning mt-2 small d-none" role="alert">
+            Unable to load PayPal SDK. Please refresh the page, check your connection, or pay by QR code / pay link below.
+        </div>
+        {% else %}
+        <div class="alert alert-warning small mb-0" role="alert">
+            Online PayPal checkout is currently unavailable. You can pay by QR code / pay link (Zelle, Apple Pay, Venmo) below or contact admissions.
+        </div>
+        {% endif %}
     </div>
+    </section>
 
     {% url 'confirm_payment_zelle' as confirm_zelle_url %}
     {% include 'partials/_zelle_payment_box.html' with zelle_form_action=confirm_zelle_url zelle_amount_display=payment.amount|floatformat:2 zelle_existing_screenshot_url=payment_record.get_zelle_screenshot_url zelle_amount_id='zelleConfirmAmount' zelle_form_id='zelleConfirmForm' zelle_file_input_id='zelleConfirmScreenshot' zelle_ref_input_id='zelleConfirmRef' %}
@@ -282,10 +294,16 @@
 
 </div>
 
+{% if paypal_configured %}
 <script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD&intent=capture&components=buttons"></script>
+{% endif %}
 
 <script>
-
+    {% if paypal_configured %}
+    if (typeof paypal === 'undefined') {
+        const fb = document.getElementById('paypalFallbackBanner');
+        if (fb) fb.classList.remove('d-none');
+    } else {
     paypal.Buttons({
         createOrder: function (data, actions) {
             return fetch("/student/create-paypal-order/", {
@@ -362,6 +380,8 @@
         }
 
     }).render('#paypal-button-container');
+    }
+    {% endif %}
 
     function goBack() {
         window.location.href = "{% url 'student_my_payments' %}";

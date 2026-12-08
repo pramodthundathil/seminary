@@ -3075,7 +3075,7 @@ def student_detail(request, student_id):
     summary = student.get_financial_summary()
     pending_zelle_payments = [
         p for p in summary['unpaid_payments']
-        if p.payment_method == 'zelle' and p.zelle_screenshot
+        if p.is_proof_pending
     ]
 
     context = {
@@ -3086,12 +3086,14 @@ def student_detail(request, student_id):
         'payments': summary['payments'],
         'unpaid_payments': summary['unpaid_payments'],
         'pending_zelle_payments': pending_zelle_payments,
+        'offline_method_choices': Payments.ADMIN_OFFLINE_METHOD_CHOICES,
         'outstanding_items': summary['outstanding_items'],
         'discounted_items': summary['discounted_items'],
         'course_fee': summary['course_fee'],
         'subject_fees_total': summary['subject_fees_total'],
         'retest_fees_total': summary['retest_fees_total'],
         'admin_fees_total': summary['admin_fees_total'],
+        'other_fees_total': summary['other_fees_total'],
         'total_fee_expected': summary['total_fee_expected'],
         'discount': summary['discount'],
         'total_paid': summary['total_paid'],
@@ -3353,10 +3355,12 @@ def admin_student_score_card(request, student_id):
     return render(request, "student/score_card.html", context)
 
 
-def _finalize_manual_payment_paid(payment, note=None):
+def _finalize_manual_payment_paid(payment, note=None, method=None):
     """Mark a single payment record paid, sync linked exam/student/church statuses, and send notifications."""
     from home.logging_utils import log_payment_event
     payment.is_paid = True
+    if method:
+        payment.payment_method = method
     if note:
         payment.message = f"{payment.message or ''} | Manually marked paid: {note}".strip(' | ')
     payment.save()
@@ -3427,7 +3431,11 @@ def _finalize_manual_payment_paid(payment, note=None):
 @require_POST
 def manual_mark_paid(request, student_id):
     student = get_object_or_404(Students, id=student_id)
+    from home.models import Payments
     payment_note = (request.POST.get('payment_note') or '').strip() or 'Manual payment marking'
+    payment_method = (request.POST.get('payment_method') or '').strip()
+    if payment_method not in dict(Payments.ADMIN_OFFLINE_METHOD_CHOICES):
+        payment_method = None
     selected_items = request.POST.getlist('payment_items')
     if not selected_items and request.POST.get('payment_item'):
         selected_items = [request.POST.get('payment_item')]
@@ -3439,14 +3447,15 @@ def manual_mark_paid(request, student_id):
             p = _resolve_or_create_outstanding_payment(student, item_key)
             if p and p.id not in seen_ids:
                 seen_ids.add(p.id)
-                _finalize_manual_payment_paid(p, note=payment_note)
+                _finalize_manual_payment_paid(p, note=payment_note, method=payment_method)
                 marked_count += 1
 
         if marked_count == 0:
             messages.error(request, "No valid unpaid payment items were found for the selection.")
             return redirect('student_detail', student_id=student_id)
 
-        if not student.is_paid and student.get_balance_due() <= 0:
+        post_summary = student.get_financial_summary()
+        if not student.is_paid and post_summary["balance_due"] <= 0 and not post_summary["outstanding_items"]:
             student.is_paid = True
             student.save()
 
@@ -3457,7 +3466,6 @@ def manual_mark_paid(request, student_id):
     student.is_paid = True
     student.save()
 
-    from home.models import Payments
     payment = (
         Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
         .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
@@ -3476,9 +3484,9 @@ def manual_mark_paid(request, student_id):
             student=student,
             message=payment_note
         )
-        _finalize_manual_payment_paid(payment)
+        _finalize_manual_payment_paid(payment, method=payment_method)
     else:
-        _finalize_manual_payment_paid(payment, note=payment_note)
+        _finalize_manual_payment_paid(payment, note=payment_note, method=payment_method)
 
     messages.success(request, "Student registration marked as PAID successfully.")
     return redirect('student_detail', student_id=student_id)
@@ -4884,9 +4892,87 @@ def subjects_view(request, subjects_id):
         id=subjects_id,
         deleted_at__isnull=True
     )
-    
+
+    VIDEO_EXTS = ('mp4', 'webm', 'ogg', 'mov', 'm4v', 'mkv', 'avi')
+
+    # Study materials (book references)
+    references = (
+        BookReferences.objects
+        .filter(subject=subject, deleted_at__isnull=True)
+        .select_related('reference_file', 'created_by')
+        .order_by('-created_at')
+    )
+
+    # Class recordings (uploads)
+    recordings = []
+    uploads_qs = (
+        Uploads.objects
+        .filter(subject=subject)
+        .select_related('youtube', 'media', 'video_id', 'video_id__youtube', 'video_id__media')
+        .order_by('-created_at')
+    )
+    for up in uploads_qs:
+        kind, url, thumb = 'file', '', ''
+        youtube = up.youtube or (up.video_id.youtube if up.video_id else None)
+        media = up.media or (up.video_id.media if up.video_id else None)
+        if youtube:
+            kind = 'youtube'
+            url = youtube.file_path or ''
+            thumb = getattr(youtube, 'thumb_file_path', '') or ''
+        elif media and media.file_path:
+            url = str(media.file_path)
+            ext = (media.file_type or url.rsplit('.', 1)[-1]).lower()
+            kind = 'video' if ext in VIDEO_EXTS else ('pdf' if ext == 'pdf' else 'file')
+        elif up.aws_url:
+            url = up.aws_url
+            ext = url.rsplit('.', 1)[-1].lower() if '.' in url else ''
+            kind = 'video' if ext in VIDEO_EXTS else ('pdf' if ext == 'pdf' else 'file')
+        recordings.append({'obj': up, 'kind': kind, 'url': url, 'thumb': thumb})
+
+    # Assignments
+    assignments = (
+        Assignments.objects
+        .filter(subject=subject, deleted_at__isnull=True)
+        .annotate(question_count=Count('questions', distinct=True))
+        .order_by('-created_at')
+    )
+
+    # Exams
+    exams = (
+        Exams.objects
+        .filter(subject=subject, deleted_at__isnull=True)
+        .annotate(
+            desc_count=Count('descriptive_questions', distinct=True),
+            obj_count=Count('objective_questions', distinct=True),
+            attempt_count=Count('students', distinct=True),
+        )
+        .order_by('-created_at')
+    )
+
+    # Instructors & enrolled students
+    instructors = (
+        StaffsSubjects.objects
+        .filter(subject=subject, deleted_at__isnull=True, staff__deleted_at__isnull=True)
+        .select_related('staff')
+    )
+    enrollments = (
+        StudentsSubjects.objects
+        .filter(subject=subject, deleted_at__isnull=True)
+        .select_related('student')
+        .order_by('-created_at')
+    )
+    approved_count = sum(1 for e in enrollments if e.is_approved)
+
     return render(request, 'admin/subjects/subjects_view.html', {
-        'subject': subject
+        'subject': subject,
+        'references': references,
+        'recordings': recordings,
+        'assignments': assignments,
+        'exams': exams,
+        'instructors': instructors,
+        'enrollments': enrollments,
+        'approved_count': approved_count,
+        'pending_count': len(enrollments) - approved_count,
     })
 
 @login_required

@@ -31,9 +31,22 @@ dotenv.load_dotenv(BASE_DIR / '.env')
 
 PAYPAL_CLIENT_ID = os.environ.get("PAYPAL_CLIENT_ID", "")
 PAYPAL_CLIENT_SECRET = os.environ.get("PAYPAL_CLIENT_SECRET", "")
-PAYPAL_MODE = os.environ.get("PAYPAL_MODE", "sandbox")
-PAYPAL_API_BASE = os.environ.get("PAYPAL_API_BASE", "")
+PAYPAL_MODE = (os.environ.get("PAYPAL_MODE") or os.environ.get("PAYPAL_ENVIRONMENT") or "live").strip().lower()
+PAYPAL_BASE_URL = (
+    os.environ.get("PAYPAL_BASE_URL")
+    or os.environ.get("PAYPAL_API_BASE")
+    or ("https://api-m.paypal.com" if PAYPAL_MODE == "live" else "https://api-m.sandbox.paypal.com")
+).strip().rstrip("/")
+PAYPAL_API_BASE = (os.environ.get("PAYPAL_API_BASE") or os.environ.get("PAYPAL_BASE_URL") or PAYPAL_BASE_URL).strip().rstrip("/")
 PAYPAL_WEBHOOK_ID = os.environ.get("PAYPAL_WEBHOOK_ID", "")
+# PayPal no-code "Pay" link / hosted button (supports Apple Pay, Venmo, PayPal & cards).
+# These payments are not reconciled automatically: payers upload a screenshot for admin verification.
+PAYPAL_PAYMENT_LINK = os.environ.get("PAYPAL_PAYMENT_LINK", "https://www.paypal.com/ncp/payment/Z7R9L2LC4DWKS")
+PAYPAL_HOSTED_BUTTON_ID = os.environ.get("PAYPAL_HOSTED_BUTTON_ID", "Z7R9L2LC4DWKS")
+PAYPAL_HOSTED_BUTTON_CLIENT_ID = os.environ.get(
+    "PAYPAL_HOSTED_BUTTON_CLIENT_ID",
+    "BAAo5SYkJ82Dhc9kmtxFCmOFdNxL370gADApeOm0bLujkLmIzliUHPJkqlLbvJE5mr83WKuc8xzoHPx0dc",
+)
 
 
 # Quick-start development settings - unsuitable for production

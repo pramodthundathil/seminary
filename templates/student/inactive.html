@@ -938,7 +938,7 @@
                         </div>
                     </div>
 
-                    {% if outstanding_items and balance_due > 0 %}
+                    {% if outstanding_items %}
                     <!-- Certificates Card sits in Left Column when Payment Panel is on the Right -->
                     {% include 'student/partials/_inactive_certificates_panel.html' %}
                     {% endif %}
@@ -946,7 +946,7 @@
 
                 <!-- Right Column: Payment Panel if due, otherwise Certificates Panel -->
                 <div class="inactive-col-stack">
-                    {% if outstanding_items and balance_due > 0 %}
+                    {% if outstanding_items %}
                     <div class="payment-panel" id="inactivePaymentPanel">
                         <div class="payment-panel-header">
                             <h2 class="payment-panel-title">
@@ -1003,10 +1003,10 @@
                         {% if pending_zelle_payments %}
                         <div class="alert alert-warning rounded-3 mb-3 small" role="status">
                             <i class="bi bi-hourglass-split me-1"></i>
-                            <strong>Zelle Verification Pending:</strong>
+                            <strong>Payment Verification Pending:</strong>
                             {% for zp in pending_zelle_payments %}
                             <span class="d-block mt-1">
-                                ${{ zp.amount|floatformat:2 }} USD submitted{% if zp.zelle_submitted_at %} on {{ zp.zelle_submitted_at|date:"M d, Y H:i" }}{% endif %}
+                                ${{ zp.amount|floatformat:2 }} USD via {{ zp.payment_method_label }} submitted{% if zp.zelle_submitted_at %} on {{ zp.zelle_submitted_at|date:"M d, Y H:i" }}{% endif %}
                                 &mdash; <a href="{{ zp.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="fw-bold text-decoration-underline">View Screenshot</a>
                             </span>
                             {% endfor %}
@@ -1015,21 +1015,24 @@
 
                         <div id="paypalFeedbackBanner" class="alert d-none mb-3" role="alert"></div>
 
+                        <section class="tts-pay-section tts-pay-instant" aria-label="Pay instantly with PayPal or card">
+                        {% include 'partials/_instant_pay_header.html' %}
                         {% if paypal_configured %}
                         <div id="paypal-button-container"></div>
                         {% else %}
                         <div class="alert alert-warning mb-3">
                             <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                            Online PayPal checkout is currently unavailable. You can use Zelle below or contact admissions.
+                            Online PayPal checkout is currently unavailable. You can pay by QR code / pay link (Zelle, Apple Pay, Venmo) below or contact admissions.
                         </div>
                         {% endif %}
+                        </section>
 
                         {% url 'inactive_submit_zelle' as inactive_zelle_url %}
                         {% include 'partials/_zelle_payment_box.html' with zelle_form_action=inactive_zelle_url zelle_amount_display=balance_due|floatformat:2 zelle_amount_id='zelleInactivePayAmount' zelle_form_id='zelleInactiveForm' zelle_hidden_items_id='zelleInactiveHiddenItems' zelle_file_input_id='zelleInactiveScreenshot' zelle_ref_input_id='zelleInactiveRef' %}
 
                         <div class="security-footer">
                             <i class="bi bi-shield-lock-fill"></i>
-                            <span>256-bit SSL Encrypted &bull; Server-Verified PayPal &amp; Zelle Checkout</span>
+                            <span>256-bit SSL Encrypted &bull; Server-Verified PayPal Checkout &bull; Zelle / Apple Pay QR</span>
                         </div>
                     </div>
                     {% else %}
@@ -1116,7 +1119,7 @@
     })();
 </script>
 
-{% if outstanding_items and balance_due > 0 %}
+{% if outstanding_items %}
 <script>
     (function() {
         const checkboxes = Array.from(document.querySelectorAll('.inactive-pay-item'));
@@ -1159,13 +1162,13 @@
                 const selected = checkboxes.filter(cb => cb.checked);
                 if (!selected.length) {
                     e.preventDefault();
-                    alert('Please select at least one pending payment item before submitting your Zelle screenshot.');
+                    alert('Please select at least one pending payment item before submitting your payment screenshot.');
                     return;
                 }
                 const submitBtn = zelleForm.querySelector('.zelle-submit-btn');
                 if (submitBtn) {
                     submitBtn.disabled = true;
-                    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Submitting Zelle Screenshot...';
+                    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Submitting Payment Screenshot...';
                 }
             });
         }
@@ -1173,7 +1176,7 @@
 </script>
 {% endif %}
 
-{% if outstanding_items and balance_due > 0 and paypal_configured %}
+{% if outstanding_items and paypal_configured %}
 <script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD&intent=capture&components=buttons"></script>
 <script>
     (function() {

@@ -1392,8 +1392,7 @@ def registration_payment(request):
     context = {
         "payment": payment,
         "PAYPAL_CLIENT_ID": settings.PAYPAL_CLIENT_ID,
-        "ZELLE_ID": Payments.ZELLE_ID,
-        "ZELLE_QR_STATIC_PATH": Payments.ZELLE_QR_STATIC_PATH,
+        **Payments.manual_payment_context(),
     }
     return render(request, "site_pages/registration_payment.html", context)
 
@@ -1422,7 +1421,7 @@ def submit_registration_zelle(request):
 
     screenshot_file = request.FILES.get("zelle_screenshot")
     zelle_ref = request.POST.get("zelle_reference", "")
-    ok, result = Payments.attach_zelle_proof([payment], screenshot_file, zelle_reference=zelle_ref)
+    ok, result = Payments.attach_zelle_proof([payment], screenshot_file, zelle_reference=zelle_ref, method=request.POST.get("proof_method", "zelle"))
     if not ok:
         messages.error(request, result)
         return redirect("registration_payment")
@@ -1448,7 +1447,7 @@ def submit_registration_zelle(request):
 
     messages.success(
         request,
-        f"Your Zelle payment screenshot (${total_amount:.2f} USD) has been uploaded! Admissions has been notified via email and will verify your payment shortly.",
+        f"Your {payment.payment_method_label} payment screenshot (${total_amount:.2f} USD) has been uploaded! Admissions has been notified via email and will verify your payment shortly.",
     )
     return redirect("registration_payment")
 

@@ -22,7 +22,7 @@
     }
 
     .checkout-wrapper {
-        max-width: 960px;
+        max-width: 1000px;
         margin: 40px auto;
         padding: 0 20px;
         margin-top: -120px !important;
@@ -36,7 +36,7 @@
         border: 1px solid var(--gray-200);
         overflow: hidden;
         display: grid;
-        grid-template-columns: 1fr 1.15fr;
+        grid-template-columns: 1fr;
     }
 
     @media (max-width: 768px) {
@@ -62,17 +62,9 @@
     .checkout-payment {
         background: #F9FAFB;
         padding: 40px;
-        border-left: 1px solid var(--gray-200);
+        border-top: 1px solid var(--gray-200);
         display: flex;
         flex-direction: column;
-        justify-content: center;
-    }
-
-    @media (max-width: 768px) {
-        .checkout-payment {
-            border-left: none;
-            border-top: 1px solid var(--gray-200);
-        }
     }
 
     .checkout-header {
@@ -253,7 +245,7 @@
             </div>
         </div>
 
-        <!-- Right: Checkout Gateway -->
+        <!-- Below: Checkout Gateway (Option 1 PayPal instant / Option 2 QR & screenshot) -->
         <div class="checkout-payment">
             {% if messages %}
             <div class="mb-3">
@@ -268,7 +260,10 @@
                 <h2>${{ payment.amount }} <span style="font-size: 1.2rem; font-weight: 600;">USD</span></h2>
             </div>
 
-            <div id="paypal-button-container"></div>
+            <section class="tts-pay-section tts-pay-instant" aria-label="Pay instantly with PayPal or card">
+                {% include 'partials/_instant_pay_header.html' %}
+                <div id="paypal-button-container"></div>
+            </section>
 
             {% url 'submit_registration_zelle' as reg_zelle_url %}
             {% include 'partials/_zelle_payment_box.html' with zelle_form_action=reg_zelle_url zelle_amount_display=payment.amount|floatformat:2 zelle_existing_screenshot_url=payment.get_zelle_screenshot_url zelle_amount_id='zelleRegAmount' zelle_form_id='zelleRegForm' zelle_file_input_id='zelleRegScreenshot' zelle_ref_input_id='zelleRegRef' %}

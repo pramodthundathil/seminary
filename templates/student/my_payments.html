@@ -231,6 +231,7 @@
                     Add-ons: ${{ subject_fees_total|floatformat:2 }}
                     {% if retest_fees_total > 0 %}<br>Exams/Retests: ${{ retest_fees_total|floatformat:2 }}{% endif %}
                     {% if admin_fees_total > 0 %}<br>Admin Fees: ${{ admin_fees_total|floatformat:2 }}{% endif %}
+                    {% if other_fees_total > 0 %}<br>Direct/Other: ${{ other_fees_total|floatformat:2 }}{% endif %}
                 </div>
                 <i class="bi bi-file-earmark-ruled bg-icon"></i>
             </div>
@@ -331,9 +332,9 @@
                                 </span>
                             </td>
                             <td>
-                                {% if p.payment_method == "zelle" or p.zelle_screenshot %}
+                                {% if p.uses_manual_proof %}
                                     <span class="badge px-2 py-1 mb-1 d-inline-block" style="background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; font-size: 0.75rem;">
-                                        Zelle
+                                        {{ p.payment_method_label }}
                                     </span>
                                     {% if p.zelle_reference %}
                                     <div class="small text-muted">Ref: {{ p.zelle_reference }}</div>
@@ -348,7 +349,7 @@
                                 {% elif p.payment_method == "paypal" or "Paid via PayPal" in p.message|default:"" %}
                                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1" style="font-size: 0.75rem;">PayPal</span>
                                 {% else %}
-                                    <span class="text-muted small">{{ p.payment_method|default:"Standard"|title }}</span>
+                                    <span class="text-muted small">{{ p.payment_method_label }}</span>
                                 {% endif %}
                             </td>
                             <td>
@@ -359,9 +360,9 @@
                                 <span class="pill-badge pill-badge-success">
                                     <i class="bi bi-check-circle-fill"></i> Cleared
                                 </span>
-                                {% elif p.payment_method == "zelle" and p.zelle_screenshot %}
+                                {% elif p.is_proof_pending %}
                                 <span class="pill-badge" style="background: #f5f3ff; color: #6d28d9;">
-                                    <i class="bi bi-hourglass-split"></i> Zelle Verification Pending
+                                    <i class="bi bi-hourglass-split"></i> {{ p.payment_method_label }} Verification Pending
                                 </span>
                                 {% else %}
                                 <span class="pill-badge pill-badge-warning">

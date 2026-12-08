@@ -274,7 +274,7 @@ def notifications_context(request):
             Payments.objects.filter(
                 deleted_at__isnull=True,
                 is_paid=False,
-                payment_method='zelle',
+                payment_method__in=[k for k, _ in Payments.MANUAL_PROOF_METHOD_CHOICES],
             )
             .exclude(zelle_screenshot='')
             .exclude(zelle_screenshot__isnull=True)

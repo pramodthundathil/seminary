@@ -864,7 +864,7 @@
                             {% endif %}
 
                             {% if pending_zelle_payments %}
-                            <span class="pill-badge" style="background-color: #f5f3ff; color: #6d28d9; border-color: #ddd6fe;"><i class="fas fa-qrcode"></i> Zelle Proof Pending ({{ pending_zelle_payments|length }})</span>
+                            <span class="pill-badge" style="background-color: #f5f3ff; color: #6d28d9; border-color: #ddd6fe;"><i class="fas fa-qrcode"></i> Payment Proof Pending ({{ pending_zelle_payments|length }})</span>
                             {% endif %}
                         </div>
                     </div>
@@ -1507,7 +1507,7 @@
                                 <h6 class="text-uppercase mb-1" style="opacity: 0.8; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em;">Total Fees Expected</h6>
                                 <h2 class="mb-2 font-weight-bold">${{ total_fee_expected|floatformat:2 }}</h2>
                                 <div class="small" style="opacity: 0.85; font-size: 0.78rem;">
-                                    Program: ${{ course_fee|floatformat:2 }} | Add-ons: ${{ subject_fees_total|floatformat:2 }}{% if retest_fees_total > 0 %} | Exams/Retests: ${{ retest_fees_total|floatformat:2 }}{% endif %}{% if admin_fees_total > 0 %} | Admin Fees: ${{ admin_fees_total|floatformat:2 }}{% endif %}{% if discount > 0 %} | Discount: ${{ discount|floatformat:2 }}{% endif %}
+                                    Program: ${{ course_fee|floatformat:2 }} | Add-ons: ${{ subject_fees_total|floatformat:2 }}{% if retest_fees_total > 0 %} | Exams/Retests: ${{ retest_fees_total|floatformat:2 }}{% endif %}{% if admin_fees_total > 0 %} | Admin Fees: ${{ admin_fees_total|floatformat:2 }}{% endif %}{% if other_fees_total > 0 %} | Direct/Other: ${{ other_fees_total|floatformat:2 }}{% endif %}{% if discount > 0 %} | Discount: ${{ discount|floatformat:2 }}{% endif %}
                                 </div>
                                 <i class="fas fa-file-invoice-dollar stat-card-bg-icon"></i>
                             </div>
@@ -1557,18 +1557,18 @@
                     {% if pending_zelle_payments %}
                     <div class="alert border rounded-4 mb-4 d-flex flex-column gap-2" role="alert" style="background: #f5f3ff; border-color: #ddd6fe !important; color: #4c1d95;">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                            <strong><i class="fas fa-qrcode me-2"></i>Zelle Payment Screenshot Submitted ({{ pending_zelle_payments|length }} Pending Verification)</strong>
+                            <strong><i class="fas fa-qrcode me-2"></i>Payment Screenshot Submitted &mdash; Zelle / Apple Pay / QR ({{ pending_zelle_payments|length }} Pending Verification)</strong>
                             <span class="badge" style="background: #6d28d9; color: #fff;">Verify &amp; Click Mark Paid</span>
                         </div>
                         {% for zp in pending_zelle_payments %}
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 bg-white p-2 px-3 rounded-3 border">
                             <span class="small">
-                                <strong>#{{ zp.id }}</strong> &bull; ${{ zp.amount|floatformat:2 }} USD
+                                <strong>#{{ zp.id }}</strong> &bull; <span class="badge" style="background:#6d28d9;color:#fff;">{{ zp.payment_method_label }}</span> &bull; ${{ zp.amount|floatformat:2 }} USD
                                 {% if zp.zelle_reference %} &bull; Ref: <code>{{ zp.zelle_reference }}</code>{% endif %}
                                 {% if zp.zelle_submitted_at %} &bull; Submitted: {{ zp.zelle_submitted_at|date:"Y-m-d H:i" }}{% endif %}
                             </span>
                             <a href="{{ zp.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary fw-bold">
-                                <i class="fas fa-image me-1"></i> View Zelle Screenshot
+                                <i class="fas fa-image me-1"></i> View {{ zp.payment_method_label }} Screenshot
                             </a>
                         </div>
                         {% endfor %}
@@ -1608,9 +1608,9 @@
                                         </span>
                                     </td>
                                     <td>
-                                        {% if p.payment_method == "zelle" or p.zelle_screenshot %}
+                                        {% if p.uses_manual_proof %}
                                             <span class="badge px-2 py-1 mb-1 d-inline-block" style="background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; font-size: 0.74rem;">
-                                                <i class="fas fa-qrcode me-1"></i> Zelle
+                                                <i class="{% if p.payment_method == 'apple_pay' %}fab fa-apple{% else %}fas fa-qrcode{% endif %} me-1"></i> {{ p.payment_method_label }}
                                             </span>
                                             {% if p.zelle_reference %}
                                             <div class="small text-muted">Ref: {{ p.zelle_reference }}</div>
@@ -1621,7 +1621,7 @@
                                             {% if p.get_zelle_screenshot_url %}
                                             <div class="mt-1">
                                                 <a href="{{ p.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary font-weight-bold" style="font-size: 0.7rem; padding: 3px 8px; border-radius: 6px;">
-                                                    <i class="fas fa-image me-1"></i> View Zelle Screenshot
+                                                    <i class="fas fa-image me-1"></i> View {{ p.payment_method_label }} Screenshot
                                                 </a>
                                             </div>
                                             {% endif %}
@@ -1630,7 +1630,7 @@
                                                 <i class="fab fa-paypal me-1"></i> PayPal
                                             </span>
                                         {% else %}
-                                            <span class="text-muted small">{{ p.payment_method|default:"Standard"|title }}</span>
+                                            <span class="text-muted small">{{ p.payment_method_label }}</span>
                                         {% endif %}
                                     </td>
                                     <td><span class="font-weight-bold text-dark">${{ p.amount|floatformat:2 }}</span></td>
@@ -1639,8 +1639,8 @@
                                         <span class="pill-badge bg-success-subtle text-success border border-success py-1 px-2" style="background-color: #ecfdf5; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-check-circle"></i> Success</span>
                                         {% else %}
                                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                                            {% if p.payment_method == "zelle" and p.zelle_screenshot %}
-                                            <span class="pill-badge py-1 px-2" style="background-color: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-hourglass-half"></i> Zelle Verification Pending</span>
+                                            {% if p.is_proof_pending %}
+                                            <span class="pill-badge py-1 px-2" style="background-color: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-hourglass-half"></i> {{ p.payment_method_label }} Verification Pending</span>
                                             {% else %}
                                             <span class="pill-badge bg-warning-subtle text-warning border border-warning py-1 px-2" style="background-color: #fffbeb; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-exclamation-triangle"></i> Unpaid Invoice</span>
                                             {% endif %}
@@ -1689,7 +1689,7 @@
                                 <h5 class="text-dark font-weight-bold mb-3 d-flex align-items-center gap-2" style="font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.05em;">
                                     <i class="fas fa-check-circle text-success"></i> Log Offline Payment
                                 </h5>
-                                <p class="text-muted small mb-3">If the applicant paid offline (cash, check, or direct bank transfer), select the payment item(s) and log the transaction details below.</p>
+                                <p class="text-muted small mb-3">If the applicant paid outside the integrated PayPal checkout (Zelle, Apple Pay, Venmo, PayPal QR / pay link, cash, check, or bank transfer), select the payment item(s), choose the method, and log the transaction details below.</p>
                                 
                                 {% if outstanding_items or not student.is_paid %}
                                 <form action="{% url 'manual_mark_paid' student.id %}" method="POST" id="offlinePaymentForm" onsubmit="return confirm('Are you sure you want to mark the selected payment item(s) as paid manually?')">
@@ -1722,8 +1722,17 @@
                                     </div>
                                     {% endif %}
                                     <div class="mb-3">
+                                        <label class="form-label-custom" for="offlinePaymentMethod">Payment Method <span class="text-danger">*</span></label>
+                                        <select name="payment_method" id="offlinePaymentMethod" class="form-select form-control-custom w-100" required>
+                                            <option value="" selected disabled>Select how the payment was made</option>
+                                            {% for value, label in offline_method_choices %}
+                                            <option value="{{ value }}">{{ label }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="mb-3">
                                         <label class="form-label-custom">Payment Reference / Note <span class="text-danger">*</span></label>
-                                        <input type="text" name="payment_note" class="form-control form-control-custom w-100" placeholder="e.g. Bank Transfer, Cash, Check #104" required>
+                                        <input type="text" name="payment_note" class="form-control form-control-custom w-100" placeholder="e.g. Zelle conf #, Apple Pay sender, Check #104" required>
                                     </div>
                                     <button type="submit" class="btn-custom btn-custom-success w-100 py-3">
                                         <i class="fas fa-check-double"></i> {% if outstanding_items %}Mark Selected Paid{% else %}Mark Registration Paid{% endif %}

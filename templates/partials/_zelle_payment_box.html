@@ -1,90 +1,270 @@
 {% load static %}
+{% comment %}
+Option 2 of every checkout page: pay by QR code / pay link (Zelle, Apple Pay, Venmo, PayPal, card)
+and upload a screenshot for admin verification. Also holds the shared styles used by the
+"Option 1 · Instant" PayPal section (.tts-pay-*) that each checkout page wraps its PayPal buttons in.
+{% endcomment %}
 <style>
-    .zelle-panel {
-        background: #faf5ff;
-        border: 1px solid #d8b4fe;
-        border-radius: 14px;
-        padding: 18px;
-        margin-top: 14px;
+    /* ---------- Shared section layout (used by Option 1 on each page and Option 2 below) ---------- */
+    .tts-pay-section {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 22px;
+        margin-top: 18px;
         text-align: left;
+        box-sizing: border-box;
         max-width: 100%;
         min-width: 0;
-        box-sizing: border-box;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
     }
 
-    .zelle-header-row {
+    .tts-pay-section:first-child {
+        margin-top: 0;
+    }
+
+    .tts-pay-instant {
+        border-top: 4px solid #16a34a;
+    }
+
+    .tts-pay-manual {
+        border-top: 4px solid #6d28d9;
+    }
+
+    .tts-pay-section-head {
+        margin-bottom: 16px;
+    }
+
+    .tts-pay-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 4px 10px;
+        border-radius: 999px;
+        margin-bottom: 8px;
+    }
+
+    .tts-pay-tag-instant {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .tts-pay-tag-manual {
+        background: #ede9fe;
+        color: #5b21b6;
+    }
+
+    .tts-pay-title {
+        font-size: 1.12rem;
+        font-weight: 800;
+        color: #0f172a;
+        margin: 0 0 6px 0;
+        line-height: 1.35;
+    }
+
+    .tts-pay-subtitle {
+        font-size: 0.9rem;
+        color: #475569;
+        margin: 0;
+        line-height: 1.55;
+    }
+
+    .tts-pay-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        font-size: 0.88rem;
+        line-height: 1.55;
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin: 12px 0 0 0;
+    }
+
+    .tts-pay-note i {
+        margin-top: 3px;
+        flex: 0 0 auto;
+    }
+
+    .tts-pay-note-success {
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        color: #14532d;
+    }
+
+    .tts-pay-note-warning {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #78350f;
+    }
+
+    .tts-pay-divider {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 20px 0 2px;
+        color: #94a3b8;
+        font-size: 0.8rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+    }
+
+    .tts-pay-divider::before,
+    .tts-pay-divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: #e2e8f0;
+    }
+
+    /* ---------- Option 2: steps ---------- */
+    .tts-pay-step {
+        margin-top: 20px;
+    }
+
+    .tts-pay-step-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: #1e293b;
+        margin: 0 0 12px 0;
+    }
+
+    .tts-pay-step-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #6d28d9;
+        color: #ffffff;
+        font-size: 0.85rem;
+        flex: 0 0 auto;
+    }
+
+    .tts-pay-amount-box {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        margin-bottom: 12px;
-    }
-
-    .zelle-brand-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        background: #6d28d9;
-        color: #ffffff;
-        font-weight: 800;
-        font-size: 0.85rem;
-        padding: 5px 12px;
-        border-radius: 999px;
-        letter-spacing: 0.02em;
-    }
-
-    .zelle-amount-chip {
-        font-weight: 800;
-        color: #4c1d95;
-        font-size: 0.95rem;
-        background: #ffffff;
+        background: #f5f3ff;
         border: 1px solid #ddd6fe;
-        padding: 4px 10px;
-        border-radius: 8px;
+        border-radius: 12px;
+        padding: 12px 16px;
+        color: #4c1d95;
+        font-size: 0.9rem;
     }
 
-    .zelle-instructions {
-        font-size: 0.86rem;
+    .tts-pay-amount-box strong {
+        font-size: 1.25rem;
+        font-weight: 800;
         color: #3b0764;
-        line-height: 1.5;
-        margin-bottom: 14px;
     }
 
-    .zelle-qr-and-id {
+    .tts-pay-options {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+        gap: 16px;
+        align-items: start;
+    }
+
+    .tts-pay-option {
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 18px;
+        background: #fcfcff;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    .tts-pay-option-zelle {
+        background: #faf5ff;
+        border-color: #e9d5ff;
+    }
+
+    .tts-pay-option-all {
+        background: #f8fbff;
+        border-color: #bfdbfe;
+    }
+
+    .tts-pay-option-name {
+        font-size: 1rem;
+        font-weight: 800;
+        color: #0f172a;
+        margin: 0;
+    }
+
+    .tts-pay-option-desc {
+        font-size: 0.84rem;
+        color: #475569;
+        margin: -6px 0 0 0;
+        line-height: 1.5;
+    }
+
+    .tts-pay-chips {
         display: flex;
         flex-wrap: wrap;
-        gap: 16px;
+        justify-content: center;
+        gap: 6px;
+    }
+
+    .tts-pay-chip {
+        display: inline-flex;
         align-items: center;
+        gap: 5px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: #1e3a8a;
         background: #ffffff;
-        border: 1px solid #e9d5ff;
-        border-radius: 12px;
-        padding: 14px;
-        margin-bottom: 16px;
+        border: 1px solid #bfdbfe;
+        border-radius: 999px;
+        padding: 3px 10px;
     }
 
-    .zelle-qr-frame {
-        flex: 0 0 auto;
-        margin: 0 auto;
-        text-align: center;
-    }
-
-    .zelle-qr-img {
-        width: 170px;
+    .tts-pay-qr {
+        width: 200px;
         max-width: 100%;
         height: auto;
         aspect-ratio: 1 / 1;
         object-fit: contain;
-        border-radius: 10px;
+        border-radius: 12px;
         border: 1px solid #e2e8f0;
-        display: block;
-        margin: 0 auto;
         background: #ffffff;
+        padding: 8px;
+        box-sizing: border-box;
+        display: block;
     }
 
-    .zelle-id-box {
-        flex: 1 1 200px;
-        min-width: 0;
+    /* The Zelle image is a full card with a small QR inside, so show it larger. */
+    .tts-pay-qr-zelle {
+        width: 280px;
+        aspect-ratio: auto;
+        padding: 4px;
+    }
+
+    .tts-pay-qr-caption {
+        font-size: 0.78rem;
+        color: #64748b;
+        margin: -4px 0 0 0;
+    }
+
+    .tts-pay-option-actions {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
     }
 
     .zelle-id-label {
@@ -94,38 +274,42 @@
         letter-spacing: 0.05em;
         color: #6b7280;
         display: block;
-        margin-bottom: 4px;
     }
 
     .zelle-id-value {
         font-weight: 700;
         font-size: 0.9rem;
         color: #1e1b4b;
-        background: #f5f3ff;
+        background: #ffffff;
         border: 1px solid #ddd6fe;
         border-radius: 8px;
-        padding: 8px 10px;
+        padding: 9px 10px;
         overflow-wrap: anywhere;
         word-break: break-word;
-        margin-bottom: 8px;
     }
 
-    .btn-copy-zelle {
+    .btn-copy-zelle,
+    .btn-paypal-link {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 6px;
-        min-height: 40px;
-        padding: 6px 12px;
-        border-radius: 8px;
+        gap: 8px;
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        font-size: 0.88rem;
+        font-weight: 800;
+        cursor: pointer;
+        box-sizing: border-box;
+        transition: background 0.2s ease, color 0.2s ease;
+        text-decoration: none !important;
+    }
+
+    .btn-copy-zelle {
         border: 1px solid #6d28d9;
         background: #ffffff;
         color: #6d28d9;
-        font-size: 0.8rem;
-        font-weight: 700;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        width: 100%;
     }
 
     .btn-copy-zelle:hover {
@@ -133,14 +317,42 @@
         color: #ffffff;
     }
 
+    .btn-paypal-link {
+        border: none;
+        background: #ffc439;
+        color: #111827 !important;
+    }
+
+    .btn-paypal-link:hover {
+        background: #f2b600;
+    }
+
+    .paypal-hosted-container {
+        width: 100%;
+    }
+
+    /* ---------- Option 2: upload form ---------- */
+    .zelle-upload-form {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 18px;
+    }
+
+    .zelle-form-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+        gap: 0 16px;
+    }
+
     .zelle-form-group {
-        margin-bottom: 12px;
+        margin-bottom: 14px;
         min-width: 0;
     }
 
     .zelle-form-group label {
         display: block;
-        font-size: 0.84rem;
+        font-size: 0.86rem;
         font-weight: 700;
         color: #1e293b;
         margin-bottom: 6px;
@@ -153,21 +365,24 @@
         max-width: 100%;
         min-width: 0;
         box-sizing: border-box;
-        min-height: 44px;
-        padding: 8px 10px;
-        border-radius: 8px;
+        min-height: 46px;
+        padding: 10px 12px;
+        border-radius: 10px;
         border: 1px solid #cbd5e1;
         background: #ffffff;
-        font-size: 0.88rem;
+        font-size: 0.9rem;
         color: #1e293b;
-        overflow: hidden;
+    }
+
+    .zelle-select {
+        appearance: auto;
     }
 
     .zelle-file-input {
-        border-style: dashed;
-        border-color: #9333ea;
-        background: #fdfaff;
+        border: 2px dashed #a78bfa;
+        background: #ffffff;
         cursor: pointer;
+        overflow: hidden;
     }
 
     .zelle-file-input:focus-visible,
@@ -176,23 +391,30 @@
         outline-offset: 2px;
     }
 
+    .zelle-hint {
+        font-size: 0.78rem;
+        color: #64748b;
+        display: block;
+        margin-top: 5px;
+    }
+
     .zelle-submit-btn {
         width: 100%;
-        min-height: 48px;
+        min-height: 50px;
         padding: 12px 18px;
         border: none;
-        border-radius: 10px;
+        border-radius: 12px;
         background: linear-gradient(135deg, #6d28d9, #5b21b6);
         color: #ffffff;
-        font-weight: 700;
-        font-size: 0.94rem;
+        font-weight: 800;
+        font-size: 0.96rem;
         cursor: pointer;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 8px;
         box-shadow: 0 4px 12px rgba(109, 40, 217, 0.28);
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
 
     .zelle-submit-btn:hover {
@@ -206,20 +428,13 @@
         transform: none;
     }
 
-    .zelle-hint {
-        font-size: 0.76rem;
-        color: #64748b;
-        display: block;
-        margin-top: 4px;
-    }
-
     .zelle-pending-proof {
         background: #fffbeb;
         border: 1px solid #fde68a;
         border-radius: 10px;
-        padding: 10px 12px;
-        margin-bottom: 14px;
-        font-size: 0.82rem;
+        padding: 12px 14px;
+        margin-top: 14px;
+        font-size: 0.86rem;
         color: #78350f;
         display: flex;
         flex-wrap: wrap;
@@ -235,85 +450,153 @@
     }
 
     @media (max-width: 480px) {
-        .zelle-panel {
-            padding: 14px 12px;
+        .tts-pay-section {
+            padding: 16px 14px;
         }
-        .zelle-qr-and-id {
-            padding: 12px;
+        .tts-pay-option,
+        .zelle-upload-form {
+            padding: 14px;
+        }
+        .tts-pay-qr {
+            width: 180px;
+        }
+        .tts-pay-qr-zelle {
+            width: 100%;
+            max-width: 280px;
         }
     }
 </style>
 
-<div class="zelle-panel" id="zellePaymentSection">
-    <div class="zelle-header-row">
-        <span class="zelle-brand-badge">
-            <i class="fas fa-qrcode"></i> Pay with Zelle
-        </span>
-        <span class="zelle-amount-chip">
-            Amount: $<span id="{{ zelle_amount_id|default:'zellePayAmount' }}">{{ zelle_amount_display }}</span> USD
-        </span>
-    </div>
+<div class="tts-pay-divider" aria-hidden="true"><span>or</span></div>
 
-    <p class="zelle-instructions">
-        Scan the Zelle QR code below or send your payment to our official Zelle ID, then upload a screenshot of your completed Zelle transfer. Admissions will be notified immediately by email to verify your payment.
-    </p>
-
-    {% if zelle_existing_screenshot_url %}
-    <div class="zelle-pending-proof">
-        <span><strong>Zelle Proof Submitted:</strong> Pending admin verification.</span>
-        <a href="{{ zelle_existing_screenshot_url }}" target="_blank" rel="noopener noreferrer">View Uploaded Screenshot</a>
-    </div>
-    {% endif %}
-
-    <div class="zelle-qr-and-id">
-        <div class="zelle-qr-frame">
-            <img src="{% static ZELLE_QR_STATIC_PATH|default:'img/zelle/zelle.jpeg' %}"
-                 alt="Trinity Theological Seminary Zelle QR Code"
-                 class="zelle-qr-img">
+<section class="tts-pay-section tts-pay-manual" id="zellePaymentSection" aria-labelledby="ttsManualPayTitle">
+    <div class="tts-pay-section-head">
+        <span class="tts-pay-tag tts-pay-tag-manual"><i class="fas fa-qrcode"></i> Option 2 &middot; QR Code / Pay Link</span>
+        <h3 class="tts-pay-title" id="ttsManualPayTitle">Pay with Zelle, Apple Pay, Venmo or Other Methods</h3>
+        <p class="tts-pay-subtitle">Scan a QR code or use the pay link, then upload a screenshot of your completed payment.</p>
+        <div class="tts-pay-note tts-pay-note-warning" role="note">
+            <i class="fas fa-camera"></i>
+            <span>These payments are <strong>not linked to your account automatically</strong>. You <strong>must upload a screenshot</strong> (Step 3) so Admissions can verify and mark your payment as paid.</span>
         </div>
-        <div class="zelle-id-box">
-            <span class="zelle-id-label">Official Zelle ID (Email)</span>
-            <div class="zelle-id-value" id="zelleRecipientIdText">{{ ZELLE_ID|default:'trinitytheologicalseminary@gmail.com' }}</div>
-            <button type="button" class="btn-copy-zelle" onclick="copyZelleRecipientId(this)">
-                <i class="fas fa-copy"></i> Copy Zelle ID
+        {% if zelle_existing_screenshot_url %}
+        <div class="zelle-pending-proof">
+            <span><i class="fas fa-hourglass-half me-1"></i> <strong>Screenshot received:</strong> pending admin verification.</span>
+            <a href="{{ zelle_existing_screenshot_url }}" target="_blank" rel="noopener noreferrer">View Uploaded Screenshot</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Step 1: amount -->
+    <div class="tts-pay-step">
+        <h4 class="tts-pay-step-title"><span class="tts-pay-step-num">1</span> Note the exact amount</h4>
+        <div class="tts-pay-amount-box">
+            <span>Amount to send</span>
+            <strong>$<span id="{{ zelle_amount_id|default:'zellePayAmount' }}">{{ zelle_amount_display }}</span> USD</strong>
+        </div>
+    </div>
+
+    <!-- Step 2: pay -->
+    <div class="tts-pay-step">
+        <h4 class="tts-pay-step-title"><span class="tts-pay-step-num">2</span> Choose one way to pay</h4>
+        <div class="tts-pay-options">
+            <!-- Zelle only -->
+            <div class="tts-pay-option tts-pay-option-zelle">
+                <p class="tts-pay-option-name"><i class="fas fa-university" style="color:#6d28d9;"></i> Zelle</p>
+                <p class="tts-pay-option-desc">This QR code works with Zelle only.</p>
+                <img src="{% static ZELLE_QR_STATIC_PATH|default:'img/zelle/zelle.jpeg' %}"
+                     alt="Trinity Theological Seminary Zelle QR Code"
+                     class="tts-pay-qr tts-pay-qr-zelle" loading="lazy">
+                <p class="tts-pay-qr-caption">Scan with your bank's Zelle app</p>
+                <div class="tts-pay-option-actions">
+                    <span class="zelle-id-label">Or send to our Zelle ID (email)</span>
+                    <div class="zelle-id-value" id="zelleRecipientIdText">{{ ZELLE_ID|default:'trinitytheologicalseminary@gmail.com' }}</div>
+                    <button type="button" class="btn-copy-zelle" onclick="copyZelleRecipientId(this)">
+                        <i class="fas fa-copy"></i> Copy Zelle ID
+                    </button>
+                </div>
+            </div>
+
+            <!-- Apple Pay & all other methods -->
+            <div class="tts-pay-option tts-pay-option-all">
+                <p class="tts-pay-option-name"><i class="fab fa-apple"></i> Apple Pay &amp; All Other Methods</p>
+                <div class="tts-pay-chips">
+                    <span class="tts-pay-chip"><i class="fab fa-apple"></i> Apple Pay</span>
+                    <span class="tts-pay-chip">Venmo</span>
+                    <span class="tts-pay-chip"><i class="fab fa-paypal"></i> PayPal</span>
+                    <span class="tts-pay-chip"><i class="fas fa-credit-card"></i> Card</span>
+                </div>
+                <img src="{% static ALL_PAYMENT_QR_STATIC_PATH|default:'img/zelle/allpayment.jpeg' %}"
+                     alt="Trinity Theological Seminary QR Code for Apple Pay, Venmo, PayPal and card payments"
+                     class="tts-pay-qr" loading="lazy">
+                <p class="tts-pay-qr-caption">Scan with your phone camera</p>
+                <div class="tts-pay-option-actions">
+                    {% if PAYPAL_PAYMENT_LINK %}
+                    <a href="{{ PAYPAL_PAYMENT_LINK }}" target="_blank" rel="noopener noreferrer" class="btn-paypal-link">
+                        <i class="fas fa-external-link-alt"></i> Open Pay Link
+                    </a>
+                    {% endif %}
+                    {% if PAYPAL_HOSTED_BUTTON_ID and PAYPAL_HOSTED_BUTTON_CLIENT_ID %}
+                    <div id="paypal-container-{{ PAYPAL_HOSTED_BUTTON_ID }}" class="paypal-hosted-container"></div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 3: upload -->
+    <div class="tts-pay-step">
+        <h4 class="tts-pay-step-title"><span class="tts-pay-step-num">3</span> Upload your payment screenshot</h4>
+        <form action="{{ zelle_form_action }}" method="POST" enctype="multipart/form-data" class="zelle-upload-form" id="{{ zelle_form_id|default:'zellePaymentForm' }}">
+            {% csrf_token %}
+            <div id="{{ zelle_hidden_items_id|default:'zelleHiddenItemKeys' }}"></div>
+
+            <div class="zelle-form-row">
+                <div class="zelle-form-group">
+                    <label for="{{ zelle_form_id|default:'zellePaymentForm' }}Method">
+                        Payment method used <span style="color:#dc2626;" aria-hidden="true">*</span>
+                    </label>
+                    <select id="{{ zelle_form_id|default:'zellePaymentForm' }}Method" name="proof_method" class="zelle-input zelle-select" required>
+                        <option value="" selected disabled>Select how you paid</option>
+                        {% for value, label in MANUAL_PROOF_METHOD_CHOICES %}
+                        <option value="{{ value }}">{{ label }}</option>
+                        {% empty %}
+                        <option value="zelle">Zelle</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="zelle-form-group">
+                    <label for="{{ zelle_ref_input_id|default:'zelleReferenceInput' }}">
+                        Sender name / confirmation # <span class="text-muted fw-normal">(optional)</span>
+                    </label>
+                    <input type="text"
+                           id="{{ zelle_ref_input_id|default:'zelleReferenceInput' }}"
+                           name="zelle_reference"
+                           class="zelle-input"
+                           maxlength="250"
+                           placeholder="e.g. John Smith or transaction ID">
+                </div>
+            </div>
+
+            <div class="zelle-form-group">
+                <label for="{{ zelle_file_input_id|default:'zelleScreenshotInput' }}">
+                    Payment screenshot <span style="color:#dc2626;" aria-hidden="true">*</span>
+                </label>
+                <input type="file"
+                       id="{{ zelle_file_input_id|default:'zelleScreenshotInput' }}"
+                       name="zelle_screenshot"
+                       class="zelle-file-input"
+                       accept=".jpg,.jpeg,.png,.webp,.pdf"
+                       required>
+                <span class="zelle-hint">JPG, PNG, WEBP or PDF &bull; max 10 MB &bull; make sure the amount and date are visible.</span>
+            </div>
+
+            <button type="submit" class="zelle-submit-btn">
+                <i class="fas fa-upload"></i> Submit Payment Screenshot
             </button>
-        </div>
+        </form>
     </div>
-
-    <form action="{{ zelle_form_action }}" method="POST" enctype="multipart/form-data" class="zelle-upload-form" id="{{ zelle_form_id|default:'zellePaymentForm' }}">
-        {% csrf_token %}
-        <div id="{{ zelle_hidden_items_id|default:'zelleHiddenItemKeys' }}"></div>
-
-        <div class="zelle-form-group">
-            <label for="{{ zelle_file_input_id|default:'zelleScreenshotInput' }}">
-                Upload Zelle Payment Screenshot <span style="color:#dc2626;" aria-hidden="true">*</span>
-            </label>
-            <input type="file"
-                   id="{{ zelle_file_input_id|default:'zelleScreenshotInput' }}"
-                   name="zelle_screenshot"
-                   class="zelle-file-input"
-                   accept=".jpg,.jpeg,.png,.webp,.pdf"
-                   required>
-            <span class="zelle-hint">Accepted: JPG, PNG, WEBP, or PDF (Max 10 MB).</span>
-        </div>
-
-        <div class="zelle-form-group">
-            <label for="{{ zelle_ref_input_id|default:'zelleReferenceInput' }}">
-                Zelle Sender Name / Confirmation Number (Optional)
-            </label>
-            <input type="text"
-                   id="{{ zelle_ref_input_id|default:'zelleReferenceInput' }}"
-                   name="zelle_reference"
-                   class="zelle-input"
-                   maxlength="250"
-                   placeholder="e.g. Sender Name or Zelle Confirmation #">
-        </div>
-
-        <button type="submit" class="zelle-submit-btn">
-            <i class="fas fa-upload"></i> Submit Zelle Payment Screenshot
-        </button>
-    </form>
-</div>
+</section>
 
 <script>
     if (typeof copyZelleRecipientId !== 'function') {
@@ -334,3 +617,29 @@
         }
     }
 </script>
+{% if PAYPAL_HOSTED_BUTTON_ID and PAYPAL_HOSTED_BUTTON_CLIENT_ID %}
+<script>
+    // PayPal hosted "Pay" button (Apple Pay / Venmo / PayPal / card). Loaded under its own
+    // namespace so it never clashes with the integrated PayPal checkout SDK on the same page.
+    (function () {
+        var buttonId = "{{ PAYPAL_HOSTED_BUTTON_ID|escapejs }}";
+        var container = document.getElementById('paypal-container-' + buttonId);
+        if (!container || window.__paypalHostedLoaded) return;
+        window.__paypalHostedLoaded = true;
+        var hide = function () { container.style.display = 'none'; };
+        var script = document.createElement('script');
+        script.src = "https://www.paypal.com/sdk/js?client-id={{ PAYPAL_HOSTED_BUTTON_CLIENT_ID|urlencode|escapejs }}&components=hosted-buttons&enable-funding=venmo&currency=USD";
+        script.setAttribute('data-namespace', 'paypalHosted');
+        script.async = true;
+        script.onload = function () {
+            try {
+                window.paypalHosted.HostedButtons({ hostedButtonId: buttonId })
+                    .render('#paypal-container-' + buttonId)
+                    .catch(hide);
+            } catch (e) { hide(); }
+        };
+        script.onerror = hide;
+        document.head.appendChild(script);
+    })();
+</script>
+{% endif %}

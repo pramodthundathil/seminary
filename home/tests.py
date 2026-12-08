@@ -1513,6 +1513,142 @@ class StudentPaymentLedgerTests(TestCase):
         self.assertEqual(self.student.get_balance_due(), 0.0)
         self.assertTrue(len(mail.outbox) >= 2)
 
+    @override_settings(PAYPAL_CLIENT_ID="test-client-id", PAYPAL_CLIENT_SECRET="test-client-secret")
+    def test_inactive_screen_shows_pending_student_pay_items_even_with_paid_adhoc_fees(self):
+        self.student.active = False
+        self.student.is_paid = True
+        self.student.save()
+
+        # Paid discounted ADMIN_FEE ($9000 - $3600 = $5400 paid)
+        Payments.objects.create(
+            student=self.student,
+            code="ADMIN_FEE",
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("5400.00"),
+            message="Graduation fee | Discount applied: 40% ($3600.00) (Original: $9000.00, Reason: Merit)",
+            is_paid=True,
+        )
+        # Paid $1 code=None + paid $1 STUDENT_PAY (must not mask unpaid items)
+        Payments.objects.create(
+            student=self.student,
+            code=None,
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("1.00"),
+            message="test",
+            is_paid=True,
+        )
+        Payments.objects.create(
+            student=self.student,
+            code="STUDENT_PAY",
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("1.00"),
+            message="Test | Paid via PayPal",
+            is_paid=True,
+        )
+        # Two pending STUDENT_PAY invoices ($1.00 each)
+        p_pending_1 = Payments.objects.create(
+            student=self.student,
+            code="STUDENT_PAY",
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("1.00"),
+            message="Pending Fee 1",
+            is_paid=False,
+        )
+        p_pending_2 = Payments.objects.create(
+            student=self.student,
+            code="STUDENT_PAY",
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("1.00"),
+            message="Pending Fee 2",
+            is_paid=False,
+        )
+
+        summary = self.student.get_financial_summary()
+        self.assertEqual(summary["other_fees_total"], 4.0)
+        self.assertEqual(summary["total_fee_expected"], 9004.0)
+        self.assertEqual(summary["total_paid"], 5402.0)
+        self.assertEqual(summary["balance_due"], 2.0)
+        self.assertEqual(len(summary["outstanding_items"]), 2)
+
+        # Admin detail view and inactive screen both report $2.00 due and both pending items
+        self.client.force_login(self.admin_user)
+        admin_res = self.client.get(reverse("student_detail", args=[self.student.id]))
+        self.assertEqual(admin_res.status_code, 200)
+        self.assertEqual(admin_res.context["balance_due"], 2.0)
+
+        self.client.force_login(self.student_user)
+        inactive_res = self.client.get(reverse("student_inactive"))
+        self.assertEqual(inactive_res.status_code, 200)
+        self.assertEqual(inactive_res.context["balance_due"], 2.0)
+        self.assertContains(inactive_res, "Pending Payment Details")
+        self.assertContains(inactive_res, "Balance Due: $2.00")
+        self.assertContains(inactive_res, "paypal-button-container")
+        self.assertContains(inactive_res, f'value="payment:{p_pending_1.id}"')
+        self.assertContains(inactive_res, f'value="payment:{p_pending_2.id}"')
+        self.assertNotContains(inactive_res, "All Fees Paid")
+
+    def test_confirm_payment_handles_missing_and_present_paypal_config(self):
+        pay = Payments.objects.create(
+            student=self.student,
+            code="STUDENT_PAY",
+            name="Pramod Test",
+            email=self.student.email,
+            person_group="student",
+            amount=Decimal("10.00"),
+            message="Test payment",
+            is_paid=False,
+        )
+        session = self.client.session
+        session["payment_temp"] = {
+            "id": pay.id,
+            "name": "Pramod Test",
+            "email": self.student.email,
+            "phone": "1234567890",
+            "group": "student",
+            "student_name": "Pramod Test",
+            "amount": "10.00",
+            "message": "Test payment",
+        }
+        session.save()
+
+        # Missing client ID: guest checkout shows clear unavailable message instead of blank PayPal box
+        with override_settings(PAYPAL_CLIENT_ID="", PAYPAL_CLIENT_SECRET="secret"):
+            res_guest_unconf = self.client.get(reverse("student_confirm_payment"))
+            self.assertEqual(res_guest_unconf.status_code, 200)
+            self.assertFalse(res_guest_unconf.context["paypal_configured"])
+            self.assertContains(res_guest_unconf, "Online PayPal checkout is currently unavailable")
+            # Integrated checkout SDK is not loaded (the separate hosted "Pay" button may still be present)
+            self.assertNotContains(res_guest_unconf, "intent=capture&components=buttons")
+            self.assertContains(res_guest_unconf, "components=hosted-buttons")
+
+        # Present client ID & secret: renders PayPal button container and SDK script
+        with override_settings(PAYPAL_CLIENT_ID="test-client-id", PAYPAL_CLIENT_SECRET="test-secret"):
+            res_guest_conf = self.client.get(reverse("student_confirm_payment"))
+            self.assertEqual(res_guest_conf.status_code, 200)
+            self.assertTrue(res_guest_conf.context["paypal_configured"])
+            self.assertContains(res_guest_conf, 'id="paypal-button-container"')
+            self.assertContains(res_guest_conf, "client-id=test-client-id")
+
+            # Student portal checkout also passes paypal_configured=True
+            self.student.active = True
+            self.student.is_paid = True
+            self.student.save()
+            self.client.force_login(self.student_user)
+            res_stu_conf = self.client.get(reverse("student_confirm_payment"))
+            self.assertEqual(res_stu_conf.status_code, 200)
+            self.assertTrue(res_stu_conf.context["paypal_configured"])
+            self.assertContains(res_stu_conf, "client-id=test-client-id")
+
     @override_settings(
         PAYPAL_CLIENT_ID="live-id",
         PAYPAL_CLIENT_SECRET="live-secret",
@@ -2294,7 +2430,13 @@ class ZellePaymentTests(TestCase):
         self.client.force_login(self.student_user)
         inactive_res = self.client.get(reverse("student_inactive"))
         self.assertEqual(inactive_res.status_code, 200)
-        self.assertContains(inactive_res, "Pay with Zelle")
+        self.assertContains(inactive_res, "Option 2 &middot; QR Code / Pay Link")
+        self.assertContains(inactive_res, "Option 1 &middot; Instant")
+        self.assertContains(inactive_res, "No screenshot upload is needed.")
+        self.assertContains(inactive_res, "must upload a screenshot")
+        self.assertContains(inactive_res, "img/zelle/allpayment.jpeg")
+        self.assertContains(inactive_res, "https://www.paypal.com/ncp/payment/Z7R9L2LC4DWKS")
+        self.assertContains(inactive_res, 'name="proof_method"')
         self.assertContains(inactive_res, "trinitytheologicalseminary@gmail.com")
         self.assertContains(inactive_res, "img/zelle/zelle.jpeg")
 
@@ -2329,7 +2471,7 @@ class ZellePaymentTests(TestCase):
         self.assertEqual(self.reg_payment.zelle_reference, "ZELLE-CONF-9988")
         self.assertTrue(bool(self.reg_payment.zelle_screenshot))
         self.assertIsNotNone(self.reg_payment.zelle_submitted_at)
-        self.assertContains(ok_res, "Zelle Verification Pending")
+        self.assertContains(ok_res, "Payment Verification Pending")
         self.assertContains(ok_res, self.reg_payment.get_zelle_screenshot_url)
 
         # Admin email notification sent
@@ -2374,7 +2516,7 @@ class ZellePaymentTests(TestCase):
 
         reg_get = self.client.get(reverse("registration_payment"))
         self.assertEqual(reg_get.status_code, 200)
-        self.assertContains(reg_get, "Pay with Zelle")
+        self.assertContains(reg_get, "Option 2 &middot; QR Code / Pay Link")
         self.assertContains(reg_get, "trinitytheologicalseminary@gmail.com")
         self.assertContains(reg_get, "img/zelle/zelle.jpeg")
 
@@ -2410,7 +2552,7 @@ class ZellePaymentTests(TestCase):
         self.client.force_login(self.student_user)
         repay_res = self.client.get(reverse("student_repay_invoice", args=[inv.id]), follow=True)
         self.assertEqual(repay_res.status_code, 200)
-        self.assertContains(repay_res, "Pay with Zelle")
+        self.assertContains(repay_res, "Option 2 &middot; QR Code / Pay Link")
         self.assertContains(repay_res, "img/zelle/zelle.jpeg")
 
         mail.outbox = []
@@ -2430,8 +2572,70 @@ class ZellePaymentTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("INV-ZELLE-202", mail.outbox[0].body)
 
+    def test_apple_pay_proof_upload_and_admin_offline_method(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
 
-@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+        self.client.force_login(self.student_user)
+
+        # Invalid method is rejected and nothing is attached
+        bad = self.client.post(
+            reverse("inactive_submit_zelle"),
+            {
+                "item_keys": [f"payment:{self.reg_payment.id}"],
+                "proof_method": "bitcoin",
+                "zelle_screenshot": SimpleUploadedFile("r.png", b"\x89PNG\r\n\x1a\n", content_type="image/png"),
+            },
+            follow=True,
+        )
+        self.assertEqual(bad.status_code, 200)
+        self.reg_payment.refresh_from_db()
+        self.assertFalse(bool(self.reg_payment.zelle_screenshot))
+
+        mail.outbox = []
+        ok = self.client.post(
+            reverse("inactive_submit_zelle"),
+            {
+                "item_keys": [f"payment:{self.reg_payment.id}"],
+                "proof_method": "apple_pay",
+                "zelle_reference": "APPLE-777",
+                "zelle_screenshot": SimpleUploadedFile("apple.png", b"\x89PNG\r\n\x1a\n", content_type="image/png"),
+            },
+            follow=True,
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.reg_payment.refresh_from_db()
+        self.assertEqual(self.reg_payment.payment_method, "apple_pay")
+        self.assertEqual(self.reg_payment.payment_method_label, "Apple Pay")
+        self.assertTrue(self.reg_payment.is_proof_pending)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Apple Pay Payment Screenshot Submitted", mail.outbox[0].subject)
+        self.assertNotIn("Zelle Recipient ID", mail.outbox[0].body)
+
+        self.client.force_login(self.admin_user)
+        admin_res = self.client.get(reverse("student_detail", args=[self.student.id]))
+        self.assertContains(admin_res, "Apple Pay Verification Pending")
+        self.assertContains(admin_res, "View Apple Pay Screenshot")
+        self.assertContains(admin_res, 'name="payment_method"')
+
+        # Admin logs the payment offline, recording the method
+        self.client.post(
+            reverse("manual_mark_paid", args=[self.student.id]),
+            {
+                "payment_items": [f"payment:{self.reg_payment.id}"],
+                "payment_method": "venmo",
+                "payment_note": "Venmo verified",
+            },
+        )
+        self.reg_payment.refresh_from_db()
+        self.assertTrue(self.reg_payment.is_paid)
+        self.assertEqual(self.reg_payment.payment_method, "venmo")
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    PAYPAL_CLIENT_ID="test-client-id",
+    PAYPAL_CLIENT_SECRET="test-client-secret",
+)
 class GuestMakePaymentTests(TestCase):
     def setUp(self):
         import tempfile
@@ -2479,7 +2683,7 @@ class GuestMakePaymentTests(TestCase):
         # Must NOT redirect to signin; must show guest checkout with PayPal and Zelle
         self.assertContains(res_post, "Complete Your Payment")
         self.assertContains(res_post, "paypal-button-container")
-        self.assertContains(res_post, "Pay with Zelle")
+        self.assertContains(res_post, "Option 2 &middot; QR Code / Pay Link")
         self.assertContains(res_post, "trinitytheologicalseminary@gmail.com")
         self.assertContains(res_post, "img/zelle/zelle.jpeg")
 
@@ -2578,3 +2782,83 @@ class GuestMakePaymentTests(TestCase):
         self.assertEqual(mark_res.status_code, 200)
         zelle_payment.refresh_from_db()
         self.assertTrue(zelle_payment.is_paid)
+
+
+class PayPalLiveConfigAndLoggingTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_live_base_url_and_api_request_logging_never_leaks_secrets(self):
+        from home.paypal_utils import (
+            capture_and_verify_paypal_order,
+            create_paypal_order_api,
+            get_paypal_api_config,
+        )
+
+        secret_val = "super-secret-live-paypal-credential"
+        with override_settings(
+            PAYPAL_CLIENT_ID="live-client-id-123",
+            PAYPAL_CLIENT_SECRET=secret_val,
+            PAYPAL_MODE="live",
+            PAYPAL_BASE_URL="https://api-m.paypal.com",
+            PAYPAL_API_BASE="https://api-m.paypal.com",
+        ):
+            api_base, client_id, client_secret = get_paypal_api_config()
+            self.assertEqual(api_base, "https://api-m.paypal.com")
+            self.assertEqual(client_id, "live-client-id-123")
+            self.assertEqual(client_secret, secret_val)
+
+            fake = FakePayPal()
+            with fake.patch(), self.assertLogs("payment", level="INFO") as cm:
+                ok, order_id, _ = create_paypal_order_api(
+                    Decimal("25.00"),
+                    reference_id="REF-LIVE-1",
+                    custom_id="payment:999",
+                    description="Live Test Order",
+                )
+                self.assertTrue(ok)
+                cap_ok, cap_id, _, _ = capture_and_verify_paypal_order(
+                    order_id=order_id,
+                    expected_amount_decimal=Decimal("25.00"),
+                    expected_currency="USD",
+                    expected_custom_id="payment:999",
+                )
+                self.assertTrue(cap_ok)
+                self.assertEqual(cap_id, f"CAP-{order_id}")
+
+            # Verify OAuth token, create order, get order, and capture all hit live PayPal host
+            self.assertTrue(any(c[1] == "https://api-m.paypal.com/v1/oauth2/token" for c in fake.calls))
+            self.assertTrue(all(c[1].startswith("https://api-m.paypal.com/") for c in fake.calls))
+
+            joined_logs = "\n".join(cm.output)
+            self.assertIn("[PAYPAL_API_REQUEST]", joined_logs)
+            self.assertIn("[PAYPAL_API_RESPONSE]", joined_logs)
+            self.assertIn("hostname=api-m.paypal.com", joined_logs)
+            self.assertIn("endpoint=https://api-m.paypal.com/v1/oauth2/token", joined_logs)
+            self.assertIn("endpoint=https://api-m.paypal.com/v2/checkout/orders", joined_logs)
+            self.assertIn(f"order_id={order_id}", joined_logs)
+            self.assertNotIn(secret_val, joined_logs)
+            self.assertNotIn("tok_test", joined_logs)
+
+    def test_paypal_base_url_fallback_supports_sandbox_when_explicitly_set(self):
+        from home.paypal_utils import get_paypal_api_config
+
+        with override_settings(
+            PAYPAL_CLIENT_ID="sb-id",
+            PAYPAL_CLIENT_SECRET="sb-secret",
+            PAYPAL_MODE="sandbox",
+            PAYPAL_API_BASE="",
+            PAYPAL_BASE_URL="",
+        ):
+            api_base, _, _ = get_paypal_api_config()
+            self.assertEqual(api_base, "https://api-m.sandbox.paypal.com")
+
+        with override_settings(
+            PAYPAL_CLIENT_ID="live-id",
+            PAYPAL_CLIENT_SECRET="live-secret",
+            PAYPAL_MODE="live",
+            PAYPAL_API_BASE="",
+            PAYPAL_BASE_URL="https://api-m.paypal.com",
+        ):
+            api_base, _, _ = get_paypal_api_config()
+            self.assertEqual(api_base, "https://api-m.paypal.com")

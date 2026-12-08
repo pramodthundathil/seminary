@@ -931,6 +931,25 @@ class PasswordResets(models.Model):
 class Payments(models.Model):
     ZELLE_ID = "trinitytheologicalseminary@gmail.com"
     ZELLE_QR_STATIC_PATH = "img/zelle/zelle.jpeg"
+    # Second QR: PayPal-hosted page supporting Apple Pay, Venmo, PayPal & cards.
+    ALL_PAYMENT_QR_STATIC_PATH = "img/zelle/allpayment.jpeg"
+    # Manual (non-integrated) methods paid via QR / link, verified by uploaded screenshot.
+    MANUAL_PROOF_METHOD_CHOICES = (
+        ("zelle", "Zelle"),
+        ("apple_pay", "Apple Pay"),
+        ("venmo", "Venmo"),
+        ("paypal_link", "PayPal (QR / Pay Link)"),
+        ("card", "Debit / Credit Card (QR / Pay Link)"),
+        ("other", "Other"),
+    )
+    # Methods an admin can record when logging an offline payment.
+    ADMIN_OFFLINE_METHOD_CHOICES = MANUAL_PROOF_METHOD_CHOICES[:-1] + (
+        ("cash", "Cash"),
+        ("check", "Check"),
+        ("bank_transfer", "Bank Transfer"),
+        ("other", "Other"),
+    )
+    PAYMENT_METHOD_LABELS = dict(ADMIN_OFFLINE_METHOD_CHOICES, paypal="PayPal")
     ALLOWED_ZELLE_SCREENSHOT_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".pdf")
     MAX_ZELLE_SCREENSHOT_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 
@@ -961,6 +980,37 @@ class Payments(models.Model):
     def __str__(self):
         return f"{self.code or ''} - {self.amount or 0}"
 
+    @classmethod
+    def manual_payment_context(cls):
+        """Template context shared by every checkout page showing the QR / pay-link / proof-upload panel."""
+        from django.conf import settings
+        return {
+            "ZELLE_ID": cls.ZELLE_ID,
+            "ZELLE_QR_STATIC_PATH": cls.ZELLE_QR_STATIC_PATH,
+            "ALL_PAYMENT_QR_STATIC_PATH": cls.ALL_PAYMENT_QR_STATIC_PATH,
+            "PAYPAL_PAYMENT_LINK": getattr(settings, "PAYPAL_PAYMENT_LINK", ""),
+            "PAYPAL_HOSTED_BUTTON_ID": getattr(settings, "PAYPAL_HOSTED_BUTTON_ID", ""),
+            "PAYPAL_HOSTED_BUTTON_CLIENT_ID": getattr(settings, "PAYPAL_HOSTED_BUTTON_CLIENT_ID", ""),
+            "MANUAL_PROOF_METHOD_CHOICES": cls.MANUAL_PROOF_METHOD_CHOICES,
+        }
+
+    @property
+    def payment_method_label(self):
+        method = (self.payment_method or "").strip()
+        if not method:
+            return "Standard"
+        return self.PAYMENT_METHOD_LABELS.get(method, method.replace("_", " ").title())
+
+    @property
+    def uses_manual_proof(self):
+        """True for QR / pay-link payments (Zelle, Apple Pay, ...) whose proof is an uploaded screenshot."""
+        manual = {k for k, _ in self.MANUAL_PROOF_METHOD_CHOICES}
+        return self.payment_method in manual or bool(self.zelle_screenshot)
+
+    @property
+    def is_proof_pending(self):
+        return not self.is_paid and bool(self.zelle_screenshot)
+
     @property
     def get_zelle_screenshot_url(self):
         val = getattr(self, "zelle_screenshot", None)
@@ -977,16 +1027,19 @@ class Payments(models.Model):
         return base_url + clean_path
 
     @classmethod
-    def attach_zelle_proof(cls, payments_list, screenshot_file, zelle_reference=""):
-        """Validate and attach a single uploaded Zelle screenshot to one or more unpaid Payments."""
+    def attach_zelle_proof(cls, payments_list, screenshot_file, zelle_reference="", method="zelle"):
+        """Validate and attach one uploaded payment screenshot (Zelle, Apple Pay, ...) to one or more unpaid Payments."""
         import os
         from django.core.files.storage import default_storage
         from django.utils.crypto import get_random_string
 
         if not payments_list:
             return False, "No pending payment items were selected."
+        method = (method or "zelle").strip()
+        if method not in {k for k, _ in cls.MANUAL_PROOF_METHOD_CHOICES}:
+            return False, "Please select a valid payment method for your screenshot."
         if not screenshot_file:
-            return False, "Please upload a screenshot of your Zelle payment."
+            return False, "Please upload a screenshot of your payment."
 
         orig_name = os.path.basename(getattr(screenshot_file, "name", "") or "")
         ext = os.path.splitext(orig_name)[1].lower()
@@ -1007,7 +1060,7 @@ class Payments(models.Model):
         now = timezone.now()
         cleaned_ref = (zelle_reference or "").strip()[:250] or None
         for payment in payments_list:
-            payment.payment_method = "zelle"
+            payment.payment_method = method
             payment.zelle_screenshot = saved_path
             if cleaned_ref:
                 payment.zelle_reference = cleaned_ref
@@ -1625,12 +1678,20 @@ class Students(models.Model):
         )
 
         course_fee = self.get_course_fee_at_registration()
+        p_reg = self.get_registration_payment()
+        accounted_payment_ids = set()
+        if p_reg:
+            course_fee_val = float(self.course_applied.fees or 0) if self.course_applied else 0.0
+            msg = p_reg.message or ""
+            is_adjusted = ("Discount applied:" in msg) or ("Added $" in msg)
+            if not (p_reg.code is None and course_fee_val <= 0 and not is_adjusted):
+                accounted_payment_ids.add(p_reg.id)
 
-        # Map subject & retest payments (prefer paid or newest)
+        # Map subject & retest payments (prefer paid or newest); exclude ad-hoc STUDENT_PAY
         subject_payments = {}
         retest_payments = {}
         for p in payments:
-            if p.subjects_id_id:
+            if p.subjects_id_id and p.code != 'STUDENT_PAY':
                 existing = subject_payments.get(p.subjects_id_id)
                 if not existing or (p.is_paid and not existing.is_paid):
                     subject_payments[p.subjects_id_id] = p
@@ -1645,6 +1706,7 @@ class Students(models.Model):
                 continue
             p_sub = subject_payments.get(ss.subject_id)
             if p_sub:
+                accounted_payment_ids.add(p_sub.id)
                 subject_fees_total += self.get_payment_original_amount(p_sub)
             else:
                 subject_fees_total += float(ss.subject.fees or 0)
@@ -1653,14 +1715,23 @@ class Students(models.Model):
         for se in retest_exams:
             p_ret = retest_payments.get(f"RETEST-{se.id}")
             if p_ret:
+                accounted_payment_ids.add(p_ret.id)
                 retest_fees_total += self.get_payment_original_amount(p_ret)
             else:
                 retest_fees_total += float(se.retest_fee or 0)
 
-        admin_fees_total = sum(
-            self.get_payment_original_amount(p) for p in payments if p.code == "ADMIN_FEE"
-        )
-        total_fee_expected = course_fee + subject_fees_total + retest_fees_total + admin_fees_total
+        admin_fees_total = 0.0
+        for p in payments:
+            if p.code == "ADMIN_FEE":
+                accounted_payment_ids.add(p.id)
+                admin_fees_total += self.get_payment_original_amount(p)
+
+        other_fees_total = 0.0
+        for p in payments:
+            if p.id not in accounted_payment_ids:
+                other_fees_total += self.get_payment_original_amount(p)
+
+        total_fee_expected = course_fee + subject_fees_total + retest_fees_total + admin_fees_total + other_fees_total
         discount = self.get_discount()
         total_paid = sum(float(p.amount or 0) for p in payments if p.is_paid)
         balance_due = max(0.0, total_fee_expected - discount - total_paid)
@@ -1681,6 +1752,10 @@ class Students(models.Model):
                     category = "Retest Exam"
                     short_msg = (p.message or "Retest Fee").split(" | ")[0][:50]
                     label = f"Retest: {short_msg}"
+                elif p.code == "STUDENT_PAY":
+                    category = "Direct / Online Payment"
+                    short_msg = (p.message or "Online Payment").split(" | ")[0][:50]
+                    label = f"Payment: {short_msg}"
                 else:
                     category = "Program / General Fee"
                     label = f"Program Fee ({p.code or 'REG'})"
@@ -1752,6 +1827,7 @@ class Students(models.Model):
             'subject_fees_total': subject_fees_total,
             'retest_fees_total': retest_fees_total,
             'admin_fees_total': admin_fees_total,
+            'other_fees_total': other_fees_total,
             'total_fee_expected': total_fee_expected,
             'discount': discount,
             'total_paid': total_paid,

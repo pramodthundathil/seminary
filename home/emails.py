@@ -427,6 +427,9 @@ def notify_admin_zelle_payment_submitted(
         or "N/A"
     )
 
+    method_label = getattr(primary, "payment_method_label", None) or "Zelle"
+    is_zelle = getattr(primary, "payment_method", "zelle") in (None, "", "zelle")
+
     item_labels = []
     for p in payments:
         label = (p.message or p.code or f"Payment #{p.id}").split(" | ")[0][:60]
@@ -435,16 +438,19 @@ def notify_admin_zelle_payment_submitted(
     rows.extend([
         ("Payer Name", actor_name),
         ("Payer Email", actor_email),
-        ("Payment Method", "Zelle (Verification Pending)"),
-        ("Zelle Recipient ID", "trinitytheologicalseminary@gmail.com"),
+        ("Payment Method", f"{method_label} (Verification Pending)"),
+    ])
+    if is_zelle:
+        rows.append(("Zelle Recipient ID", "trinitytheologicalseminary@gmail.com"))
+    rows.extend([
         ("Total Amount Submitted", amount_str),
         ("Invoice Item(s)", "; ".join(item_labels) if item_labels else "N/A"),
     ])
     if zelle_reference:
-        rows.append(("Zelle Reference / Note", zelle_reference))
+        rows.append((f"{method_label} Reference / Note", zelle_reference))
     resolved_screenshot = screenshot_url or (primary.get_zelle_screenshot_url if primary else "")
     if resolved_screenshot:
-        rows.append(("Zelle Screenshot", build_site_url(resolved_screenshot)))
+        rows.append((f"{method_label} Screenshot", build_site_url(resolved_screenshot)))
     rows.append(("Submitted At", format_timestamp()))
 
     if resolved_student and getattr(resolved_student, "id", None):
@@ -458,13 +464,13 @@ def notify_admin_zelle_payment_submitted(
         action_label = "Open Payments"
 
     return send_admin_notification(
-        subject=f"Zelle Payment Screenshot Submitted: {actor_name} ({amount_str})",
-        title="Zelle Payment Proof Received",
-        summary=f"{actor_name} uploaded a Zelle payment screenshot for {amount_str}. Please review the proof in the payment ledger and mark the invoice paid once verified.",
+        subject=f"{method_label} Payment Screenshot Submitted: {actor_name} ({amount_str})",
+        title=f"{method_label} Payment Proof Received",
+        summary=f"{actor_name} uploaded a {method_label} payment screenshot for {amount_str}. Please review the proof in the payment ledger and mark the invoice paid once verified.",
         details=rows,
         action_path=action_path,
         action_label=action_label,
-        category="Zelle Payment Verification",
+        category="Manual Payment Verification",
     )
 
 

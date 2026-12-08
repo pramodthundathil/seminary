@@ -1,118 +1,510 @@
 {% extends 'admin/index.html' %}
-{% load admin_tags %}
+{% load admin_tags custom_filters %}
 {% block content %}
 
-<div class="gallery-container">
-    <div class="page-header">
-        <h1>Subject Details</h1>
-        <div>
-            {% if request.user|has_permission:'edit-subjects' %}
-            <a href="{% url 'subjects_edit' subject.id %}" class="btn btn-primary">
-                <i class="fas fa-edit"></i> Edit
-            </a>
-            {% endif %}
-            <a href="{% url 'subjects_list' %}" class="btn btn-secondary">
-                <i class="fas fa-arrow-left"></i> Back to List
-            </a>
+<style>
+    .sv-wrap { max-width: 1200px; margin: 0 auto; padding: 4px 0 40px; }
+
+    /* ---------- Hero ---------- */
+    .sv-hero {
+        position: relative; overflow: hidden;
+        background: linear-gradient(135deg, #1B2845 0%, #23395d 55%, #0e7c86 100%);
+        color: #fff; border-radius: 18px; padding: 28px 30px;
+        box-shadow: 0 10px 30px rgba(27, 40, 69, .25);
+    }
+    .sv-hero::after {
+        content: ""; position: absolute; right: -60px; top: -60px;
+        width: 240px; height: 240px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(0,206,209,.35), transparent 70%);
+    }
+    .sv-hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; position: relative; z-index: 1; }
+    .sv-code { display: inline-block; background: rgba(0,206,209,.18); color: #7ff3f5; border: 1px solid rgba(0,206,209,.4);
+               padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .5px; }
+    .sv-title { font-size: 28px; font-weight: 700; margin: 10px 0 6px; color: #fff; }
+    .sv-sub { color: rgba(255,255,255,.75); font-size: 14px; display: flex; gap: 18px; flex-wrap: wrap; }
+    .sv-sub i { color: #00CED1; margin-right: 6px; }
+    .sv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .sv-btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 10px;
+              font-size: 14px; font-weight: 600; text-decoration: none; transition: all .2s; border: 1px solid transparent; }
+    .sv-btn-light { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.25); }
+    .sv-btn-light:hover { background: rgba(255,255,255,.22); color: #fff; }
+    .sv-btn-primary { background: #00CED1; color: #1B2845; }
+    .sv-btn-primary:hover { background: #22e3e6; color: #1B2845; }
+    .sv-btn-danger { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+    .sv-btn-danger:hover { background: #fecaca; color: #991b1b; }
+
+    .sv-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 22px; position: relative; z-index: 1; }
+    .sv-meta-item { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 12px 14px; }
+    .sv-meta-label { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: rgba(255,255,255,.6); }
+    .sv-meta-value { font-size: 17px; font-weight: 700; margin-top: 3px; color: #fff; }
+    .sv-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .sv-pill-on { background: #d1fae5; color: #047857; }
+    .sv-pill-off { background: #fee2e2; color: #b91c1c; }
+    .sv-pill-warn { background: #fef3c7; color: #b45309; }
+    .sv-pill-info { background: #e0f2fe; color: #0369a1; }
+    .sv-pill-gray { background: #f1f5f9; color: #475569; }
+
+    /* ---------- Stat cards ---------- */
+    .sv-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 22px 0; }
+    .sv-stat { background: #fff; border-radius: 14px; padding: 16px; display: flex; align-items: center; gap: 14px;
+               box-shadow: 0 2px 10px rgba(15,23,42,.06); border: 1px solid #eef2f7; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+    .sv-stat:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15,23,42,.1); }
+    .sv-stat-icon { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 19px; flex-shrink: 0; }
+    .sv-stat-num { font-size: 24px; font-weight: 800; color: #1E293B; line-height: 1; }
+    .sv-stat-lbl { font-size: 13px; color: #64748B; margin-top: 4px; }
+    .c-mat { background: #ede9fe; color: #7c3aed; }
+    .c-rec { background: #fee2e2; color: #dc2626; }
+    .c-asg { background: #fef3c7; color: #d97706; }
+    .c-exm { background: #dbeafe; color: #2563eb; }
+    .c-ins { background: #d1fae5; color: #059669; }
+    .c-stu { background: #e0f7f7; color: #0e7c86; }
+
+    /* ---------- Tabs ---------- */
+    .sv-card { background: #fff; border-radius: 16px; box-shadow: 0 2px 12px rgba(15,23,42,.06); border: 1px solid #eef2f7; overflow: hidden; }
+    .sv-tabs { display: flex; gap: 4px; padding: 8px 10px 0; border-bottom: 1px solid #eef2f7; overflow-x: auto; background: #fafbfd; }
+    .sv-tab { background: none; border: none; padding: 12px 16px; font-size: 14px; font-weight: 600; color: #64748B;
+              border-bottom: 3px solid transparent; white-space: nowrap; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+    .sv-tab:hover { color: #1B2845; }
+    .sv-tab.active { color: #0e7c86; border-bottom-color: #00CED1; }
+    .sv-tab .cnt { background: #eef2f7; color: #475569; border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+    .sv-tab.active .cnt { background: #00CED1; color: #fff; }
+    .sv-panel { display: none; padding: 20px; }
+    .sv-panel.active { display: block; animation: svFade .25s ease; }
+    @keyframes svFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+    .sv-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+    .sv-panel-head h3 { font-size: 17px; font-weight: 700; color: #1E293B; margin: 0; }
+    .sv-search { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px 8px 34px; font-size: 14px; min-width: 220px;
+                 background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='%2394a3b8' viewBox='0 0 16 16'%3E%3Cpath d='M11.7 10.3a6.5 6.5 0 1 0-1.4 1.4l3.9 3.9 1.4-1.4-3.9-3.9zM6.5 11a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z'/%3E%3C/svg%3E") no-repeat 12px center; }
+    .sv-search:focus { outline: none; border-color: #00CED1; box-shadow: 0 0 0 3px rgba(0,206,209,.15); }
+
+    /* ---------- Item cards ---------- */
+    .sv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .sv-item { border: 1px solid #eef2f7; border-radius: 14px; overflow: hidden; background: #fff; display: flex; flex-direction: column;
+               transition: box-shadow .15s, transform .15s; }
+    .sv-item:hover { box-shadow: 0 10px 24px rgba(15,23,42,.08); transform: translateY(-2px); }
+    .sv-thumb { height: 140px; background: linear-gradient(135deg, #1B2845, #0e7c86); position: relative; display: grid; place-items: center; color: rgba(255,255,255,.85); font-size: 38px; }
+    .sv-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .sv-thumb .play { position: relative; z-index: 1; width: 52px; height: 52px; border-radius: 50%; background: rgba(0,0,0,.45);
+                      display: grid; place-items: center; font-size: 18px; color: #fff; backdrop-filter: blur(3px); }
+    .sv-thumb .tag { position: absolute; top: 10px; left: 10px; z-index: 1; font-size: 11px; font-weight: 700; padding: 3px 9px;
+                     border-radius: 999px; background: rgba(255,255,255,.92); color: #1B2845; text-transform: uppercase; }
+    .sv-item-body { padding: 14px 16px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    .sv-item-title { font-weight: 700; color: #1E293B; font-size: 15px; line-height: 1.35; }
+    .sv-item-desc { font-size: 13px; color: #64748B; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .sv-item-meta { font-size: 12px; color: #94a3b8; margin-top: auto; display: flex; gap: 12px; flex-wrap: wrap; padding-top: 6px; }
+    .sv-item-foot { border-top: 1px solid #f1f5f9; padding: 10px 16px; display: flex; gap: 8px; justify-content: flex-end; background: #fcfdfe; }
+    .sv-link { font-size: 13px; font-weight: 600; text-decoration: none; padding: 5px 10px; border-radius: 8px; color: #0e7c86; background: #e0f7f7; }
+    .sv-link:hover { background: #c6f0f0; color: #0b5f66; }
+    .sv-link.alt { color: #475569; background: #f1f5f9; }
+    .sv-link.alt:hover { background: #e2e8f0; }
+
+    .sv-doc-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; flex-shrink: 0; }
+    .sv-row-head { display: flex; gap: 12px; align-items: flex-start; }
+
+    /* ---------- Tables ---------- */
+    .sv-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+    .sv-table th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: #64748B;
+                   background: #f8fafc; padding: 11px 14px; border-bottom: 1px solid #eef2f7; }
+    .sv-table td { padding: 12px 14px; border-bottom: 1px solid #f1f5f9; color: #1E293B; vertical-align: middle; }
+    .sv-table tr:hover td { background: #fafcff; }
+    .sv-table-wrap { overflow-x: auto; border: 1px solid #eef2f7; border-radius: 12px; }
+
+    .sv-avatar { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff;
+                 background: linear-gradient(135deg, #00CED1, #1B2845); flex-shrink: 0; overflow: hidden; font-size: 14px; }
+    .sv-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .sv-person { display: flex; align-items: center; gap: 12px; }
+
+    .sv-empty { text-align: center; padding: 50px 20px; color: #94a3b8; }
+    .sv-empty i { font-size: 42px; margin-bottom: 12px; opacity: .6; }
+    .sv-empty h4 { color: #475569; font-size: 16px; margin-bottom: 4px; }
+
+    .sv-audit { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 22px; }
+    .sv-audit div { background: #fff; border: 1px solid #eef2f7; border-radius: 12px; padding: 12px 14px; font-size: 13px; color: #64748B; }
+    .sv-audit strong { display: block; color: #1E293B; font-size: 14px; margin-top: 2px; }
+
+    @media (max-width: 640px) {
+        .sv-hero { padding: 20px; }
+        .sv-title { font-size: 22px; }
+        .sv-search { min-width: 0; width: 100%; }
+        .sv-panel { padding: 14px; }
+    }
+</style>
+
+<div class="gallery-container sv-wrap">
+
+    <!-- ===== Hero ===== -->
+    <div class="sv-hero">
+        <div class="sv-hero-top">
+            <div>
+                <span class="sv-code"><i class="fas fa-hashtag"></i> {{ subject.subject_code }}</span>
+                <h1 class="sv-title">{{ subject.subject_name }}</h1>
+                <div class="sv-sub">
+                    {% if subject.branches %}
+                    <span><i class="fas fa-code-branch"></i><a href="{% url 'branches_view' subject.branches.id %}" style="color:inherit;">{{ subject.branches.branch_name }}</a></span>
+                    {% endif %}
+                    <span><i class="fas fa-fingerprint"></i>ID {{ subject.id }}</span>
+                </div>
+            </div>
+            <div class="sv-actions">
+                <a href="{% url 'subjects_list' %}" class="sv-btn sv-btn-light"><i class="fas fa-arrow-left"></i> Back</a>
+                {% if request.user|has_permission:'edit-subjects' %}
+                <a href="{% url 'subjects_edit' subject.id %}" class="sv-btn sv-btn-primary"><i class="fas fa-edit"></i> Edit</a>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="sv-meta">
+            <div class="sv-meta-item">
+                <div class="sv-meta-label">Status</div>
+                <div class="sv-meta-value">
+                    {% if subject.status %}<span class="sv-pill sv-pill-on">Active</span>{% else %}<span class="sv-pill sv-pill-off">Inactive</span>{% endif %}
+                </div>
+            </div>
+            <div class="sv-meta-item">
+                <div class="sv-meta-label">Fees</div>
+                <div class="sv-meta-value">{% if subject.fees %}${{ subject.fees|floatformat:2 }}{% else %}—{% endif %}</div>
+            </div>
+            <div class="sv-meta-item">
+                <div class="sv-meta-label">Class Hours</div>
+                <div class="sv-meta-value">{{ subject.class_hours|floatformat:"-2" }}</div>
+            </div>
+            <div class="sv-meta-item">
+                <div class="sv-meta-label">Required Exams</div>
+                <div class="sv-meta-value">{{ subject.no_of_exams }}</div>
+            </div>
         </div>
     </div>
 
-    <div class="table-container" style="max-width:900px;margin:0 auto;">
-        
-        <div class="detail-grid">
-            <div class="detail-item">
-                <div class="detail-label">ID</div>
-                <div class="detail-value">{{ subject.id }}</div>
-            </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Subject Code</div>
-                <div class="detail-value">{{ subject.subject_code }}</div>
-            </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Subject Name</div>
-                <div class="detail-value">{{ subject.subject_name }}</div>
-            </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Branch</div>
-                <div class="detail-value">
-                    <a href="'branch_detail' subject.branches.id">
-                        {{ subject.branches.branch_name }}
-                    </a>
+    <!-- ===== Stats ===== -->
+    <div class="sv-stats">
+        <div class="sv-stat" data-goto="materials">
+            <div class="sv-stat-icon c-mat"><i class="fas fa-book-open"></i></div>
+            <div><div class="sv-stat-num">{{ references|length }}</div><div class="sv-stat-lbl">Study Materials</div></div>
+        </div>
+        <div class="sv-stat" data-goto="recordings">
+            <div class="sv-stat-icon c-rec"><i class="fas fa-video"></i></div>
+            <div><div class="sv-stat-num">{{ recordings|length }}</div><div class="sv-stat-lbl">Class Recordings</div></div>
+        </div>
+        <div class="sv-stat" data-goto="assignments">
+            <div class="sv-stat-icon c-asg"><i class="fas fa-tasks"></i></div>
+            <div><div class="sv-stat-num">{{ assignments|length }}</div><div class="sv-stat-lbl">Assignments</div></div>
+        </div>
+        <div class="sv-stat" data-goto="exams">
+            <div class="sv-stat-icon c-exm"><i class="fas fa-file-signature"></i></div>
+            <div><div class="sv-stat-num">{{ exams|length }}</div><div class="sv-stat-lbl">Exams</div></div>
+        </div>
+        <div class="sv-stat" data-goto="instructors">
+            <div class="sv-stat-icon c-ins"><i class="fas fa-chalkboard-teacher"></i></div>
+            <div><div class="sv-stat-num">{{ instructors|length }}</div><div class="sv-stat-lbl">Instructors</div></div>
+        </div>
+        <div class="sv-stat" data-goto="students">
+            <div class="sv-stat-icon c-stu"><i class="fas fa-user-graduate"></i></div>
+            <div><div class="sv-stat-num">{{ approved_count }}</div><div class="sv-stat-lbl">Enrolled Students</div></div>
+        </div>
+    </div>
+
+    <!-- ===== Tabs ===== -->
+    <div class="sv-card">
+        <div class="sv-tabs" role="tablist">
+            <button class="sv-tab active" data-tab="materials"><i class="fas fa-book-open"></i> Study Materials <span class="cnt">{{ references|length }}</span></button>
+            <button class="sv-tab" data-tab="recordings"><i class="fas fa-video"></i> Class Recordings <span class="cnt">{{ recordings|length }}</span></button>
+            <button class="sv-tab" data-tab="assignments"><i class="fas fa-tasks"></i> Assignments <span class="cnt">{{ assignments|length }}</span></button>
+            <button class="sv-tab" data-tab="exams"><i class="fas fa-file-signature"></i> Exams <span class="cnt">{{ exams|length }}</span></button>
+            <button class="sv-tab" data-tab="instructors"><i class="fas fa-chalkboard-teacher"></i> Instructors <span class="cnt">{{ instructors|length }}</span></button>
+            <button class="sv-tab" data-tab="students"><i class="fas fa-user-graduate"></i> Students <span class="cnt">{{ enrollments|length }}</span></button>
+        </div>
+
+        <!-- Study Materials -->
+        <div class="sv-panel active" id="panel-materials">
+            <div class="sv-panel-head">
+                <h3>Study Materials</h3>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input type="text" class="sv-search" placeholder="Search materials..." data-filter="materials">
+                    <a href="{% url 'reference_create' %}" class="sv-btn sv-btn-primary"><i class="fas fa-plus"></i> Add</a>
                 </div>
             </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Number of Exams</div>
-                <div class="detail-value">{{ subject.no_of_exams }}</div>
-            </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Class Hours</div>
-                <div class="detail-value">{{ subject.class_hours }}</div>
-            </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Fees</div>
-                <div class="detail-value">
-                    {% if subject.fees %}
-                        ${{ subject.fees|floatformat:2 }}
-                    {% else %}
-                        <span style="color: #999;">Not set</span>
-                    {% endif %}
+            {% if references %}
+            <div class="sv-grid" data-list="materials">
+                {% for ref in references %}
+                <div class="sv-item" data-search="{{ ref.title|lower }} {{ ref.auther_name|default:''|lower }}">
+                    <div class="sv-item-body">
+                        <div class="sv-row-head">
+                            {% if ref.format == 'PDF' %}
+                            <div class="sv-doc-icon" style="background:#fee2e2;color:#dc2626;"><i class="fas fa-file-pdf"></i></div>
+                            {% else %}
+                            <div class="sv-doc-icon c-mat"><i class="fas fa-sticky-note"></i></div>
+                            {% endif %}
+                            <div style="min-width:0;">
+                                <div class="sv-item-title">{{ ref.title }}</div>
+                                {% if ref.auther_name %}<div style="font-size:13px;color:#64748B;"><i class="fas fa-pen-nib"></i> {{ ref.auther_name }}</div>{% endif %}
+                            </div>
+                        </div>
+                        {% if ref.description %}<div class="sv-item-desc">{{ ref.description|striptags|truncatechars:140 }}</div>{% endif %}
+                        <div class="sv-item-meta">
+                            <span class="sv-pill {% if ref.format == 'PDF' %}sv-pill-off{% else %}sv-pill-info{% endif %}">{{ ref.get_format_display }}</span>
+                            {% if ref.status %}<span class="sv-pill sv-pill-on">Active</span>{% else %}<span class="sv-pill sv-pill-gray">Inactive</span>{% endif %}
+                            {% if ref.created_at %}<span><i class="far fa-calendar"></i> {{ ref.created_at|date:"M d, Y" }}</span>{% endif %}
+                        </div>
+                    </div>
+                    <div class="sv-item-foot">
+                        {% if ref.reference_file and ref.reference_file.file_path %}
+                        <a href="{{ ref.reference_file.file_path|media_url }}" target="_blank" class="sv-link alt"><i class="fas fa-external-link-alt"></i> Open</a>
+                        {% endif %}
+                        <a href="{% url 'reference_view' ref.id %}" class="sv-link"><i class="fas fa-eye"></i> View</a>
+                    </div>
                 </div>
+                {% endfor %}
             </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Status</div>
-                <div class="detail-value">
-                    {% if subject.status %}
-                        <span class="status-badge status-active">Active</span>
-                    {% else %}
-                        <span class="status-badge status-inactive">Inactive</span>
-                    {% endif %}
-                </div>
-            </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Created At</div>
-                <div class="detail-value">{{ subject.created_at|date:"Y-m-d H:i" }}</div>
-            </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Created By</div>
-                <div class="detail-value">{{ subject.created_by.username }}</div>
-            </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Updated At</div>
-                <div class="detail-value">{{ subject.updated_at|date:"Y-m-d H:i" }}</div>
-            </div>
-            
-            <div class="detail-item">
-                <div class="detail-label">Updated By</div>
-                <div class="detail-value">{{ subject.updated_by.username }}</div>
-            </div>
-            
-            {% if subject.deleted_at %}
-            <div class="detail-item">
-                <div class="detail-label">Deleted At</div>
-                <div class="detail-value" style="color: #dc3545;">{{ subject.deleted_at|date:"Y-m-d H:i" }}</div>
-            </div>
+            {% else %}
+            <div class="sv-empty"><i class="fas fa-book-open"></i><h4>No study materials yet</h4><p>Add reference books, PDFs or notes for this subject.</p></div>
             {% endif %}
         </div>
 
+        <!-- Class Recordings -->
+        <div class="sv-panel" id="panel-recordings">
+            <div class="sv-panel-head">
+                <h3>Class Recordings</h3>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input type="text" class="sv-search" placeholder="Search recordings..." data-filter="recordings">
+                    <a href="{% url 'uploads_create' %}" class="sv-btn sv-btn-primary"><i class="fas fa-plus"></i> Add</a>
+                </div>
+            </div>
+            {% if recordings %}
+            <div class="sv-grid" data-list="recordings">
+                {% for r in recordings %}
+                <div class="sv-item" data-search="{{ r.obj.upload_name|lower }}">
+                    <div class="sv-thumb">
+                        {% if r.thumb %}<img src="{{ r.thumb }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}
+                        <span class="tag">
+                            {% if r.kind == 'youtube' %}<i class="fab fa-youtube"></i> YouTube{% elif r.kind == 'video' %}<i class="fas fa-film"></i> Video{% elif r.kind == 'pdf' %}PDF{% else %}{{ r.obj.format|default:'File'|upper }}{% endif %}
+                        </span>
+                        {% if r.kind == 'youtube' or r.kind == 'video' %}
+                        <span class="play"><i class="fas fa-play"></i></span>
+                        {% elif r.kind == 'pdf' %}
+                        <i class="fas fa-file-pdf"></i>
+                        {% else %}
+                        <i class="fas fa-file-alt"></i>
+                        {% endif %}
+                    </div>
+                    <div class="sv-item-body">
+                        <div class="sv-item-title">{{ r.obj.upload_name }}</div>
+                        {% if r.obj.description %}<div class="sv-item-desc">{{ r.obj.description|striptags }}</div>{% endif %}
+                        <div class="sv-item-meta">
+                            {% if r.obj.status %}<span class="sv-pill sv-pill-on">Active</span>{% else %}<span class="sv-pill sv-pill-gray">Inactive</span>{% endif %}
+                            {% if r.obj.created_at %}<span><i class="far fa-calendar"></i> {{ r.obj.created_at|date:"M d, Y" }}</span>{% endif %}
+                        </div>
+                    </div>
+                    <div class="sv-item-foot">
+                        {% if r.url %}
+                        <a href="{% if r.kind == 'youtube' %}{{ r.url }}{% else %}{{ r.url|media_url }}{% endif %}" target="_blank" class="sv-link alt"><i class="fas fa-play-circle"></i> Watch</a>
+                        {% endif %}
+                        <a href="{% url 'uploads_view' r.obj.id %}" class="sv-link"><i class="fas fa-eye"></i> View</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="sv-empty"><i class="fas fa-video"></i><h4>No class recordings yet</h4><p>Upload videos or YouTube links for this subject.</p></div>
+            {% endif %}
+        </div>
+
+        <!-- Assignments -->
+        <div class="sv-panel" id="panel-assignments">
+            <div class="sv-panel-head">
+                <h3>Assignments</h3>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input type="text" class="sv-search" placeholder="Search assignments..." data-filter="assignments">
+                    <a href="{% url 'assignments_create' %}" class="sv-btn sv-btn-primary"><i class="fas fa-plus"></i> Add</a>
+                </div>
+            </div>
+            {% if assignments %}
+            <div class="sv-table-wrap">
+                <table class="sv-table" data-list="assignments">
+                    <thead><tr><th>Assignment</th><th>Type</th><th>Questions</th><th>Total Score</th><th>Created</th><th style="text-align:right;">Actions</th></tr></thead>
+                    <tbody>
+                    {% for a in assignments %}
+                    <tr data-search="{{ a.assignment_name|lower }} {{ a.code|lower }}">
+                        <td>
+                            <div class="sv-row-head" style="align-items:center;">
+                                <div class="sv-doc-icon c-asg" style="width:36px;height:36px;font-size:15px;"><i class="fas fa-clipboard-list"></i></div>
+                                <div><div style="font-weight:600;">{{ a.assignment_name }}</div><div style="font-size:12px;color:#94a3b8;">#{{ a.code }}</div></div>
+                            </div>
+                        </td>
+                        <td><span class="sv-pill {% if a.assignment_type == 'paper_upload' %}sv-pill-info{% else %}sv-pill-warn{% endif %}">{{ a.get_assignment_type_display }}</span></td>
+                        <td>{{ a.question_count }}</td>
+                        <td><strong>{{ a.total_score }}</strong></td>
+                        <td style="color:#64748B;">{{ a.created_at|date:"M d, Y"|default:"—" }}</td>
+                        <td style="text-align:right;white-space:nowrap;">
+                            <a href="{% url 'assignments_view' a.id %}" class="sv-link"><i class="fas fa-eye"></i> View</a>
+                            <a href="{% url 'assignments_edit' a.id %}" class="sv-link alt"><i class="fas fa-edit"></i></a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="sv-empty"><i class="fas fa-tasks"></i><h4>No assignments yet</h4><p>Create an assignment for students of this subject.</p></div>
+            {% endif %}
+        </div>
+
+        <!-- Exams -->
+        <div class="sv-panel" id="panel-exams">
+            <div class="sv-panel-head">
+                <h3>Exams</h3>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input type="text" class="sv-search" placeholder="Search exams..." data-filter="exams">
+                    <a href="{% url 'exams_create' %}" class="sv-btn sv-btn-primary"><i class="fas fa-plus"></i> Add</a>
+                </div>
+            </div>
+            {% if exams %}
+            <div class="sv-grid" data-list="exams">
+                {% for e in exams %}
+                <div class="sv-item" data-search="{{ e.exam_name|lower }} {{ e.code|lower }}">
+                    <div class="sv-item-body">
+                        <div class="sv-row-head">
+                            <div class="sv-doc-icon c-exm"><i class="fas {% if e.exam_type == 'objective' %}fa-list-ol{% else %}fa-align-left{% endif %}"></i></div>
+                            <div style="min-width:0;">
+                                <div class="sv-item-title">{{ e.exam_name }}</div>
+                                <div style="font-size:12px;color:#94a3b8;">#{{ e.code }}</div>
+                            </div>
+                        </div>
+                        <div style="display:flex;gap:18px;margin-top:8px;">
+                            <div><div style="font-size:20px;font-weight:800;color:#1E293B;">{% if e.exam_type == 'objective' %}{{ e.obj_count }}{% else %}{{ e.desc_count }}{% endif %}</div><div style="font-size:12px;color:#64748B;">Questions</div></div>
+                            <div><div style="font-size:20px;font-weight:800;color:#1E293B;">{{ e.attempt_count }}</div><div style="font-size:12px;color:#64748B;">Students</div></div>
+                        </div>
+                        <div class="sv-item-meta">
+                            <span class="sv-pill {% if e.exam_type == 'objective' %}sv-pill-info{% else %}sv-pill-warn{% endif %}">{{ e.get_exam_type_display }}</span>
+                            {% if e.status %}<span class="sv-pill sv-pill-on">Active</span>{% else %}<span class="sv-pill sv-pill-gray">Inactive</span>{% endif %}
+                            {% if e.created_at %}<span><i class="far fa-calendar"></i> {{ e.created_at|date:"M d, Y" }}</span>{% endif %}
+                        </div>
+                    </div>
+                    <div class="sv-item-foot">
+                        <a href="{% url 'exams_edit' e.id %}" class="sv-link alt"><i class="fas fa-edit"></i> Edit</a>
+                        <a href="{% url 'exams_view' e.id %}" class="sv-link"><i class="fas fa-eye"></i> View</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="sv-empty"><i class="fas fa-file-signature"></i><h4>No exams yet</h4><p>Create descriptive or objective exams for this subject.</p></div>
+            {% endif %}
+        </div>
+
+        <!-- Instructors -->
+        <div class="sv-panel" id="panel-instructors">
+            <div class="sv-panel-head"><h3>Instructors</h3></div>
+            {% if instructors %}
+            <div class="sv-grid">
+                {% for i in instructors %}
+                <div class="sv-item">
+                    <div class="sv-item-body">
+                        <div class="sv-person">
+                            <div class="sv-avatar">{% if i.staff.image %}<img src="{{ i.staff.image|media_url }}" alt="" onerror="this.remove()">{% endif %}{{ i.staff.staff_name|first|upper }}</div>
+                            <div style="min-width:0;">
+                                <div class="sv-item-title">{{ i.staff.staff_name }}</div>
+                                <div style="font-size:13px;color:#64748B;">{{ i.staff.title }}{% if i.staff.degree %} · {{ i.staff.degree }}{% endif %}</div>
+                            </div>
+                        </div>
+                        <div class="sv-item-meta">
+                            {% if i.staff.email %}<span><i class="far fa-envelope"></i> {{ i.staff.email }}</span>{% endif %}
+                        </div>
+                    </div>
+                    <div class="sv-item-foot">
+                        <a href="{% url 'staffs_view' i.staff.id %}" class="sv-link"><i class="fas fa-eye"></i> Profile</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="sv-empty"><i class="fas fa-chalkboard-teacher"></i><h4>No instructors assigned</h4><p>Assign staff to this subject from the Staff module.</p></div>
+            {% endif %}
+        </div>
+
+        <!-- Students -->
+        <div class="sv-panel" id="panel-students">
+            <div class="sv-panel-head">
+                <h3>Students
+                    <span class="sv-pill sv-pill-on" style="margin-left:6px;">{{ approved_count }} approved</span>
+                    {% if pending_count %}<span class="sv-pill sv-pill-warn">{{ pending_count }} pending</span>{% endif %}
+                </h3>
+                <input type="text" class="sv-search" placeholder="Search students..." data-filter="students">
+            </div>
+            {% if enrollments %}
+            <div class="sv-table-wrap">
+                <table class="sv-table" data-list="students">
+                    <thead><tr><th>Student</th><th>Email</th><th>Enrollment</th><th>Requested</th><th style="text-align:right;">Actions</th></tr></thead>
+                    <tbody>
+                    {% for en in enrollments %}
+                    <tr data-search="{{ en.student|lower }} {{ en.student.email|default:''|lower }} {{ en.student.student_id|default:''|lower }}">
+                        <td>
+                            <div class="sv-person">
+                                <div class="sv-avatar" style="width:34px;height:34px;font-size:13px;">{{ en.student.first_name|first|upper }}</div>
+                                <div><div style="font-weight:600;">{{ en.student }}</div>{% if en.student.student_id %}<div style="font-size:12px;color:#94a3b8;">{{ en.student.student_id }}</div>{% endif %}</div>
+                            </div>
+                        </td>
+                        <td style="color:#64748B;">{{ en.student.email|default:"—" }}</td>
+                        <td>
+                            {% if en.is_approved %}<span class="sv-pill sv-pill-on">Approved</span>
+                            {% elif en.reject_reason %}<span class="sv-pill sv-pill-off" title="{{ en.reject_reason }}">Rejected</span>
+                            {% else %}<span class="sv-pill sv-pill-warn">Pending</span>{% endif %}
+                            {% if en.is_optional %}<span class="sv-pill sv-pill-gray">Optional</span>{% endif %}
+                        </td>
+                        <td style="color:#64748B;">{{ en.created_at|date:"M d, Y"|default:"—" }}</td>
+                        <td style="text-align:right;"><a href="{% url 'student_detail' en.student.id %}" class="sv-link"><i class="fas fa-eye"></i> View</a></td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="sv-empty"><i class="fas fa-user-graduate"></i><h4>No students enrolled</h4><p>Students who request or are assigned this subject will appear here.</p></div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ===== Audit ===== -->
+    <div class="sv-audit">
+        <div>Created<strong>{{ subject.created_at|date:"M d, Y H:i"|default:"—" }}</strong>{% if subject.created_by %}by {{ subject.created_by.username }}{% endif %}</div>
+        <div>Last updated<strong>{{ subject.updated_at|date:"M d, Y H:i"|default:"—" }}</strong>{% if subject.updated_by %}by {{ subject.updated_by.username }}{% endif %}</div>
         {% if request.user|has_permission:'delete-subjects' %}
-        <div style="margin-top:20px;padding-top:20px;border-top:1px solid var(--border);">
-            <a href="{% url 'subjects_delete' subject.id %}" class="btn btn-danger" 
-               onclick="return confirm('Are you sure you want to delete this subject?')">
-                <i class="fas fa-trash"></i> Delete Subject
-            </a>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <span>Danger zone<strong>Delete this subject</strong></span>
+            <a href="{% url 'subjects_delete' subject.id %}" class="sv-btn sv-btn-danger"
+               onclick="return confirm('Are you sure you want to delete this subject?')"><i class="fas fa-trash"></i> Delete</a>
         </div>
         {% endif %}
     </div>
 </div>
+
+<script>
+(function () {
+    const tabs = document.querySelectorAll('.sv-tab');
+    function activate(name) {
+        tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+        document.querySelectorAll('.sv-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
+        history.replaceState(null, '', '#' + name);
+    }
+    tabs.forEach(t => t.addEventListener('click', () => activate(t.dataset.tab)));
+    document.querySelectorAll('.sv-stat[data-goto]').forEach(s => s.addEventListener('click', () => {
+        activate(s.dataset.goto);
+        document.querySelector('.sv-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+    const hash = location.hash.replace('#', '');
+    if (hash && document.getElementById('panel-' + hash)) activate(hash);
+
+    document.querySelectorAll('.sv-search[data-filter]').forEach(input => {
+        input.addEventListener('input', () => {
+            const q = input.value.trim().toLowerCase();
+            const list = document.querySelector('[data-list="' + input.dataset.filter + '"]');
+            if (!list) return;
+            list.querySelectorAll('[data-search]').forEach(el => {
+                el.style.display = el.dataset.search.includes(q) ? '' : 'none';
+            });
+        });
+    });
+})();
+</script>
 
 {% endblock %}

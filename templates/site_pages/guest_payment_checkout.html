@@ -69,11 +69,25 @@
         padding: 28px;
     }
 
-    @media (min-width: 880px) {
-        .guest-checkout-grid {
-            grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
-            gap: 28px;
-        }
+    .guest-summary-rows {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 0 28px;
+    }
+
+    .guest-summary-rows .guest-detail-row:last-child {
+        border-bottom: 1px dashed #cbd5e1;
+        padding-bottom: 10px;
+    }
+
+    .guest-methods-heading {
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: #1B2845;
+        margin: 0 0 14px 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
     }
 
     .guest-summary-box {
@@ -232,18 +246,19 @@
         <div class="guest-checkout-header">
             <div>
                 <h1>Complete Your Payment</h1>
-                <p>Choose PayPal / Card or Pay with Zelle below. No account login required.</p>
+                <p>Pay instantly with PayPal / Card, or use Zelle, Apple Pay or Venmo and upload a screenshot. No account login required.</p>
             </div>
             <div class="guest-amount-pill">${{ payment.amount }} USD</div>
         </div>
 
         <div class="guest-checkout-grid">
-            <!-- Left: Payer Summary -->
+            <!-- Top: Payer Summary -->
             <div class="guest-summary-box">
                 <h2 class="guest-summary-title">
                     <i class="fas fa-receipt text-primary"></i>
                     <span>Payment Summary</span>
                 </h2>
+                <div class="guest-summary-rows">
                 <div class="guest-detail-row">
                     <span class="guest-detail-label">Payer Name</span>
                     <span class="guest-detail-value">{{ payment.name }}</span>
@@ -272,6 +287,7 @@
                     <span class="guest-detail-value">{{ payment.message }}</span>
                 </div>
                 {% endif %}
+                </div>
 
                 <div class="guest-actions-footer">
                     <a href="{% url 'payment_options' %}" class="btn-guest-back">
@@ -280,7 +296,7 @@
                 </div>
             </div>
 
-            <!-- Right: PayPal & Zelle Options -->
+            <!-- Below: Option 1 PayPal (instant) / Option 2 QR & pay link (screenshot upload) -->
             <div class="guest-methods-box">
                 {% if messages %}
                 <div class="mb-3" role="status" aria-live="polite">
@@ -296,13 +312,22 @@
                     <strong>Payment Completed!</strong> Your receipt has been sent to <strong>{{ payment.email }}</strong>.
                 </div>
                 {% else %}
-                <div class="guest-paypal-card">
-                    <div class="guest-paypal-title">
-                        <i class="fab fa-paypal text-primary"></i>
-                        <span>Option 1: Pay with PayPal or Card</span>
-                    </div>
+                <h2 class="guest-methods-heading"><i class="fas fa-wallet text-primary"></i> Choose How to Pay</h2>
+                <section class="tts-pay-section tts-pay-instant" aria-label="Pay instantly with PayPal or card">
+                    {% include 'partials/_instant_pay_header.html' %}
+                    {% if paypal_configured %}
                     <div id="paypal-button-container"></div>
-                </div>
+                    <div id="paypalFallbackBanner" class="alert alert-warning mb-0 mt-2 small d-none" role="alert">
+                        <i class="fas fa-exclamation-triangle me-1"></i>
+                        Unable to load PayPal SDK. Please refresh the page, check your connection, or pay by QR code / pay link below.
+                    </div>
+                    {% else %}
+                    <div class="alert alert-warning mb-0 small" role="alert">
+                        <i class="fas fa-exclamation-triangle me-1"></i>
+                        Online PayPal checkout is currently unavailable. You can pay by QR code / pay link (Zelle, Apple Pay, Venmo) below or contact admissions.
+                    </div>
+                    {% endif %}
+                </section>
 
                 {% url 'confirm_payment_zelle' as guest_zelle_url %}
                 {% include 'partials/_zelle_payment_box.html' with zelle_form_action=guest_zelle_url zelle_amount_display=payment.amount zelle_existing_screenshot_url=payment_record.get_zelle_screenshot_url zelle_amount_id='zelleGuestAmount' zelle_form_id='zelleGuestForm' zelle_file_input_id='zelleGuestScreenshot' zelle_ref_input_id='zelleGuestRef' %}
@@ -312,10 +337,14 @@
     </div>
 </div>
 
+{% if paypal_configured %}
 {% if not payment_record or not payment_record.is_paid %}
 <script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD&intent=capture&components=buttons"></script>
 <script>
-    if (typeof paypal !== 'undefined') {
+    if (typeof paypal === 'undefined') {
+        const fb = document.getElementById('paypalFallbackBanner');
+        if (fb) fb.classList.remove('d-none');
+    } else {
         paypal.Buttons({
             createOrder: function (data, actions) {
                 return fetch("{% url 'create_paypal_order' %}", {
@@ -383,5 +412,6 @@
         }).render('#paypal-button-container');
     }
 </script>
+{% endif %}
 {% endif %}
 {% endblock %}

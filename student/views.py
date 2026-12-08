@@ -2348,12 +2348,15 @@ def student_confirm_payment(request):
     if payment_id:
         payment_record = Payments.objects.filter(id=payment_id, deleted_at__isnull=True).first()
 
+    from home.paypal_utils import get_paypal_api_config
+    _, client_id, client_secret = get_paypal_api_config()
+
     context = {
         "payment": payment,
         "payment_record": payment_record,
-        "PAYPAL_CLIENT_ID": getattr(settings, "PAYPAL_CLIENT_ID", ""),
-        "ZELLE_ID": Payments.ZELLE_ID,
-        "ZELLE_QR_STATIC_PATH": Payments.ZELLE_QR_STATIC_PATH,
+        "PAYPAL_CLIENT_ID": client_id,
+        "paypal_configured": bool(client_id and client_secret),
+        **Payments.manual_payment_context(),
     }
 
     is_portal_user = False
@@ -2399,7 +2402,7 @@ def confirm_payment_zelle(request):
 
     screenshot_file = request.FILES.get("zelle_screenshot")
     zelle_ref = request.POST.get("zelle_reference", "")
-    ok, result = Payments.attach_zelle_proof([payment_obj], screenshot_file, zelle_reference=zelle_ref)
+    ok, result = Payments.attach_zelle_proof([payment_obj], screenshot_file, zelle_reference=zelle_ref, method=request.POST.get("proof_method", "zelle"))
     if not ok:
         messages.error(request, result)
         return redirect("student_confirm_payment")
@@ -2425,7 +2428,7 @@ def confirm_payment_zelle(request):
 
     messages.success(
         request,
-        f"Zelle payment screenshot uploaded for ${total_amount:.2f} USD. Admissions has been notified via email and will verify your payment shortly.",
+        f"{payment_obj.payment_method_label} payment screenshot uploaded for ${total_amount:.2f} USD. Admissions has been notified via email and will verify your payment shortly.",
     )
     if student and not student.active:
         return redirect("student_inactive")
@@ -2467,6 +2470,7 @@ def student_my_payments(request):
         'subject_fees_total': summary['subject_fees_total'],
         'retest_fees_total': summary['retest_fees_total'],
         'admin_fees_total': summary['admin_fees_total'],
+        'other_fees_total': summary['other_fees_total'],
         'total_fee_expected': summary['total_fee_expected'],
         'discount': summary['discount'],
         'total_paid': summary['total_paid'],
@@ -3433,8 +3437,10 @@ def student_inactive(request):
         return redirect("signin")
 
     summary = student.get_financial_summary()
+    outstanding_total = sum(float(item.get("amount") or 0) for item in summary["outstanding_items"])
+    effective_balance_due = max(float(summary["balance_due"] or 0), outstanding_total)
 
-    if not student.is_paid and summary["balance_due"] <= 0:
+    if not student.is_paid and effective_balance_due <= 0 and not summary["outstanding_items"]:
         student.is_paid = True
         student.save()
 
@@ -3446,7 +3452,7 @@ def student_inactive(request):
 
     pending_zelle_payments = [
         p for p in summary["unpaid_payments"]
-        if p.payment_method == "zelle" and p.zelle_screenshot
+        if p.is_proof_pending
     ]
 
     context = {
@@ -3457,11 +3463,10 @@ def student_inactive(request):
         "total_fee_expected": summary["total_fee_expected"],
         "discount": summary["discount"],
         "total_paid": summary["total_paid"],
-        "balance_due": summary["balance_due"],
+        "balance_due": effective_balance_due,
         "PAYPAL_CLIENT_ID": client_id,
         "paypal_configured": bool(client_id and client_secret),
-        "ZELLE_ID": Payments.ZELLE_ID,
-        "ZELLE_QR_STATIC_PATH": Payments.ZELLE_QR_STATIC_PATH,
+        **Payments.manual_payment_context(),
         "cert_status": student.get_certificate_status(),
     }
     return render(request, "student/inactive.html", context)
@@ -3502,7 +3507,7 @@ def inactive_submit_zelle(request):
 
     screenshot_file = request.FILES.get("zelle_screenshot")
     zelle_ref = request.POST.get("zelle_reference", "")
-    ok, result = Payments.attach_zelle_proof(resolved_payments, screenshot_file, zelle_reference=zelle_ref)
+    ok, result = Payments.attach_zelle_proof(resolved_payments, screenshot_file, zelle_reference=zelle_ref, method=request.POST.get("proof_method", "zelle"))
     if not ok:
         messages.error(request, result)
         return redirect("student_inactive")
@@ -3527,7 +3532,7 @@ def inactive_submit_zelle(request):
 
     messages.success(
         request,
-        f"Zelle payment screenshot uploaded for ${total_amount:.2f} USD. Admissions has been notified via email and will verify your payment shortly.",
+        f"{resolved_payments[0].payment_method_label} payment screenshot uploaded for ${total_amount:.2f} USD. Admissions has been notified via email and will verify your payment shortly.",
     )
     return redirect("student_inactive")
 
@@ -3707,7 +3712,8 @@ def inactive_capture_paypal_order(request):
                 except Exception as retest_err:
                     log_payment_event("INACTIVE_RETEST_SYNC_ERROR", level="ERROR", exc_info=True, payment_id=payment_obj.id, error=str(retest_err))
 
-        if not student.is_paid and student.get_balance_due() <= 0:
+        post_summary = student.get_financial_summary()
+        if not student.is_paid and post_summary["balance_due"] <= 0 and not post_summary["outstanding_items"]:
             student.is_paid = True
             student.save()
 

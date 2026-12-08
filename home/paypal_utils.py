@@ -1,6 +1,7 @@
 from decimal import Decimal, InvalidOperation
 import hashlib
 import logging
+from urllib.parse import urlparse
 import requests
 from django.conf import settings
 from django.core.cache import cache
@@ -41,12 +42,20 @@ class PayPalVerificationError(Exception):
 
 
 def get_paypal_api_config():
-    """Return (api_base, client_id, client_secret) for sandbox or live PayPal."""
-    client_id = getattr(settings, "PAYPAL_CLIENT_ID", "") or ""
-    client_secret = getattr(settings, "PAYPAL_CLIENT_SECRET", "") or ""
-    api_base = (getattr(settings, "PAYPAL_API_BASE", "") or "").strip().rstrip("/")
+    """Return (api_base, client_id, client_secret) for live or sandbox PayPal."""
+    client_id = (getattr(settings, "PAYPAL_CLIENT_ID", "") or "").strip()
+    client_secret = (getattr(settings, "PAYPAL_CLIENT_SECRET", "") or "").strip()
+    api_base = (
+        getattr(settings, "PAYPAL_API_BASE", "")
+        or getattr(settings, "PAYPAL_BASE_URL", "")
+        or ""
+    ).strip().rstrip("/")
     if not api_base:
-        mode = (getattr(settings, "PAYPAL_MODE", "sandbox") or "sandbox").strip().lower()
+        mode = (
+            getattr(settings, "PAYPAL_MODE", "")
+            or getattr(settings, "PAYPAL_ENVIRONMENT", "")
+            or "live"
+        ).strip().lower()
         api_base = "https://api-m.paypal.com" if mode == "live" else "https://api-m.sandbox.paypal.com"
     return api_base, client_id, client_secret
 
@@ -57,6 +66,28 @@ def _safe_json(response):
         return data if isinstance(data, dict) else {"data": data}
     except ValueError:
         return {"http_status": response.status_code, "raw": (response.text or "")[:500]}
+
+
+def _extract_debug_id(response, resp_json):
+    if isinstance(resp_json, dict) and resp_json.get("debug_id"):
+        return resp_json.get("debug_id")
+    headers = getattr(response, "headers", None)
+    if headers is not None and hasattr(headers, "get"):
+        for key in ("PayPal-Debug-Id", "paypal-debug-id"):
+            val = headers.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    return None
+
+
+def _extract_order_id(path, resp_json):
+    if isinstance(resp_json, dict) and resp_json.get("id") and path.startswith("/v2/checkout/orders"):
+        return resp_json.get("id")
+    prefix = "/v2/checkout/orders/"
+    if path.startswith(prefix):
+        rest = path[len(prefix):].split("/", 1)[0]
+        return rest or None
+    return None
 
 
 def _token_cache_key(api_base, client_id):
@@ -72,19 +103,49 @@ def get_paypal_access_token(api_base, client_id, client_secret, force_refresh=Fa
         if cached:
             return cached, {"cached": True}
 
+    token_url = f"{api_base}/v1/oauth2/token"
+    hostname = urlparse(token_url).hostname or ""
+    logger.info("[PAYPAL_API_REQUEST] endpoint=%s hostname=%s method=POST context=oauth_token", token_url, hostname)
+
     try:
         token_response = requests.post(
-            f"{api_base}/v1/oauth2/token",
-            headers={"Accept": "application/json", "Accept-Language": "en_US"},
+            token_url,
+            headers={
+                "Accept": "application/json",
+                "Accept-Language": "en_US",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
             data={"grant_type": "client_credentials"},
             auth=(client_id, client_secret),
             timeout=PAYPAL_HTTP_TIMEOUT,
         )
     except requests.RequestException as exc:
+        logger.error(
+            "[PAYPAL_API_RESPONSE] endpoint=%s hostname=%s status_code=%s order_id=%s debug_id=%s issue=%s",
+            token_url,
+            hostname,
+            None,
+            None,
+            None,
+            type(exc).__name__,
+        )
         return None, {"error": f"{type(exc).__name__}: {exc}"}
 
     token_json = _safe_json(token_response)
     access_token = token_json.get("access_token")
+    debug_id = _extract_debug_id(token_response, token_json)
+    issue = None if access_token and token_response.status_code < 400 else (
+        token_json.get("error") or get_paypal_issue(token_json)
+    )
+    logger.info(
+        "[PAYPAL_API_RESPONSE] endpoint=%s hostname=%s status_code=%s order_id=%s debug_id=%s issue=%s",
+        token_url,
+        hostname,
+        token_response.status_code,
+        None,
+        debug_id,
+        issue,
+    )
     if access_token:
         try:
             expires_in = int(token_json.get("expires_in") or 0)
@@ -109,6 +170,9 @@ def _paypal_request(method, path, context, json_body=None, extra_headers=None, r
         log_payment_event("PAYPAL_CONFIG_MISSING", level="ERROR", context=context)
         return None, {"name": "CONFIG_MISSING", "message": "PayPal credentials are not configured on the server."}
 
+    request_url = f"{api_base}{path}"
+    hostname = urlparse(request_url).hostname or ""
+
     token_refreshed = False
     attempt = 0
     while True:
@@ -116,7 +180,11 @@ def _paypal_request(method, path, context, json_body=None, extra_headers=None, r
             api_base, client_id, client_secret, force_refresh=token_refreshed
         )
         if not access_token:
-            log_payment_event("PAYPAL_AUTH_FAILED", level="ERROR", context=context, api_base=api_base, details=str(token_json))
+            safe_token_details = {
+                k: v for k, v in token_json.items()
+                if k not in ("access_token", "client_secret")
+            } if isinstance(token_json, dict) else {}
+            log_payment_event("PAYPAL_AUTH_FAILED", level="ERROR", context=context, api_base=api_base, details=str(safe_token_details))
             return None, {"name": "AUTH_FAILED", "message": "PayPal authentication failed."}
 
         headers = {
@@ -126,21 +194,51 @@ def _paypal_request(method, path, context, json_body=None, extra_headers=None, r
         if extra_headers:
             headers.update(extra_headers)
 
+        logger.info(
+            "[PAYPAL_API_REQUEST] endpoint=%s hostname=%s method=%s context=%s",
+            request_url,
+            hostname,
+            method,
+            context,
+        )
         try:
             response = requests.request(
                 method,
-                f"{api_base}{path}",
+                request_url,
                 json=json_body,
                 headers=headers,
                 timeout=PAYPAL_HTTP_TIMEOUT,
             )
         except requests.RequestException as exc:
+            logger.error(
+                "[PAYPAL_API_RESPONSE] endpoint=%s hostname=%s status_code=%s order_id=%s debug_id=%s issue=%s",
+                request_url,
+                hostname,
+                None,
+                _extract_order_id(path, None),
+                None,
+                type(exc).__name__,
+            )
             if attempt < retries:
                 attempt += 1
                 log_payment_event("PAYPAL_HTTP_RETRY", level="WARNING", context=context, attempt=attempt, error=f"{type(exc).__name__}: {exc}")
                 continue
             log_payment_event("PAYPAL_HTTP_ERROR", level="ERROR", context=context, error=f"{type(exc).__name__}: {exc}")
             return None, {"name": "PAYPAL_UNAVAILABLE", "message": str(exc)}
+
+        resp_json = _safe_json(response)
+        order_id = _extract_order_id(path, resp_json)
+        debug_id = _extract_debug_id(response, resp_json)
+        issue = get_paypal_issue(resp_json) if response.status_code >= 400 else None
+        logger.info(
+            "[PAYPAL_API_RESPONSE] endpoint=%s hostname=%s status_code=%s order_id=%s debug_id=%s issue=%s",
+            request_url,
+            hostname,
+            response.status_code,
+            order_id,
+            debug_id,
+            issue,
+        )
 
         if response.status_code == 401 and not token_refreshed:
             token_refreshed = True
@@ -151,7 +249,7 @@ def _paypal_request(method, path, context, json_body=None, extra_headers=None, r
             log_payment_event("PAYPAL_HTTP_RETRY", level="WARNING", context=context, attempt=attempt, status_code=response.status_code)
             continue
 
-        return response.status_code, _safe_json(response)
+        return response.status_code, resp_json
 
 
 def get_paypal_issue(paypal_json):
