@@ -396,6 +396,18 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Academic Catalogue -->
+            <div class="catalogue-cta">
+                <div class="catalogue-cta-icon"><i class="fas fa-book-open"></i></div>
+                <div class="catalogue-cta-text">
+                    <h3>Academic Catalogue</h3>
+                    <p>Explore our programs, courses, academic policies and admission requirements in the TTS Academic Catalogue.</p>
+                </div>
+                <button type="button" class="btn-catalogue open-catalogue-btn">
+                    <i class="fas fa-eye"></i> View Catalogue
+                </button>
+            </div>
         </div>
     </section>
 
@@ -1124,6 +1136,9 @@ messages.info(request, 'Please verify your email.')
         '{% endfor %}'
     </script>
     {% endif %}
+
+    <!-- Academic Catalogue Viewer -->
+    {% include 'site_pages/catalogue_viewer.html' %}
 
     <!-- Trinity AI Chatbot Widget -->
     {% include 'site_pages/ai_chatbot.html' %}

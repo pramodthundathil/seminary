@@ -3,6 +3,7 @@ from  .import views
 
 urlpatterns = [
     path('',views.index, name='index'),
+    path('academic-catalogue/view/', views.academic_catalogue_pdf, name='academic_catalogue_pdf'),
 
 
 

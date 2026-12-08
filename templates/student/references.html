@@ -178,6 +178,94 @@
         background: #0b5ed7;
     }
 
+    /* Browser fullscreen viewer mode */
+    #fileViewerModal .modal-content:fullscreen {
+        border-radius: 0 !important;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+    }
+    #fileViewerModal .modal-content:-webkit-full-screen {
+        border-radius: 0 !important;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+    }
+    #fileViewerModal .modal-content:fullscreen #pdfViewerContainer {
+        height: auto !important;
+        max-height: none !important;
+        flex: 1 1 auto;
+    }
+    #fileViewerModal .modal-content:-webkit-full-screen #pdfViewerContainer {
+        height: auto !important;
+        max-height: none !important;
+        flex: 1 1 auto;
+    }
+
+    /* Compact header while in fullscreen */
+    #fileViewerModal .modal-content:fullscreen .modal-header{
+        padding: 4px 12px !important;
+        min-height: 0;
+    }
+    #fileViewerModal .modal-content:-webkit-full-screen .modal-header{
+        padding: 4px 12px !important;
+        min-height: 0;
+    }
+    #fileViewerModal .modal-content:fullscreen .modal-title{
+        font-size: 0.85rem;
+        font-weight: 600 !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 60vw;
+    }
+    #fileViewerModal .modal-content:-webkit-full-screen .modal-title{
+        font-size: 0.85rem;
+        font-weight: 600 !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 60vw;
+    }
+    #fileViewerModal .modal-content:fullscreen .modal-header .bi-file-earmark-pdf-fill{
+        font-size: 0.9rem !important;
+        margin-right: 6px !important;
+    }
+    #fileViewerModal .modal-content:-webkit-full-screen .modal-header .bi-file-earmark-pdf-fill{
+        font-size: 0.9rem !important;
+        margin-right: 6px !important;
+    }
+    #fileViewerModal .modal-content:fullscreen #toggleFullscreen{
+        padding: 1px 10px !important;
+        font-size: 0.75rem;
+        line-height: 1.4;
+    }
+    #fileViewerModal .modal-content:-webkit-full-screen #toggleFullscreen{
+        padding: 1px 10px !important;
+        font-size: 0.75rem;
+        line-height: 1.4;
+    }
+    #fileViewerModal .modal-content:fullscreen .btn-close{
+        width: 0.6em;
+        height: 0.6em;
+        padding: 0.25em;
+        margin-left: 4px !important;
+    }
+    #fileViewerModal .modal-content:-webkit-full-screen .btn-close{
+        width: 0.6em;
+        height: 0.6em;
+        padding: 0.25em;
+        margin-left: 4px !important;
+    }
+    #fileViewerModal .modal-content:fullscreen #pdfViewerContainer{
+        padding: 12px !important;
+    }
+    #fileViewerModal .modal-content:-webkit-full-screen #pdfViewerContainer{
+        padding: 12px !important;
+    }
+
     @media (max-width: 576px) {
         .pdf-modal-scroll-controls {
             right: 16px;
@@ -262,47 +350,12 @@
                     <i class="bi bi-file-earmark-pdf-fill me-2 fs-5"></i>
                     <h5 class="modal-title fw-bold" id="fileViewerModalLabel">View Reference</h5>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-
-            <!-- Custom Toolbar -->
-            <div class="bg-light border-bottom p-2 d-flex justify-content-between align-items-center sticky-top shadow-sm" style="z-index: 10;">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="badge rounded-pill bg-primary text-white px-3 py-2" style="background-color: #0d6efd !important;">
-                        <i class="bi bi-files"></i> <span id="page_count">0</span> Pages
-                    </span>
-                </div>
-                
-                <div class="d-flex align-items-center gap-2">
-                    <!-- Zoom Controls -->
-                    <div class="btn-group" role="group" aria-label="Zoom Controls">
-                        <button type="button" class="btn btn-outline-primary" id="zoomOut" title="Zoom Out">
-                            <i class="bi bi-dash-lg"></i>
-                        </button>
-                        <button type="button" class="btn btn-outline-primary active" style="pointer-events: none; border-color: #0d6efd;">
-                            <span id="zoomLevel">100%</span>
-                        </button>
-                        <button type="button" class="btn btn-outline-primary" id="zoomIn" title="Zoom In">
-                            <i class="bi bi-plus-lg"></i>
-                        </button>
-                    </div>
-
-                    <!-- Toolbar Scroll Controls -->
-                    <div class="btn-group" role="group" aria-label="Scroll Controls">
-                        <button type="button" class="btn btn-outline-primary" id="toolbarScrollUp" title="Scroll Up">
-                            <i class="bi bi-chevron-up"></i>
-                        </button>
-                        <button type="button" class="btn btn-outline-primary" id="toolbarScrollDown" title="Scroll Down">
-                            <i class="bi bi-chevron-down"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="d-flex align-items-center gap-2">
-                     <!-- Explicitly no download button here -->
-                     <button type="button" class="btn btn-secondary btn-sm rounded-pill px-3" data-bs-dismiss="modal">
-                        Close
-                     </button>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold" id="toggleFullscreen" title="Full Screen">
+                        <i class="bi bi-arrows-fullscreen" id="fullscreenIcon"></i>
+                        <span id="fullscreenLabel" class="ms-1 d-none d-sm-inline">Full Screen</span>
+                    </button>
+                    <button type="button" class="btn-close btn-close-white ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
             </div>
 
@@ -343,34 +396,61 @@
         const viewButtons = document.querySelectorAll('.view-file-btn');
         const pdfRenderArea = document.getElementById('pdf-render-area');
         const pdfLoader = document.getElementById('pdf-loader');
-        const pageCountSpan = document.getElementById('page_count');
-        const zoomLevelSpan = document.getElementById('zoomLevel');
         
         let currentPdfDoc = null;
         let currentScale = 1.0;
         let isRendering = false;
+        let pendingRender = false;
 
-        // --- Controls ---
-        document.getElementById('zoomIn').addEventListener('click', () => {
-             if(currentScale < 3.0) {
-                 currentScale += 0.25;
-                 updateZoom();
-             }
-        });
+        // --- Fullscreen toggle (browser Fullscreen API) ---
+        const modalContent = modalElement.querySelector('.modal-content');
+        const fullscreenBtn = document.getElementById('toggleFullscreen');
+        const fullscreenIcon = document.getElementById('fullscreenIcon');
+        const fullscreenLabel = document.getElementById('fullscreenLabel');
+        let resizeTimer = null;
 
-        document.getElementById('zoomOut').addEventListener('click', () => {
-             if(currentScale > 0.5) {
-                 currentScale -= 0.25;
-                 updateZoom();
-             }
-        });
-
-        function updateZoom() {
-            zoomLevelSpan.textContent = Math.round(currentScale * 100) + '%';
-            if (currentPdfDoc) {
-                renderAllPages();
-            }
+        function getFullscreenElement() {
+            return document.fullscreenElement || document.webkitFullscreenElement || null;
         }
+
+        function enterFullscreen() {
+            if (modalContent.requestFullscreen) return modalContent.requestFullscreen();
+            if (modalContent.webkitRequestFullscreen) return modalContent.webkitRequestFullscreen();
+        }
+
+        function exitFullscreen() {
+            if (!getFullscreenElement()) return;
+            if (document.exitFullscreen) return document.exitFullscreen();
+            if (document.webkitExitFullscreen) return document.webkitExitFullscreen();
+        }
+
+        function updateFullscreenButton() {
+            const on = getFullscreenElement() === modalContent;
+            fullscreenIcon.className = on ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen';
+            fullscreenLabel.textContent = on ? 'Exit Full Screen' : 'Full Screen';
+            fullscreenBtn.title = on ? 'Exit Full Screen' : 'Full Screen';
+        }
+
+        fullscreenBtn.addEventListener('click', () => {
+            if (getFullscreenElement()) exitFullscreen();
+            else enterFullscreen();
+        });
+
+        ['fullscreenchange', 'webkitfullscreenchange'].forEach(evt => {
+            document.addEventListener(evt, () => {
+                updateFullscreenButton();
+                if (currentPdfDoc) {
+                    clearTimeout(resizeTimer);
+                    resizeTimer = setTimeout(renderAllPages, 150);
+                }
+            });
+        });
+
+        window.addEventListener('resize', () => {
+            if (!currentPdfDoc || !modalElement.classList.contains('show')) return;
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(renderAllPages, 250);
+        });
 
         // --- Main View Logic ---
         viewButtons.forEach(btn => {
@@ -381,9 +461,6 @@
                 modalTitle.textContent = title;
                 pdfRenderArea.innerHTML = ''; 
                 pdfLoader.style.display = 'block'; 
-                pageCountSpan.textContent = '0';
-                currentScale = 1.0;
-                zoomLevelSpan.textContent = '100%';
                 
                 const container = document.getElementById('pdfViewerContainer');
                 if (container) {
@@ -399,7 +476,6 @@
                     currentPdfDoc = await loadingTask.promise;
                     
                     pdfLoader.style.display = 'none'; 
-                    pageCountSpan.textContent = currentPdfDoc.numPages;
                     
                     await renderAllPages();
 
@@ -416,8 +492,9 @@
         });
 
         async function renderAllPages() {
-            if (isRendering) return; // Prevent concurrent re-renders
+            if (isRendering) { pendingRender = true; return; } // Re-run after current render
             isRendering = true;
+            pendingRender = false;
             pdfRenderArea.innerHTML = ''; // Clear for re-render at new zoom
 
             try {
@@ -425,7 +502,10 @@
                     await renderPage(pageNum);
                 }
             } catch(e) { console.error(e); }
-            finally { isRendering = false; }
+            finally {
+                isRendering = false;
+                if (pendingRender && currentPdfDoc) renderAllPages();
+            }
         }
 
         async function renderPage(num) {
@@ -480,6 +560,7 @@
         modalElement.addEventListener('hidden.bs.modal', function () {
             pdfRenderArea.innerHTML = '';
             currentPdfDoc = null;
+            exitFullscreen();
         });
 
         // --- Scroll Navigation Logic ---
@@ -522,13 +603,9 @@
 
         const scrollUpBtn = document.getElementById('pdfScrollUpBtn');
         const scrollDownBtn = document.getElementById('pdfScrollDownBtn');
-        const toolbarScrollUp = document.getElementById('toolbarScrollUp');
-        const toolbarScrollDown = document.getElementById('toolbarScrollDown');
 
         bindContinuousScroll(scrollUpBtn, 'up');
         bindContinuousScroll(scrollDownBtn, 'down');
-        bindContinuousScroll(toolbarScrollUp, 'up');
-        bindContinuousScroll(toolbarScrollDown, 'down');
 
         // Keyboard arrow navigation
         document.addEventListener('keydown', function(e) {

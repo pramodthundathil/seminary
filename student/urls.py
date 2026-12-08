@@ -6,6 +6,7 @@ urlpatterns = [
     path("index", views.student_index, name="student_index"), # Moved from home/urls.py: path("student_index",...
     path("", views.student_home, name="student_home"),
     path("references/", views.student_references, name="student_references"),
+    path("handbook/view/", views.student_handbook_pdf, name="student_handbook_pdf"),
     path("subjects/", views.student_subjects, name="student_subjects"),
     path("subjects/<int:subject_id>/", views.student_subject_detail, name="student_subject_detail"),
     path("pending-assignment/", views.student_pending_assignment, name="student_pending_assignment"),

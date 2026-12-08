@@ -1840,3 +1840,32 @@ def media_fallback_view(request, media_path):
         return redirect(f"https://{s3_domain}/{matched_path}")
 
     return redirect(f"{settings.MEDIA_URL}{matched_path}")
+
+# -------------------------------
+#  ACADEMIC CATALOGUE (PUBLIC, VIEW-ONLY)
+# -------------------------------
+from django.http import FileResponse, Http404, HttpResponseForbidden
+
+ACADEMIC_CATALOGUE_PATH = os.path.join(
+    settings.BASE_DIR, "static", "catelogs", "TTS Academic Catalogue.pdf"
+)
+
+
+def academic_catalogue_pdf(request):
+    """
+    Public endpoint that streams the Academic Catalogue to the landing page's
+    in-page PDF.js viewer only. Direct navigation is refused and the response
+    is served inline and uncached, so the browser offers no download option.
+    """
+    if request.headers.get("X-Requested-With") != "XMLHttpRequest":
+        return HttpResponseForbidden("The catalogue can only be viewed on the website.")
+
+    if not os.path.exists(ACADEMIC_CATALOGUE_PATH):
+        raise Http404("Catalogue not found")
+
+    response = FileResponse(open(ACADEMIC_CATALOGUE_PATH, "rb"), content_type="application/pdf")
+    response["Content-Disposition"] = 'inline; filename="catalogue"'
+    response["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    response["Pragma"] = "no-cache"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

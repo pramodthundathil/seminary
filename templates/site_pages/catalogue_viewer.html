@@ -1,0 +1,245 @@
+<!-- Academic Catalogue Viewer (public, view only). Any element with class "open-catalogue-btn" opens it. -->
+<style>
+    .catalogue-cta {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        margin-top: 40px;
+        padding: 24px 32px;
+        border-radius: 18px;
+        background: linear-gradient(135deg, #1b2845 0%, #00a8a8 100%);
+        color: #ffffff;
+        box-shadow: 0 10px 30px rgba(27, 40, 69, 0.18);
+        text-align: left;
+    }
+    .catalogue-cta-icon {
+        flex: 0 0 64px;
+        height: 64px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.15);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.6rem;
+        color: #ffffff;
+    }
+    .catalogue-cta-text { flex: 1 1 auto; }
+    .catalogue-cta-text h3 { margin: 0 0 6px; font-size: 1.35rem; font-weight: 700; color: #ffffff; }
+    .catalogue-cta-text p { margin: 0; font-size: 0.95rem; line-height: 1.5; color: rgba(255, 255, 255, 0.85); }
+    .btn-catalogue {
+        flex: 0 0 auto;
+        background: #ffffff;
+        color: #1b2845;
+        font-weight: 700;
+        padding: 0.85rem 2rem;
+        border-radius: 50px;
+        border: none;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        font-size: 0.85rem;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .btn-catalogue i { color: #00CED1; margin-right: 6px; }
+    .btn-catalogue:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 12px 28px rgba(0, 206, 209, 0.45);
+    }
+    @media (max-width: 768px) {
+        .catalogue-cta {
+            flex-direction: column;
+            text-align: center;
+            padding: 24px 20px;
+            gap: 16px;
+            margin-top: 28px;
+        }
+        .btn-catalogue { width: 100%; }
+    }
+
+    #catalogueModal .modal-content { border-radius: 16px; overflow: hidden; border: none; }
+    #catalogueModal .modal-header {
+        background: linear-gradient(135deg, #1b2845 0%, #00CED1 100%);
+        color: #fff;
+        border-bottom: none;
+    }
+    #catalogueContainer {
+        height: 78vh;
+        overflow-y: auto;
+        background: #f1f5f9;
+    }
+    .catalogue-protected, .catalogue-protected canvas {
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+    }
+    #catalogueModal .modal-content:fullscreen { border-radius: 0; display: flex; flex-direction: column; }
+    #catalogueModal .modal-content:fullscreen #catalogueContainer { height: auto; flex: 1 1 auto; }
+    #catalogueModal .modal-content:-webkit-full-screen { border-radius: 0; display: flex; flex-direction: column; width: 100%; height: 100%; }
+    #catalogueModal .modal-content:-webkit-full-screen #catalogueContainer { height: auto; flex: 1 1 auto; }
+    @media print {
+        #catalogueModal, #cataloguePages { display: none !important; }
+    }
+</style>
+
+<div class="modal fade" id="catalogueModal" tabindex="-1" aria-labelledby="catalogueModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <i class="fas fa-book-open me-2"></i>
+                <h5 class="modal-title fw-bold" id="catalogueModalLabel">TTS Academic Catalogue</h5>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold" id="catalogueFsBtn" title="Full Screen">
+                        <i class="fas fa-expand" id="catalogueFsIcon"></i>
+                        <span id="catalogueFsLabel" class="ms-1 d-none d-sm-inline">Full Screen</span>
+                    </button>
+                    <button type="button" class="btn-close btn-close-white ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+            </div>
+            <div class="modal-body p-3 catalogue-protected" id="catalogueContainer">
+                <div id="catalogueLoader" class="text-center py-5">
+                    <div class="spinner-border" role="status" style="width: 3rem; height: 3rem; color: #00CED1;"></div>
+                    <p class="mt-3 text-muted fw-bold">Loading Catalogue...</p>
+                </div>
+                <div id="cataloguePages" class="d-flex flex-column align-items-center gap-3"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof pdfjsLib === 'undefined' || typeof bootstrap === 'undefined') return;
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    const CATALOGUE_URL = "{% url 'academic_catalogue_pdf' %}";
+    const modalEl = document.getElementById('catalogueModal');
+    const modalContent = modalEl.querySelector('.modal-content');
+    const container = document.getElementById('catalogueContainer');
+    const pagesEl = document.getElementById('cataloguePages');
+    const loader = document.getElementById('catalogueLoader');
+    let pdfDoc = null, rendering = false, pendingRender = false, resizeTimer = null;
+
+    async function renderAll() {
+        if (!pdfDoc) return;
+        if (rendering) { pendingRender = true; return; }
+        rendering = true;
+        pendingRender = false;
+        pagesEl.innerHTML = '';
+        try {
+            const width = container.clientWidth - 40;
+            const ratio = window.devicePixelRatio || 1;
+            for (let n = 1; n <= pdfDoc.numPages; n++) {
+                const page = await pdfDoc.getPage(n);
+                const base = page.getViewport({ scale: 1 });
+                const viewport = page.getViewport({ scale: width / base.width });
+                const canvas = document.createElement('canvas');
+                canvas.width = viewport.width * ratio;
+                canvas.height = viewport.height * ratio;
+                canvas.style.width = viewport.width + 'px';
+                canvas.style.height = viewport.height + 'px';
+                canvas.className = 'shadow rounded bg-white';
+                pagesEl.appendChild(canvas);
+                const ctx = canvas.getContext('2d');
+                ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+                await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+            }
+        } catch (e) {
+            console.error(e);
+        } finally {
+            rendering = false;
+            if (pendingRender) renderAll();
+        }
+    }
+
+    function scheduleRender(delay) {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(renderAll, delay);
+    }
+
+    document.querySelectorAll('.open-catalogue-btn').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+            e.preventDefault();
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        });
+    });
+
+    modalEl.addEventListener('shown.bs.modal', async function () {
+        if (pdfDoc) { renderAll(); return; }
+        loader.style.display = 'block';
+        try {
+            pdfDoc = await pdfjsLib.getDocument({
+                url: CATALOGUE_URL,
+                httpHeaders: { 'X-Requested-With': 'XMLHttpRequest' }
+            }).promise;
+            loader.style.display = 'none';
+            await renderAll();
+        } catch (err) {
+            loader.style.display = 'none';
+            pagesEl.innerHTML = '<div class="alert alert-danger">Unable to load the catalogue. Please try again later.</div>';
+        }
+    });
+
+    // --- Full screen ---
+    const fsBtn = document.getElementById('catalogueFsBtn');
+    const fsIcon = document.getElementById('catalogueFsIcon');
+    const fsLabel = document.getElementById('catalogueFsLabel');
+    const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+    const fsSupported = !!(modalContent.requestFullscreen || modalContent.webkitRequestFullscreen);
+    let pseudoFs = false; // fallback where the Fullscreen API is missing (e.g. iPhone Safari)
+
+    const isFs = () => fsElement() === modalContent || pseudoFs;
+
+    function updateFsButton() {
+        const on = isFs();
+        fsIcon.className = on ? 'fas fa-compress' : 'fas fa-expand';
+        fsLabel.textContent = on ? 'Exit Full Screen' : 'Full Screen';
+        fsBtn.title = on ? 'Exit Full Screen' : 'Full Screen';
+    }
+
+    function setPseudoFs(on) {
+        pseudoFs = on;
+        modalEl.querySelector('.modal-dialog').classList.toggle('modal-fullscreen', on);
+        container.style.height = on ? 'auto' : '';
+        updateFsButton();
+        scheduleRender(150);
+    }
+
+    function enterFs() {
+        if (!fsSupported) return setPseudoFs(true);
+        return modalContent.requestFullscreen ? modalContent.requestFullscreen() : modalContent.webkitRequestFullscreen();
+    }
+
+    function exitFs() {
+        if (pseudoFs) return setPseudoFs(false);
+        if (!fsElement()) return;
+        return document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+    }
+
+    fsBtn.addEventListener('click', function () { isFs() ? exitFs() : enterFs(); });
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (evt) {
+        document.addEventListener(evt, function () { updateFsButton(); scheduleRender(150); });
+    });
+
+    modalEl.addEventListener('hidden.bs.modal', function () {
+        pagesEl.innerHTML = '';
+        exitFs();
+    });
+
+    window.addEventListener('resize', function () {
+        if (modalEl.classList.contains('show')) scheduleRender(250);
+    });
+
+    // Block right-click, drag, save, print and copy while the catalogue is open
+    modalEl.addEventListener('contextmenu', e => e.preventDefault());
+    modalEl.addEventListener('dragstart', e => e.preventDefault());
+    document.addEventListener('keydown', function (e) {
+        if (!modalEl.classList.contains('show')) return;
+        const key = (e.key || '').toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'c', 'u'].includes(key)) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+});
+</script>

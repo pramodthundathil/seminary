@@ -4069,3 +4069,35 @@ def student_request_retest(request, exam_id):
 
 def send_admin_payment_notification(payment):
     return notify_admin_payment(payment, payment_status="Paid")
+
+
+# -------------------------------
+#  STUDENT HANDBOOK (VIEW-ONLY)
+# -------------------------------
+from django.http import FileResponse, Http404, HttpResponseForbidden
+
+STUDENT_HANDBOOK_PATH = os.path.join(
+    settings.BASE_DIR, "static", "catelogs", "TTS Student Orientation Handbook.pdf"
+)
+
+
+@login_required
+@student_or_church_user
+def student_handbook_pdf(request):
+    """
+    Streams the Student Orientation Handbook to the in-page PDF.js viewer only.
+    Direct navigation (opening the URL in a tab) is refused, the response is
+    served inline and is not cached, so there is no browser download/save option.
+    """
+    if request.headers.get("X-Requested-With") != "XMLHttpRequest":
+        return HttpResponseForbidden("This document can only be viewed inside the portal.")
+
+    if not os.path.exists(STUDENT_HANDBOOK_PATH):
+        raise Http404("Handbook not found")
+
+    response = FileResponse(open(STUDENT_HANDBOOK_PATH, "rb"), content_type="application/pdf")
+    response["Content-Disposition"] = 'inline; filename="handbook"'
+    response["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    response["Pragma"] = "no-cache"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
