@@ -205,60 +205,6 @@
     }
 
     /* Compact header while in fullscreen */
-    #fileViewerModal .modal-content:fullscreen .modal-header{
-        padding: 4px 12px !important;
-        min-height: 0;
-    }
-    #fileViewerModal .modal-content:-webkit-full-screen .modal-header{
-        padding: 4px 12px !important;
-        min-height: 0;
-    }
-    #fileViewerModal .modal-content:fullscreen .modal-title{
-        font-size: 0.85rem;
-        font-weight: 600 !important;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 60vw;
-    }
-    #fileViewerModal .modal-content:-webkit-full-screen .modal-title{
-        font-size: 0.85rem;
-        font-weight: 600 !important;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 60vw;
-    }
-    #fileViewerModal .modal-content:fullscreen .modal-header .bi-file-earmark-pdf-fill{
-        font-size: 0.9rem !important;
-        margin-right: 6px !important;
-    }
-    #fileViewerModal .modal-content:-webkit-full-screen .modal-header .bi-file-earmark-pdf-fill{
-        font-size: 0.9rem !important;
-        margin-right: 6px !important;
-    }
-    #fileViewerModal .modal-content:fullscreen #toggleFullscreen{
-        padding: 1px 10px !important;
-        font-size: 0.75rem;
-        line-height: 1.4;
-    }
-    #fileViewerModal .modal-content:-webkit-full-screen #toggleFullscreen{
-        padding: 1px 10px !important;
-        font-size: 0.75rem;
-        line-height: 1.4;
-    }
-    #fileViewerModal .modal-content:fullscreen .btn-close{
-        width: 0.6em;
-        height: 0.6em;
-        padding: 0.25em;
-        margin-left: 4px !important;
-    }
-    #fileViewerModal .modal-content:-webkit-full-screen .btn-close{
-        width: 0.6em;
-        height: 0.6em;
-        padding: 0.25em;
-        margin-left: 4px !important;
-    }
     #fileViewerModal .modal-content:fullscreen #pdfViewerContainer{
         padding: 12px !important;
     }
@@ -277,6 +223,46 @@
             height: 40px;
             font-size: 1.1rem;
         }
+    }
+    /* ---- PDF viewer header / toolbar ---- */
+    .pdfv-header {
+        display: flex; align-items: center; justify-content: space-between; gap: 16px;
+        padding: 14px 20px; border-bottom: none; color: #ffffff;
+        background: linear-gradient(135deg, #1b2845 0%, #0f766e 55%, #00CED1 100%);
+    }
+    .pdfv-title-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .pdfv-title-icon {
+        flex: 0 0 40px; width: 40px; height: 40px; border-radius: 10px;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: rgba(255, 255, 255, 0.16); font-size: 1.1rem; color: #ffffff;
+    }
+    .pdfv-title-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+    .pdfv-title-text .modal-title {
+        margin: 0; font-size: 1.05rem; font-weight: 700; color: #ffffff;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .pdfv-subtitle { font-size: 0.78rem; color: rgba(255, 255, 255, 0.75); margin-top: 2px; }
+    .pdfv-toolbar { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .pdfv-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        height: 36px; padding: 0 14px; border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        background: rgba(255, 255, 255, 0.12); color: #ffffff;
+        font-size: 0.85rem; font-weight: 600; line-height: 1; white-space: nowrap;
+        text-decoration: none; cursor: pointer; transition: background 0.2s, border-color 0.2s;
+    }
+    .pdfv-btn i { font-size: 0.95rem; line-height: 1; }
+    .pdfv-btn:hover, .pdfv-btn:focus-visible { background: rgba(255, 255, 255, 0.24); border-color: rgba(255, 255, 255, 0.6); color: #ffffff; }
+    .pdfv-btn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+    .pdfv-icon-btn { width: 36px; padding: 0; border-radius: 50%; }
+    .pdfv-divider { width: 1px; height: 24px; background: rgba(255, 255, 255, 0.3); margin: 0 4px; }
+    @media (max-width: 576px) {
+        .pdfv-header { padding: 12px 14px; gap: 10px; }
+        .pdfv-title-icon { display: none; }
+        .pdfv-subtitle { display: none; }
+        .pdfv-btn-label { display: none; }
+        .pdfv-btn { width: 36px; padding: 0; }
+        .pdfv-divider { display: none; }
     }
 </style>
 
@@ -344,18 +330,24 @@
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content" style="border-radius: 15px; overflow: hidden; border: none; position: relative;">
             
-            <!-- Modal Header with Site Theme -->
-            <div class="modal-header text-white" style="background: linear-gradient(135deg, #0d6efd 0%, #00CED1 100%); border-bottom: none;">
-                <div class="d-flex align-items-center">
-                    <i class="bi bi-file-earmark-pdf-fill me-2 fs-5"></i>
-                    <h5 class="modal-title fw-bold" id="fileViewerModalLabel">View Reference</h5>
+            <!-- Modal Header -->
+            <div class="modal-header pdfv-header">
+                <div class="pdfv-title-wrap">
+                    <span class="pdfv-title-icon"><i class="bi bi-file-earmark-pdf-fill"></i></span>
+                    <div class="pdfv-title-text">
+                        <h5 class="modal-title" id="fileViewerModalLabel">View Reference</h5>
+                        <span class="pdfv-subtitle">View only</span>
+                    </div>
                 </div>
-                <div class="d-flex align-items-center gap-2 ms-auto">
-                    <button type="button" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold" id="toggleFullscreen" title="Full Screen">
+                <div class="pdfv-toolbar">
+                    <button type="button" class="pdfv-btn" id="toggleFullscreen" title="Full Screen">
                         <i class="bi bi-arrows-fullscreen" id="fullscreenIcon"></i>
-                        <span id="fullscreenLabel" class="ms-1 d-none d-sm-inline">Full Screen</span>
+                        <span class="pdfv-btn-label" id="fullscreenLabel">Full Screen</span>
                     </button>
-                    <button type="button" class="btn-close btn-close-white ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <span class="pdfv-divider" aria-hidden="true"></span>
+                    <button type="button" class="pdfv-btn pdfv-icon-btn" data-bs-dismiss="modal" aria-label="Close" title="Close">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
                 </div>
             </div>
 

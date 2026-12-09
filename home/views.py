@@ -1855,8 +1855,19 @@ def academic_catalogue_pdf(request):
     """
     Public endpoint that streams the Academic Catalogue to the landing page's
     in-page PDF.js viewer only. Direct navigation is refused and the response
-    is served inline and uncached, so the browser offers no download option.
+    is served inline and uncached. ?download=1 downloads the PDF.
     """
+    # ?download=1 -> download the PDF (allowed for this document only)
+    if request.GET.get("download") == "1":
+        if not os.path.exists(ACADEMIC_CATALOGUE_PATH):
+            raise Http404("File not found")
+        return FileResponse(
+            open(ACADEMIC_CATALOGUE_PATH, "rb"),
+            as_attachment=True,
+            filename="TTS Academic Catalogue.pdf",
+            content_type="application/pdf",
+        )
+
     if request.headers.get("X-Requested-With") != "XMLHttpRequest":
         return HttpResponseForbidden("The catalogue can only be viewed on the website.")
 

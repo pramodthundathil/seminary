@@ -499,27 +499,43 @@
 <!-- STUDENT HANDBOOK -->
 <div class="small-box">
     <div class="small-box-header">STUDENT HANDBOOK</div>
-    <div class="small-box-item" style="justify-content: space-between; flex-wrap: wrap;">
-        <span><i class="bi bi-journal-bookmark-fill text-danger"></i> TTS Student Orientation Handbook</span>
-        <button type="button" id="openHandbookBtn" class="btn btn-outline-primary btn-sm rounded-pill px-3 mt-2">
-            <i class="bi bi-eye-fill me-1"></i> View Handbook
-        </button>
+    <div class="handbook-card-body">
+        <span class="handbook-card-icon"><i class="bi bi-journal-bookmark-fill"></i></span>
+        <div class="handbook-card-text">
+            <div class="handbook-card-title">TTS Student Orientation Handbook</div>
+            <div class="handbook-card-meta">Policies, guidelines &amp; student essentials</div>
+        </div>
     </div>
+    <button type="button" id="openHandbookBtn" class="handbook-view-btn">
+        <i class="bi bi-eye"></i> View Handbook
+    </button>
 </div>
 
 <!-- Handbook Viewer Modal (view only) -->
 <div class="modal fade" id="handbookModal" tabindex="-1" aria-labelledby="handbookModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content" style="border-radius: 15px; overflow: hidden; border: none;">
-            <div class="modal-header text-white" style="background: linear-gradient(135deg, #0d6efd 0%, #00CED1 100%); border-bottom: none;">
-                <i class="bi bi-journal-bookmark-fill me-2 fs-5"></i>
-                <h5 class="modal-title fw-bold" id="handbookModalLabel">TTS Student Orientation Handbook</h5>
-                <div class="d-flex align-items-center gap-2 ms-auto">
-                    <button type="button" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold" id="handbookFullscreenBtn" title="Full Screen">
+            <div class="modal-header pdfv-header">
+                <div class="pdfv-title-wrap">
+                    <span class="pdfv-title-icon"><i class="bi bi-journal-bookmark-fill"></i></span>
+                    <div class="pdfv-title-text">
+                        <h5 class="modal-title" id="handbookModalLabel">TTS Student Orientation Handbook</h5>
+                        <span class="pdfv-subtitle">Trinity Theological Seminary</span>
+                    </div>
+                </div>
+                <div class="pdfv-toolbar">
+                    <a href="{% url 'student_handbook_pdf' %}?download=1" class="pdfv-btn pdfv-btn-primary" title="Download PDF">
+                        <i class="bi bi-download"></i>
+                        <span class="pdfv-btn-label">Download</span>
+                    </a>
+                    <button type="button" class="pdfv-btn" id="handbookFullscreenBtn" title="Full Screen">
                         <i class="bi bi-arrows-fullscreen" id="handbookFullscreenIcon"></i>
-                        <span id="handbookFullscreenLabel" class="ms-1 d-none d-sm-inline">Full Screen</span>
+                        <span class="pdfv-btn-label" id="handbookFullscreenLabel">Full Screen</span>
                     </button>
-                    <button type="button" class="btn-close btn-close-white ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <span class="pdfv-divider" aria-hidden="true"></span>
+                    <button type="button" class="pdfv-btn pdfv-icon-btn" data-bs-dismiss="modal" aria-label="Close" title="Close">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
                 </div>
             </div>
             <div class="modal-body p-3 handbook-protected" id="handbookContainer" style="height: 78vh; overflow-y: auto; background-color: #f1f5f9;">
@@ -534,6 +550,67 @@
 </div>
 
 <style>
+    /* ---- PDF viewer header / toolbar ---- */
+    .pdfv-header {
+        display: flex; align-items: center; justify-content: space-between; gap: 16px;
+        padding: 14px 20px; border-bottom: none; color: #ffffff;
+        background: linear-gradient(135deg, #1b2845 0%, #0f766e 55%, #00CED1 100%);
+    }
+    .pdfv-title-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .pdfv-title-icon {
+        flex: 0 0 40px; width: 40px; height: 40px; border-radius: 10px;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: rgba(255, 255, 255, 0.16); font-size: 1.1rem; color: #ffffff;
+    }
+    .pdfv-title-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+    .pdfv-title-text .modal-title {
+        margin: 0; font-size: 1.05rem; font-weight: 700; color: #ffffff;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .pdfv-subtitle { font-size: 0.78rem; color: rgba(255, 255, 255, 0.75); margin-top: 2px; }
+    .pdfv-toolbar { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .pdfv-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        height: 36px; padding: 0 14px; border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        background: rgba(255, 255, 255, 0.12); color: #ffffff;
+        font-size: 0.85rem; font-weight: 600; line-height: 1; white-space: nowrap;
+        text-decoration: none; cursor: pointer; transition: background 0.2s, border-color 0.2s;
+    }
+    .pdfv-btn i { font-size: 0.95rem; line-height: 1; }
+    .pdfv-btn:hover, .pdfv-btn:focus-visible { background: rgba(255, 255, 255, 0.24); border-color: rgba(255, 255, 255, 0.6); color: #ffffff; }
+    .pdfv-btn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+    .pdfv-btn-primary { background: #ffffff; color: #1b2845; border-color: #ffffff; }
+    .pdfv-btn-primary:hover, .pdfv-btn-primary:focus-visible { background: #e6fafa; color: #1b2845; border-color: #e6fafa; }
+    .pdfv-icon-btn { width: 36px; padding: 0; border-radius: 50%; }
+    .pdfv-divider { width: 1px; height: 24px; background: rgba(255, 255, 255, 0.3); margin: 0 4px; }
+    @media (max-width: 576px) {
+        .pdfv-header { padding: 12px 14px; gap: 10px; }
+        .pdfv-title-icon { display: none; }
+        .pdfv-subtitle { display: none; }
+        .pdfv-btn-label { display: none; }
+        .pdfv-btn { width: 36px; padding: 0; }
+        .pdfv-divider { display: none; }
+    }
+
+    /* ---- Handbook card ---- */
+    .handbook-card-body { display: flex; align-items: center; gap: 12px; }
+    .handbook-card-icon {
+        flex: 0 0 42px; width: 42px; height: 42px; border-radius: 10px;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: #e6fafa; color: #0f766e; font-size: 1.2rem;
+    }
+    .handbook-card-text { min-width: 0; }
+    .handbook-card-title { font-size: 14px; font-weight: 600; color: #1e293b; line-height: 1.35; }
+    .handbook-card-meta { font-size: 12px; color: #64748b; margin-top: 2px; }
+    .handbook-view-btn {
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        width: 100%; height: 38px; margin-top: 14px; border-radius: 8px;
+        border: 1px solid #00CED1; background: #ffffff; color: #0f766e;
+        font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s;
+    }
+    .handbook-view-btn:hover { background: #00CED1; color: #ffffff; }
+
     .handbook-protected, .handbook-protected canvas {
         user-select: none;
         -webkit-user-select: none;
@@ -702,13 +779,13 @@ document.addEventListener('DOMContentLoaded', function () {
         resizeTimer = setTimeout(renderAll, 250);
     });
 
-    // Block right-click, drag, save and print while the handbook is open
+    // Block right-click, drag, print and copy (use the Download button to save)
     modalEl.addEventListener('contextmenu', e => e.preventDefault());
     modalEl.addEventListener('dragstart', e => e.preventDefault());
     document.addEventListener('keydown', function (e) {
         if (!modalEl.classList.contains('show')) return;
         const key = (e.key || '').toLowerCase();
-        if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'c', 'u'].includes(key)) {
+        if ((e.ctrlKey || e.metaKey) && ['p', 'c', 'u'].includes(key)) {
             e.preventDefault();
             e.stopPropagation();
         }

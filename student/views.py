@@ -4087,8 +4087,19 @@ def student_handbook_pdf(request):
     """
     Streams the Student Orientation Handbook to the in-page PDF.js viewer only.
     Direct navigation (opening the URL in a tab) is refused, the response is
-    served inline and is not cached, so there is no browser download/save option.
+    served inline and is not cached. ?download=1 downloads the PDF.
     """
+    # ?download=1 -> download the PDF (allowed for this document only)
+    if request.GET.get("download") == "1":
+        if not os.path.exists(STUDENT_HANDBOOK_PATH):
+            raise Http404("File not found")
+        return FileResponse(
+            open(STUDENT_HANDBOOK_PATH, "rb"),
+            as_attachment=True,
+            filename="TTS Student Orientation Handbook.pdf",
+            content_type="application/pdf",
+        )
+
     if request.headers.get("X-Requested-With") != "XMLHttpRequest":
         return HttpResponseForbidden("This document can only be viewed inside the portal.")
 

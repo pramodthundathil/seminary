@@ -1,4 +1,4 @@
-<!-- Academic Catalogue Viewer (public, view only). Any element with class "open-catalogue-btn" opens it. -->
+<!-- Academic Catalogue Viewer (public, view + download). Any element with class "open-catalogue-btn" opens it. -->
 <style>
     .catalogue-cta {
         display: flex;
@@ -57,10 +57,47 @@
     }
 
     #catalogueModal .modal-content { border-radius: 16px; overflow: hidden; border: none; }
-    #catalogueModal .modal-header {
-        background: linear-gradient(135deg, #1b2845 0%, #00CED1 100%);
-        color: #fff;
-        border-bottom: none;
+    /* ---- PDF viewer header / toolbar ---- */
+    .pdfv-header {
+        display: flex; align-items: center; justify-content: space-between; gap: 16px;
+        padding: 14px 20px; border-bottom: none; color: #ffffff;
+        background: linear-gradient(135deg, #1b2845 0%, #0f766e 55%, #00CED1 100%);
+    }
+    .pdfv-title-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .pdfv-title-icon {
+        flex: 0 0 40px; width: 40px; height: 40px; border-radius: 10px;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: rgba(255, 255, 255, 0.16); font-size: 1.1rem; color: #ffffff;
+    }
+    .pdfv-title-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+    .pdfv-title-text .modal-title {
+        margin: 0; font-size: 1.05rem; font-weight: 700; color: #ffffff;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .pdfv-subtitle { font-size: 0.78rem; color: rgba(255, 255, 255, 0.75); margin-top: 2px; }
+    .pdfv-toolbar { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+    .pdfv-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        height: 36px; padding: 0 14px; border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        background: rgba(255, 255, 255, 0.12); color: #ffffff;
+        font-size: 0.85rem; font-weight: 600; line-height: 1; white-space: nowrap;
+        text-decoration: none; cursor: pointer; transition: background 0.2s, border-color 0.2s;
+    }
+    .pdfv-btn i { font-size: 0.95rem; line-height: 1; }
+    .pdfv-btn:hover, .pdfv-btn:focus-visible { background: rgba(255, 255, 255, 0.24); border-color: rgba(255, 255, 255, 0.6); color: #ffffff; }
+    .pdfv-btn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+    .pdfv-btn-primary { background: #ffffff; color: #1b2845; border-color: #ffffff; }
+    .pdfv-btn-primary:hover, .pdfv-btn-primary:focus-visible { background: #e6fafa; color: #1b2845; border-color: #e6fafa; }
+    .pdfv-icon-btn { width: 36px; padding: 0; border-radius: 50%; }
+    .pdfv-divider { width: 1px; height: 24px; background: rgba(255, 255, 255, 0.3); margin: 0 4px; }
+    @media (max-width: 576px) {
+        .pdfv-header { padding: 12px 14px; gap: 10px; }
+        .pdfv-title-icon { display: none; }
+        .pdfv-subtitle { display: none; }
+        .pdfv-btn-label { display: none; }
+        .pdfv-btn { width: 36px; padding: 0; }
+        .pdfv-divider { display: none; }
     }
     #catalogueContainer {
         height: 78vh;
@@ -91,15 +128,27 @@
 <div class="modal fade" id="catalogueModal" tabindex="-1" aria-labelledby="catalogueModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
-            <div class="modal-header">
-                <i class="fas fa-book-open me-2"></i>
-                <h5 class="modal-title fw-bold" id="catalogueModalLabel">TTS Academic Catalogue</h5>
-                <div class="d-flex align-items-center gap-2 ms-auto">
-                    <button type="button" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold" id="catalogueFsBtn" title="Full Screen">
+            <div class="modal-header pdfv-header">
+                <div class="pdfv-title-wrap">
+                    <span class="pdfv-title-icon"><i class="fas fa-book-open"></i></span>
+                    <div class="pdfv-title-text">
+                        <h5 class="modal-title" id="catalogueModalLabel">TTS Academic Catalogue</h5>
+                        <span class="pdfv-subtitle">Trinity Theological Seminary</span>
+                    </div>
+                </div>
+                <div class="pdfv-toolbar">
+                    <a href="{% url 'academic_catalogue_pdf' %}?download=1" class="pdfv-btn pdfv-btn-primary" title="Download PDF">
+                        <i class="fas fa-download"></i>
+                        <span class="pdfv-btn-label">Download</span>
+                    </a>
+                    <button type="button" class="pdfv-btn" id="catalogueFsBtn" title="Full Screen">
                         <i class="fas fa-expand" id="catalogueFsIcon"></i>
-                        <span id="catalogueFsLabel" class="ms-1 d-none d-sm-inline">Full Screen</span>
+                        <span class="pdfv-btn-label" id="catalogueFsLabel">Full Screen</span>
                     </button>
-                    <button type="button" class="btn-close btn-close-white ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <span class="pdfv-divider" aria-hidden="true"></span>
+                    <button type="button" class="pdfv-btn pdfv-icon-btn" data-bs-dismiss="modal" aria-label="Close" title="Close">
+                        <i class="fas fa-xmark"></i>
+                    </button>
                 </div>
             </div>
             <div class="modal-body p-3 catalogue-protected" id="catalogueContainer">
@@ -253,13 +302,13 @@ document.addEventListener('DOMContentLoaded', function () {
         scheduleRender(250);
     });
 
-    // Block right-click, drag, save, print and copy while the catalogue is open
+    // Block right-click, drag, print and copy (use the Download button to save) while the catalogue is open
     modalEl.addEventListener('contextmenu', e => e.preventDefault());
     modalEl.addEventListener('dragstart', e => e.preventDefault());
     document.addEventListener('keydown', function (e) {
         if (!modalEl.classList.contains('show')) return;
         const key = (e.key || '').toLowerCase();
-        if ((e.ctrlKey || e.metaKey) && ['s', 'p', 'c', 'u'].includes(key)) {
+        if ((e.ctrlKey || e.metaKey) && ['p', 'c', 'u'].includes(key)) {
             e.preventDefault();
             e.stopPropagation();
         }
