@@ -1480,6 +1480,47 @@ def student_score_card(request):
     elif grand_percentage >= 50: grand_grade = "D"
     else: grand_grade = "F"
 
+    # ---- Exam completion progress (Print Score Card unlocks only when all are done) ----
+    approved_subject_ids = StudentsSubjects.objects.filter(
+        student=student, is_approved=True, deleted_at__isnull=True
+    ).values_list("subject_id", flat=True)
+
+    total_exam_ids = set(
+        Exams.objects.filter(
+            subject_id__in=approved_subject_ids, status=True, deleted_at__isnull=True
+        ).values_list("id", flat=True)
+    )
+    # Same rule as the exam table above: ended, and not a missed (never started, zero score) exam
+    completed_exam_ids = set(
+        StudentsExams.objects.filter(
+            student=student, exam_id__in=total_exam_ids,
+            is_exam_ended=True, deleted_at__isnull=True,
+        )
+        .exclude(is_exam_started=False, show_on_score=0)
+        .values_list("exam_id", flat=True)
+    )
+    exams_total = len(total_exam_ids)
+    exams_completed = len(completed_exam_ids)
+
+    # Assignments within the student's approved subjects
+    subject_assignments = StudentsAssignment.objects.filter(
+        student=student, assignment__subject_id__in=approved_subject_ids, deleted_at__isnull=True
+    )
+    assignments_total = subject_assignments.count()
+    assignments_submitted = subject_assignments.filter(submitted_on__isnull=False).count()
+
+    exam_progress = {
+        "total": exams_total,
+        "completed": exams_completed,
+        "pending": exams_total - exams_completed,
+        "percent": round(exams_completed / exams_total * 100) if exams_total else 0,
+        "all_done": exams_total > 0 and exams_completed >= exams_total,
+        "subjects_total": len(set(approved_subject_ids)),
+        "assignments_total": assignments_total,
+        "assignments_submitted": assignments_submitted,
+        "assignments_pending": assignments_total - assignments_submitted,
+    }
+
     common_timezones = [
         'UTC',
         'Asia/Kolkata',        # India Standard Time
@@ -1496,6 +1537,7 @@ def student_score_card(request):
 
     context = {
         "student": student,
+        "exam_progress": exam_progress,
         "student_exams": exam_data,
         "assignment_mark": assignment_data,
         "timezones": common_timezones,
