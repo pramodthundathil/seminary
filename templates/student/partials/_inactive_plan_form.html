@@ -1,0 +1,163 @@
+{% comment %}
+Plan chooser on the account status screen. Two modes:
+- state "offer": the amount follows the items ticked in the payment panel (posted as item_keys);
+- state "choose" / "chosen": the amount is the fixed net of the open fee account.
+The server re-checks every rule in home/installments.py.
+{% endcomment %}
+
+<form method="post" action="{% url 'inactive_plan_start' %}" id="iplForm" class="ipl" data-net="{% if iplan.net %}{{ iplan.net|stringformat:'s' }}{% endif %}">
+    {% csrf_token %}
+    <div id="iplKeys"></div>
+    <p class="ipl-help" id="iplExcluded" hidden>Items with a payment awaiting verification can't be added to a plan and are left out of the amount below.</p>
+
+    <label class="ipl-step" for="iplFirst"><span>1</span> First payment</label>
+    <p class="ipl-help">At least 20% of <b id="iplNet"></b>: <b id="iplMinFirst"></b>. You can pay more.</p>
+    <div class="input-group ipl-input">
+        <span class="input-group-text">$</span>
+        <input type="number" step="0.01" class="form-control" id="iplFirst" name="first_payment" required
+            {% if iplan.state == "chosen" %}value="{{ iplan.plan.first_payment_amount|stringformat:'s' }}"{% endif %}>
+    </div>
+
+    <div id="iplBalance">
+        <div class="ipl-step"><span>2</span> Monthly plan for the remaining <b id="iplRest"></b></div>
+        <div class="ipl-plans">
+            <label><input type="radio" name="plan_months" value="6" {% if iplan.plan.plan_months == 6 %}checked{% endif %}><b>6 months</b><em id="ipl6"></em></label>
+            <label><input type="radio" name="plan_months" value="12" {% if iplan.plan.plan_months == 12 %}checked{% endif %}><b>12 months</b><em id="ipl12"></em></label>
+            <label><input type="radio" name="plan_months" value="24" {% if iplan.plan.plan_months == 24 %}checked{% endif %}><b>Up to 24 months</b><em id="ipl24"></em></label>
+        </div>
+        <div id="iplMonthlyBox" hidden>
+            <label class="ipl-help" for="iplMonthly">Monthly amount, at least <b id="iplMinMonthly"></b>. A higher amount clears it sooner.</label>
+            <div class="input-group ipl-input">
+                <span class="input-group-text">$</span>
+                <input type="number" step="0.01" class="form-control" id="iplMonthly" name="monthly_amount"
+                    {% if iplan.plan.monthly_amount %}value="{{ iplan.plan.monthly_amount|stringformat:'s' }}"{% endif %}>
+            </div>
+        </div>
+    </div>
+
+    <div id="iplPreview" hidden>
+        <div class="ipl-step"><span>3</span> Review your schedule</div>
+        <p class="ipl-help">Dates assume your first payment is confirmed today.</p>
+        <div class="ipl-table"><table>
+            <thead><tr><th>#</th><th>Due date</th><th class="num">Amount</th><th class="num">Balance after</th></tr></thead>
+            <tbody id="iplRows"></tbody>
+        </table></div>
+    </div>
+
+    <p class="ipl-error" id="iplError" role="alert"></p>
+    <button type="submit" class="btn-upload-certs" id="iplSubmit" disabled>Continue to first payment</button>
+    <p class="ipl-help mt-2 mb-0">Your schedule starts once the first payment is confirmed. Course access pauses if an installment is missed.</p>
+</form>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const $ = id => document.getElementById(id);
+    const form = $('iplForm'), first = $('iplFirst'), monthly = $('iplMonthly');
+    const fixedNet = form.dataset.net;
+    const boxes = Array.from(document.querySelectorAll('.inactive-pay-item'));
+    const today = "{% now 'Y-m-d' %}".split('-').map(Number);
+    const names = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const cents = v => Math.round(parseFloat(v || '0') * 100) || 0;
+    const fmt = c => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    let net = 0;
+
+    // Mirrors home/installments.py
+    const minFirst = () => Math.floor((net * 2 + 9) / 10);
+    const minMonthly = bal => Math.floor((bal + 23) / 24);
+    function split(total, n) {
+        let base = Math.floor((2 * total + n) / (2 * n)), last = total - base * (n - 1);
+        if (last <= 0) { base = Math.floor(total / n); last = total - base * (n - 1); }
+        return Array(n - 1).fill(base).concat([last]).filter(a => a > 0);
+    }
+    function schedule(bal, months, m) {
+        if (months !== 24) return split(bal, months);
+        m = Math.min(m, bal);
+        const n = Math.ceil(bal / m);
+        return Array(n - 1).fill(m).concat([bal - m * (n - 1)]);
+    }
+    function dueDate(n) {
+        const i = today[1] - 1 + n, y = today[0] + Math.floor(i / 12), mo = i % 12;
+        const last = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+        return names[mo] + ' ' + Math.min(today[2], last) + ', ' + y;
+    }
+
+    function syncNet() {
+        const before = net;
+        if (fixedNet) {
+            net = cents(fixedNet);
+        } else {
+            const ticked = boxes.filter(b => b.checked), ok = ticked.filter(b => b.dataset.planOk);
+            net = ok.reduce((t, b) => t + cents(b.dataset.amount), 0);
+            $('iplExcluded').hidden = ok.length === ticked.length;
+            $('iplKeys').replaceChildren(...ok.map(b => {
+                const i = document.createElement('input');
+                i.type = 'hidden'; i.name = 'item_keys'; i.value = b.value;
+                return i;
+            }));
+        }
+        // New amount: start again from the minimums (keep a saved choice on first load)
+        if (net !== before && !(before === 0 && first.value)) {
+            first.value = net ? (minFirst() / 100).toFixed(2) : '';
+            monthly.value = '';
+        }
+        render();
+    }
+
+    function render() {
+        const f = cents(first.value), bal = Math.max(net - f, 0);
+        const picked = form.querySelector('input[name="plan_months"]:checked');
+        const months = picked ? Number(picked.value) : null;
+        let error = '';
+        if (!net) error = 'Select at least one unpaid item above.';
+        else if (f < minFirst()) error = 'The first payment must be at least ' + fmt(minFirst()) + '.';
+        else if (f > net) error = 'The first payment cannot be more than ' + fmt(net) + '.';
+
+        $('iplNet').textContent = fmt(net);
+        $('iplMinFirst').textContent = fmt(minFirst());
+        $('iplRest').textContent = fmt(bal);
+        $('iplBalance').hidden = bal === 0;
+        $('ipl6').textContent = bal ? fmt(split(bal, 6)[0]) + '/mo' : '';
+        $('ipl12').textContent = bal ? fmt(split(bal, 12)[0]) + '/mo' : '';
+        $('ipl24').textContent = bal ? 'from ' + fmt(minMonthly(bal)) + '/mo' : '';
+        $('iplMinMonthly').textContent = fmt(minMonthly(bal));
+        $('iplMonthlyBox').hidden = months !== 24;
+        monthly.disabled = months !== 24 || bal === 0;
+        if (months === 24 && bal) {
+            if (!monthly.value) monthly.value = (minMonthly(bal) / 100).toFixed(2);
+            if (!error && cents(monthly.value) < minMonthly(bal)) error = 'The monthly amount must be at least ' + fmt(minMonthly(bal)) + '.';
+        }
+        const ready = !error && (bal === 0 || months);
+        $('iplError').textContent = error;
+        $('iplSubmit').disabled = !ready;
+        $('iplSubmit').textContent = ready ? 'Continue to pay ' + fmt(f) : 'Continue to first payment';
+        $('iplPreview').hidden = !ready || bal === 0;
+        if (ready && bal) {
+            let left = bal;
+            $('iplRows').innerHTML = '<tr><td>First</td><td>Today</td><td class="num">' + fmt(f) + '</td><td class="num">' + fmt(bal) + '</td></tr>' +
+                schedule(bal, months, cents(monthly.value)).map((a, i) => {
+                    left -= a;
+                    return '<tr><td>' + (i + 1) + '</td><td>' + dueDate(i + 1) + '</td><td class="num">' + fmt(a) + '</td><td class="num">' + fmt(left) + '</td></tr>';
+                }).join('');
+        }
+    }
+
+    first.addEventListener('input', () => { monthly.value = ''; render(); });
+    monthly.addEventListener('input', render);
+    form.querySelectorAll('input[name="plan_months"]').forEach(r => r.addEventListener('change', render));
+    form.addEventListener('submit', () => { $('iplSubmit').disabled = true; });
+    if (!fixedNet) boxes.forEach(b => b.addEventListener('change', syncNet));
+
+    // Pay in full / Pay in installments
+    const payNow = $('payNowSection'), planSection = $('iplPlanSection');
+    document.querySelectorAll('input[name="ipl_mode"]').forEach(r => {
+        const apply = () => {
+            if (!r.checked) return;
+            planSection.hidden = r.value !== 'plan';
+            payNow.hidden = r.value === 'plan';
+        };
+        r.addEventListener('change', apply);
+        apply();
+    });
+    syncNet();
+});
+</script>

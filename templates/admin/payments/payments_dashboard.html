@@ -357,14 +357,27 @@
 
 <div class="gallery-container">
     <!-- Header -->
-    <div class="analytics-header">
-        <div class="d-flex align-items-center gap-3">
-            <a href="{% url 'admin_index' %}" class="btn btn-outline-secondary btn-sm px-3" style="text-decoration: none; border: 1px solid var(--border); background: white; color: var(--text-dark); border-radius: 6px;">
-                <i class="fas fa-arrow-left me-1"></i> Back to Dashboard
-            </a>
-            <h1 class="analytics-title">Payment Analytics Dashboard</h1>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'payments_list' %}">Payments</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Payment Dashboard</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-chart-pie"></i></div>
+        <div class="adm-head-txt">
+            <h1>Payment Analytics Dashboard</h1>
+            <div class="meta">Collections, trends and payment activity</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'admin_index' %}" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Back to Dashboard</a>
         </div>
     </div>
+
 
     <!-- Date Range & Preset Filter Card -->
     <div class="filter-card">
@@ -550,7 +563,7 @@
             <table id="filteredPaymentsTable" class="table table-striped" style="width:100%">
                 <thead>
                     <tr>
-                        <th>ID</th>
+                        <th class="sno">S.No</th>
                         <th>User Details</th>
                         <th>Role / Group</th>
                         <th style="text-align: right;">Amount</th>
@@ -562,7 +575,7 @@
                 <tbody>
                     {% for p in payments %}
                     <tr>
-                        <td>{{ p.id }}</td>
+                        <td>{{ forloop.counter }}</td>
                         <td>
                             <div style="line-height:1.4;">
                                 <div style="font-weight:600;font-size:14px;color:var(--text-dark);">
@@ -632,9 +645,10 @@
         $('#filteredPaymentsTable').DataTable({
             pageLength: 10,
             lengthMenu: [[10, 25, 50, -1], [10, 25, 50, "All"]],
-            order: [[0, 'desc']],
+            order: [],  // newest first, as sent by the view
             columnDefs: [
-                { orderable: false, targets: [1, 6] }
+                { searchable: false, targets: [0] },  // S.No
+                { orderable: false, targets: [0, 1, 6] },
             ]
         });
 

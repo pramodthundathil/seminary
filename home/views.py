@@ -545,12 +545,20 @@ def signin(request):
             if role == "Student":
                 student = Students.objects.filter(user=user).first()
                 if student:
-                    if not student.is_paid:
+                    # Registration fee on an installment plan: the plan decides, not the full-fee screen
+                    from home.installments import registration_plan_status
+                    plan_status = None if student.is_paid else registration_plan_status(student)
+                    if plan_status == "finalized":
+                        login(request, user)
+                        return redirect('student_inactive')
+
+                    if not student.is_paid and not plan_status:
                         # Look for existing unpaid registration payment
                         payment = (
                             Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
                             .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY', 'FEE_PLAN'])
                             .exclude(code__startswith='RETEST-')
+                            .exclude(fee_account__status__in=['finalized', 'active'])
                             .first()
                         )
                         
@@ -1347,10 +1355,14 @@ def registration_payment(request):
         # Self-healing check for logged-in student who direct-navigates
         student = Students.objects.filter(user=request.user).first()
         if student and not student.is_paid:
+            from home.installments import registration_plan_status
+            if registration_plan_status(student):
+                return redirect("student_inactive")
             payment = (
                 Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
                 .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY', 'FEE_PLAN'])
                 .exclude(code__startswith='RETEST-')
+                .exclude(fee_account__status__in=['finalized', 'active'])
                 .first()
             )
             if payment:
@@ -1383,6 +1395,11 @@ def registration_payment(request):
         return redirect("register")
     
     payment = get_object_or_404(Payments, id=payment_id)
+    from home.installments import is_covered_invoice
+    if is_covered_invoice(payment) and payment.fee_account.status in ("finalized", "active") and request.user.is_authenticated:
+        # Moved into an installment plan after this session started
+        request.session.pop("registration_payment_id", None)
+        return redirect("student_inactive")
     if payment.is_paid:
         messages.success(request, "This registration fee has already been paid.")
         if request.user.is_authenticated:

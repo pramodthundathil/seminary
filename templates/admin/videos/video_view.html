@@ -2,9 +2,22 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>Video Details</h1>
-        <div style="display:flex;gap:10px;">
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'video_list' %}">Videos</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Video Details</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-video"></i></div>
+        <div class="adm-head-txt">
+            <h1>Video Details</h1>
+        </div>
+        <div class="actions">
             <a href="{% url 'video_edit' video.id %}" class="btn btn-primary">
                 <i class="fas fa-edit"></i> Edit
             </a>
@@ -14,7 +27,7 @@
         </div>
     </div>
 
-    <div class="view-container" style="max-width:1000px;margin:0 auto;">
+    <div class="view-container">
         <div class="video-preview-section" style="background:white;padding:30px;border-radius:12px;border:1px solid var(--gray-200);margin-bottom:30px;">
             <h3 style="margin-bottom:20px;color:var(--text-dark);">
                 <i class="fas fa-video"></i> Video Preview

@@ -2,14 +2,32 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>Edit User</h1>
-        <a href="{% url 'users_list' %}" class="btn btn-secondary">
-            <i class="fas fa-arrow-left"></i> Back to List
-        </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'users_list' %}">Users</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Edit User</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-users"></i></div>
+        <div class="adm-head-txt">
+            <h1>Edit User</h1>
+            <div class="meta">Update the account details</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'users_list' %}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to List
+            </a>
+        </div>
     </div>
 
-    <div class="form-container" style="background:white;padding:30px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,0.1);">
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-edit"></i> Account details</h2></div>
+        <div class="adm-card-b">
         <form method="post">
             {% csrf_token %}
             
@@ -86,6 +104,7 @@
                 </a>
             </div>
         </form>
+    </div>
     </div>
 </div>
 

@@ -13,71 +13,20 @@
         --text-gray: #666666;
     }
 
-    * {
-        font-family: 'Roboto Condensed', sans-serif;
-    }
 
-    .news-container {
-        padding: 30px;
-        background: linear-gradient(135deg, var(--light-cyan) 0%, #fff 100%);
-        min-height: 100vh;
-    }
 
-    .news-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 30px;
-        padding: 25px;
-        background: white;
-        border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    }
 
-    .news-header h1 {
-        color: var(--dark-navy);
-        font-size: 28px;
-        font-weight: 700;
-        display: flex;
-        align-items: center;
-        gap: 15px;
-    }
 
-    .btn {
-        padding: 12px 24px;
-        border: none;
-        border-radius: 8px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.3s ease;
-        font-size: 14px;
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-    }
 
     .btn-create {
         background: linear-gradient(135deg, var(--purple-gradient-start), var(--purple-gradient-end));
         color: white;
     }
 
-    .btn-create:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 6px 20px rgba(167, 139, 250, 0.4);
-    }
+    
 
-    .datatable-container {
-        background: white;
-        border-radius: 12px;
-        padding: 25px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-    }
 
     /* DataTables Custom Styling */
-    .dataTables_wrapper {
-        font-family: 'Roboto Condensed', sans-serif;
-    }
 
     .dataTables_wrapper .dataTables_length select {
         padding: 8px 12px;
@@ -100,11 +49,6 @@
         box-shadow: 0 0 0 3px rgba(0, 206, 209, 0.1);
     }
 
-    table.dataTable {
-        width: 100% !important;
-        border-collapse: separate;
-        border-spacing: 0 8px;
-    }
 
     table.dataTable thead th {
         background: linear-gradient(135deg, var(--dark-navy), #2a3f5f);
@@ -117,30 +61,10 @@
         border: none;
     }
 
-    table.dataTable thead th:first-child {
-        border-radius: 8px 0 0 8px;
-    }
 
-    table.dataTable thead th:last-child {
-        border-radius: 0 8px 8px 0;
-    }
 
-    table.dataTable tbody tr {
-        background: white;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-        transition: all 0.3s ease;
-    }
 
-    table.dataTable tbody tr:hover {
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-        transform: translateY(-2px);
-    }
 
-    table.dataTable tbody td {
-        padding: 15px;
-        vertical-align: middle;
-        border: none;
-    }
 
     .table-thumbnail {
         width: 60px;
@@ -267,22 +191,33 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
 <div class="news-container">
-    <div class="news-header">
-        <h1>
-            <i class="fas fa-newspaper"></i>
-            News & Press Release Management
-        </h1>
-        <a href="{% url 'news_create' %}" class="btn btn-create">
-            <i class="fas fa-plus-circle"></i>
-            Create News
-        </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">News &amp; Press Release</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-newspaper"></i></div>
+        <div class="adm-head-txt">
+            <h1>News &amp; Press Release Management</h1>
+            <div class="meta">Publish and manage news and press releases</div>
+        </div>
+        <div class="actions">
+            <button type="button" class="btn btn-danger" id="bulkDeleteBtn" disabled onclick="executeBulkDelete()"><i class="fas fa-trash"></i> Delete Selected</button>
+            <a href="{% url 'news_create' %}" class="btn btn-create"><i class="fas fa-plus-circle"></i> Create News</a>
+        </div>
     </div>
+
 
     <div class="datatable-container">
         <table id="newsTable" class="display" style="width:100%">
             <thead>
                 <tr>
-                    <th>ID</th>
+                    <th class="text-center" style="width: 40px;"><input type="checkbox" id="selectAll"></th>
+                    <th>S.No</th>
                     <th>Image</th>
                     <th>Title</th>
                     <th>Description</th>
@@ -305,8 +240,7 @@
 <script>
 $(document).ready(function() {
     window.selectedNewsIds = new Set();
-    window.newsTable = 
-    
+    window.newsTable = $('#newsTable').DataTable({
         processing: true,
         serverSide: true,
         ajax: {
@@ -315,7 +249,7 @@ $(document).ready(function() {
         },
         columns: [
             { data: 'checkbox', orderable: false, searchable: false, width: '40px', className: 'text-center' },
-            { data: 'id', width: '50px' },
+            { data: null, width: '50px', orderable: false, searchable: false, render: function (data, type, row, meta) { return meta.row + meta.settings._iDisplayStart + 1; } },
             { data: 'media', orderable: false, searchable: false, width: '80px' },
             { data: 'title', width: '250px' },
             { data: 'description' },
@@ -323,7 +257,7 @@ $(document).ready(function() {
             { data: 'created_at', width: '120px' },
             { data: 'actions', orderable: false, searchable: false, width: '120px' }
         ],
-        order: [[1, 'desc']],
+        order: [],  // newest first, as sent by the view
         pageLength: 10,
         lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         language: {
@@ -336,7 +270,7 @@ $(document).ready(function() {
                 next: "Next",
                 previous: "Previous"
             }
-
+        },
         rowCallback: function(row, data) {
             if (window.selectedNewsIds.has(data.id.toString())) {
                 $('input.bulk-checkbox', row).prop('checked', true);
@@ -427,23 +361,8 @@ $(document).ready(function() {
 
 });
 
-function getCookie(name) {
-    let cookieValue = null;
-    if (document.cookie && document.cookie !== '') {
-        const cookies = document.cookie.split(';');
-        for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i].trim();
-            if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                break;
-            }
-        }
-    }
-    return cookieValue;
-}
-
 function editNews(newsId) {
-    window.location.href = `/admin/news/edit/${newsId}/`;
+    window.location.href = '{% url "news_edit" 0 %}'.replace('/0/', `/${newsId}/`);
 }
 
 async function deleteNews(newsId, newsTitle) {
@@ -451,10 +370,10 @@ async function deleteNews(newsId, newsTitle) {
         return;
     }
 
-    const csrftoken = getCookie('csrftoken');
+    const csrftoken = '{{ csrf_token }}';
 
     try {
-        const response = await fetch(`/admin/news/delete/${newsId}/`, {
+        const response = await fetch('{% url "news_delete" 0 %}'.replace('/0/', `/${newsId}/`), {
             method: 'POST',
             headers: {
                 'X-CSRFToken': csrftoken,
@@ -469,7 +388,7 @@ async function deleteNews(newsId, newsTitle) {
             $('#newsTable').DataTable().ajax.reload();
             alert('News deleted successfully!');
         } else {
-            alert('Error deleting  ' + result.message);
+            alert('Error deleting news: ' + result.message);
         }
     } catch (error) {
         console.error('Error:', error);

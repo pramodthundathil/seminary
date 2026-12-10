@@ -5,19 +5,30 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>
-            
-            Slider Management
-        </h1>
-        {% if request.user|has_permission:'manage-slider' %}
-        <div class="header-actions">
-            <button class="btn btn-primary" onclick="openCreateModal()">
-                <i class="fas fa-plus-circle"></i>
-                Create Slider
-            </button>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Sliders</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-images"></i></div>
+        <div class="adm-head-txt">
+            <h1>Slider Management</h1>
+            <div class="meta">Manage homepage sliders and their photos</div>
         </div>
-        {% endif %}
+        <div class="actions">
+            {% if request.user|has_permission:'manage-slider' %}
+            <div class="header-actions">
+                <button class="btn btn-primary" onclick="openCreateModal()">
+                    <i class="fas fa-plus-circle"></i>
+                    Create Slider
+                </button>
+            </div>
+            {% endif %}
+        </div>
     </div>
 
     <div class="content-card">
@@ -25,7 +36,7 @@
             <table id="slidersTable" class="display" style="width:100%">
                 <thead>
                     <tr>
-                        <th>ID</th>
+                        <th>S.No</th>
                         <th>Slider Info</th>
                         <th>Dimensions</th>
                         <th>Photos</th>
@@ -125,7 +136,7 @@
                 type: 'GET'
             },
             columns: [
-                { data: 'id', width: '60px' },
+                { data: null, width: '60px', orderable: false, searchable: false, render: function (data, type, row, meta) { return meta.row + meta.settings._iDisplayStart + 1; } },
                 { data: 'slider_info', orderable: false, width: '300px' },
                 { data: 'dimensions', width: '120px' },
                 { data: 'photos', width: '80px' },
@@ -134,7 +145,7 @@
             ],
             pageLength: 12,
             lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
-            order: [[0, 'desc']],
+            order: [],  // newest first, as sent by the view
             language: {
                 search: "Search:",
                 lengthMenu: "Show _MENU_ sliders",

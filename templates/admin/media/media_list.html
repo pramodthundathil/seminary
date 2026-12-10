@@ -5,9 +5,23 @@
 
 
 <div class="media-container">
-    <div class="page-header">
-        <h1>Media Library</h1>
-        <button class="btn btn-primary" onclick="openUploadModal()">Upload New</button>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Media Library</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-photo-video"></i></div>
+        <div class="adm-head-txt">
+            <h1>Media Library</h1>
+            <div class="meta">Images, videos and documents used across the site</div>
+        </div>
+        <div class="actions">
+            <button class="btn btn-primary" onclick="openUploadModal()">Upload New</button>
+        </div>
     </div>
 
     <div class="controls-bar">

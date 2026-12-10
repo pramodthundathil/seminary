@@ -3,9 +3,23 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>Exam Details</h1>
-        <div>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'exams_list' %}">Exams</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Exam Details</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-file-alt"></i></div>
+        <div class="adm-head-txt">
+            <h1>Exam Details</h1>
+            <div class="meta">{{ exam.exam_name }}</div>
+        </div>
+        <div class="actions">
             {% if request.user|has_permission:'edit-exams' %}
             <a href="{% url 'exams_edit' exam.id %}" class="btn btn-primary">
                 <i class="fas fa-edit"></i> Edit
@@ -17,7 +31,9 @@
         </div>
     </div>
 
-    <div class="table-container" style="max-width:900px;margin:0 auto;">
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Overview</h2></div>
+        <div class="adm-card-b">
 
         <div class="detail-grid">
             <!-- ID -->
@@ -201,6 +217,7 @@
             </a>
         </div>
         {% endif %}
+    </div>
     </div>
 </div>
 

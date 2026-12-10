@@ -3,17 +3,35 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>Upload Details</h1>
-        <a href="{% url 'uploads_list' %}" class="btn btn-secondary">
-            <i class="fas fa-arrow-left"></i> Back to Uploads
-        </a>
-        <a href="{% url 'uploads_edit' upload.id %}" class="btn btn-primary">
-            <i class="fas fa-edit"></i> Edit Upload
-        </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'uploads_list' %}">Uploads</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Upload Details</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-cloud-upload-alt"></i></div>
+        <div class="adm-head-txt">
+            <h1>Upload Details</h1>
+            <div class="meta">{{ upload.upload_name }}</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'uploads_list' %}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to Uploads
+            </a>
+            <a href="{% url 'uploads_edit' upload.id %}" class="btn btn-primary">
+                <i class="fas fa-edit"></i> Edit Upload
+            </a>
+        </div>
     </div>
 
-    <div class="card" style="padding:20px;">
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Overview</h2></div>
+        <div class="adm-card-b">
         <div class="row">
             <div class="col-md-8">
                 <dl class="row">
@@ -120,6 +138,7 @@
                 </div>
             </div>
         </div>
+    </div>
     </div>
 
     {% endblock %}

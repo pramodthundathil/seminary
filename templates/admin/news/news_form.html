@@ -13,54 +13,15 @@
         --text-gray: #666666;
     }
 
-    * {
-        font-family: 'Roboto Condensed', sans-serif;
-    }
 
-    .form-container {
-        padding: 30px;
-        background: linear-gradient(135deg, var(--light-cyan) 0%, #fff 100%);
-        min-height: 100vh;
-    }
 
-    .form-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 30px;
-        padding: 25px;
-        background: white;
-        border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    }
 
-    .form-header h1 {
-        color: var(--dark-navy);
-        font-size: 28px;
-        font-weight: 700;
-        display: flex;
-        align-items: center;
-        gap: 15px;
-    }
 
     .header-actions {
         display: flex;
         gap: 15px;
     }
 
-    .btn {
-        padding: 12px 24px;
-        border: none;
-        border-radius: 8px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.3s ease;
-        font-size: 14px;
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-    }
 
     .btn-back {
         background: var(--text-gray);
@@ -82,14 +43,6 @@
         box-shadow: 0 6px 20px rgba(167, 139, 250, 0.4);
     }
 
-    .form-content {
-        background: white;
-        border-radius: 12px;
-        padding: 35px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-        max-width: 1200px;
-        margin: 0 auto;
-    }
 
     .form-section {
         margin-bottom: 35px;
@@ -103,19 +56,7 @@
         padding-bottom: 0;
     }
 
-    .section-title {
-        font-size: 20px;
-        font-weight: 700;
-        color: var(--dark-navy);
-        margin-bottom: 25px;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-    }
 
-    .section-title i {
-        color: var(--primary-cyan);
-    }
 
     .form-grid {
         display: grid;
@@ -219,25 +160,31 @@
     }
 </style>
 
-<div class="form-container">
-    <div class="form-header">
-        <h1>
-            <i class="fas fa-{% if is_edit %}edit{% else %}plus-circle{% endif %}"></i>
-            {% if is_edit %}Edit News{% else %}Create News{% endif %}
-        </h1>
-        <div class="header-actions">
-            <a href="{% url 'news_list' %}" class="btn btn-back">
-                <i class="fas fa-arrow-left"></i>
-                Back to List
-            </a>
-            <button type="submit" form="newsForm" class="btn btn-save">
-                <i class="fas fa-save"></i>
-                Save News
-            </button>
+<div class="adm-page">
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'news_list' %}">News</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">{% if is_edit %}Edit News{% else %}Create News{% endif %}</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-newspaper"></i></div>
+        <div class="adm-head-txt">
+            <h1>{% if is_edit %}Edit News{% else %}Create News{% endif %}</h1>
+            <div class="meta">Article content, image and publishing details</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'news_list' %}" class="btn btn-back"><i class="fas fa-arrow-left"></i> Back to List</a>
+            <button type="submit" form="newsForm" class="btn btn-save"><i class="fas fa-save"></i> Save News</button>
         </div>
     </div>
 
-    <div class="form-content">
+
+    <div class="adm-card adm-card-b">
         <form id="newsForm" method="POST" enctype="multipart/form-data">
             {% csrf_token %}
 
@@ -305,7 +252,7 @@
                         {% if news and news.media %}
                         <div class="current-media">
                             <strong>Current Image:</strong><br>
-                            <img src="{{ news.media.path }}" alt="Current media">
+                            <img src="{{ news.media.file_path.url }}" alt="Current media">
                         </div>
                         {% endif %}
                     </div>
@@ -376,7 +323,7 @@ const browserTitle = document.querySelector('#{{ form.browser_title.id_for_label
 const metaDesc = document.querySelector('#{{ form.meta_description.id_for_label }}');
 
 if (browserTitle) {
-    const browserTitleHelp = browserTitle.nextElementSibling.nextElementSibling;
+    const browserTitleHelp = browserTitle.closest('.form-group').querySelector('.form-help');
     browserTitle.addEventListener('input', function() {
         const count = this.value.length;
         const color = count > 60 ? 'color: #ff6b6b;' : count > 50 ? 'color: #ffa500;' : 'color: #2d6a2d;';
@@ -385,7 +332,7 @@ if (browserTitle) {
 }
 
 if (metaDesc) {
-    const metaDescHelp = metaDesc.nextElementSibling.nextElementSibling;
+    const metaDescHelp = metaDesc.closest('.form-group').querySelector('.form-help');
     metaDesc.addEventListener('input', function() {
         const count = this.value.length;
         const color = count > 160 ? 'color: #ff6b6b;' : count > 150 ? 'color: #ffa500;' : 'color: #2d6a2d;';

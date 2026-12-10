@@ -2,14 +2,32 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>Payment Details</h1>
-        <a href="{% url 'payments_list' %}" class="btn btn-secondary">
-            <i class="fas fa-arrow-left"></i> Back to Payments
-        </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'payments_list' %}">Payments</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Payment Details</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-credit-card"></i></div>
+        <div class="adm-head-txt">
+            <h1>Payment Details</h1>
+            <div class="meta">#{{ payment.id }} · {{ payment.name }}</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'payments_list' %}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to Payments
+            </a>
+        </div>
     </div>
 
-    <div class="card" style="padding:20px;">
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Overview</h2></div>
+        <div class="adm-card-b">
         <dl class="row">
             <dt class="col-md-3">ID</dt>
             <dd class="col-md-9">{{ payment.id }}</dd>
@@ -91,6 +109,7 @@
             </form>
         </div>
         {% endif %}
+    </div>
     </div>
 </div>
 

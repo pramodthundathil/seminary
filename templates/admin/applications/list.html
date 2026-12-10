@@ -6,26 +6,38 @@
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <div class="gallery-container">
-    <div class="page-header">
-        <button class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="executeBulkDelete()" style="float:left; margin-top:5px;"><i class="fas fa-trash"></i> Delete Selected</button>
-        <h1 id="pageTitleHeader">
-            <i class="fas fa-file-signature"></i>
-            Application Management
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Applications</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-file-signature"></i></div>
+        <div class="adm-head-txt">
+            <h1 id="pageTitleHeader">Application Management
         </h1>
-        <div class="header-actions d-flex align-items-center gap-2">
-            <select class="form-select w-auto d-inline-block" id="paymentStatusFilter" onchange="filterPaymentStatus(this.value)" style="height: 40px; font-weight: 500; border-radius: 8px;">
-                <option value="paid">Paid Applicants (Default)</option>
-                <option value="unpaid">Unpaid Requests</option>
-                <option value="all">All Applicants</option>
-            </select>
-            <button class="btn btn-primary" onclick="openCreateModal()">
-                <i class="fas fa-plus"></i>
-                Add Application
-            </button>
-            <button class="btn btn-success" onclick="exportApplications()">
-                <i class="fas fa-file-excel"></i>
-                Export to Excel
-            </button>
+            <div class="meta">Review, approve and manage new student applications</div>
+        </div>
+        <div class="actions">
+            <button class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="executeBulkDelete()"><i class="fas fa-trash"></i> Delete Selected</button>
+            <div class="header-actions d-flex align-items-center gap-2">
+                <select class="form-select w-auto d-inline-block" id="paymentStatusFilter" onchange="filterPaymentStatus(this.value)" style="height: 40px; font-weight: 500; border-radius: 8px;">
+                    <option value="paid">Paid Applicants (Default)</option>
+                    <option value="unpaid">Unpaid Requests</option>
+                    <option value="all">All Applicants</option>
+                </select>
+                <button class="btn btn-primary" onclick="openCreateModal()">
+                    <i class="fas fa-plus"></i>
+                    Add Application
+                </button>
+                <button class="btn btn-success" onclick="exportApplications()">
+                    <i class="fas fa-file-excel"></i>
+                    Export to Excel
+                </button>
+            </div>
         </div>
     </div>
 
@@ -34,7 +46,7 @@
             <thead>
                 <tr>
                     <th class="text-center" style="width: 40px;"><input type="checkbox" id="selectAll"></th>
-                    <th>ID</th>
+                    <th>S.No</th>
                     <th>Photo</th>
                     <th>Applicant Info</th>
                     <th>Email</th>
@@ -429,7 +441,7 @@
                 { data: 'created_at', width: '120px' },
                 { data: 'actions', orderable: false, searchable: false, width: '150px' }
             ],
-            order: [[5, 'desc']],
+            order: [],  // newest first, as sent by the view
             rowCallback: function(row, data) {
                 if (window.selectedapplicationTableIds.has(data.id.toString())) {
                     $('input.bulk-checkbox', row).prop('checked', true);
@@ -440,6 +452,7 @@
             },
  // Sort by Date Created by default
             pageLength: 12,
+            lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
             language: {
                 search: "Search Applications:",
                 lengthMenu: "Show _MENU_ records",

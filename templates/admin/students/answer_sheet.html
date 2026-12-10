@@ -224,14 +224,27 @@
 </style>
 
 <div class="answer-sheet-container">
-    <div class="page-header">
-        <h1>
-            <i class="bi bi-eye"></i>
-            Answer Sheet
-        </h1>
-        <a href="{% url 'student_exams_list' %}" class="btn btn-secondary">
-            <i class="fas fa-arrow-left"></i> Back to List
-        </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'student_exams_list' %}">Student Exams</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Answer Sheet</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-file-alt"></i></div>
+        <div class="adm-head-txt">
+            <h1>Answer Sheet</h1>
+            <div class="meta">{{ student_exam.student.get_full_name }} · {{ student_exam.exam.exam_name }}</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'student_exams_list' %}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to List
+            </a>
+        </div>
     </div>
 
     <!-- Exam Information Card -->

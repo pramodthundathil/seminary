@@ -5,20 +5,34 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>Pages List</h1>
-        {% if request.user|has_permission:'create-pages' %}
-        <a href="{% url 'page_create' %}" class="btn btn-primary">
-            <i class="fas fa-plus"></i> Add Page
-        </a>
-        {% endif %}
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Pages</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-file-invoice"></i></div>
+        <div class="adm-head-txt">
+            <h1>Pages List</h1>
+            <div class="meta">Manage website pages and their content</div>
+        </div>
+        <div class="actions">
+            {% if request.user|has_permission:'create-pages' %}
+            <a href="{% url 'page_create' %}" class="btn btn-primary">
+                <i class="fas fa-plus"></i> Add Page
+            </a>
+            {% endif %}
+        </div>
     </div>
 
     <div class="table-container">
         <table id="pagesTable" class="display" style="width:100%">
             <thead>
                 <tr>
-                    <th style="width: 60px;">ID</th>
+                    <th class="sno" style="width: 60px;">S.No</th>
                     <th style="width: 100px;">Preview</th>
                     <th style="width: 200px;">Info</th>
                     <th>Description</th>
@@ -29,7 +43,7 @@
             <tbody>
                 {% for page in pages %}
                 <tr>
-                    <td>{{ page.id }}</td>
+                    <td>{{ forloop.counter }}</td>
                     <td>
                         {% if page.media and page.media.thumb_file_path %}
                             <img src="{{ page.media.thumb_file_path }}" 
@@ -111,7 +125,7 @@
         $('#pagesTable').DataTable({
             pageLength: 12,
             lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
-            order: [[0, 'desc']],
+            order: [],  // newest first, as sent by the view
             language: {
                 search: "Search:",
                 lengthMenu: "Show _MENU_ pages",
@@ -123,7 +137,8 @@
             },
             autoWidth: false,
             columnDefs: [
-                { orderable: false, targets: [1, 5] },
+                { searchable: false, targets: [0] },  // S.No
+                { orderable: false, targets: [0, 1, 5] },
                 { width: '60px', targets: 0 },
                 { width: '100px', targets: 1 },
                 { width: '200px', targets: 2 },

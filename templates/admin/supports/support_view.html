@@ -2,35 +2,9 @@
 {% block content %}
 
 <style>
-    .support-container {
-        max-width: 1000px;
-        margin: 0 auto;
-        padding: 20px;
-    }
 
-    .page-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 30px;
-        padding-bottom: 15px;
-        border-bottom: 2px solid var(--border, #e0e0e0);
-    }
 
-    .support-card {
-        background: #f8f9fa;
-        border-radius: 8px;
-        padding: 20px;
-        margin-bottom: 30px;
-        border-left: 4px solid #007bff;
-    }
 
-    .support-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: start;
-        margin-bottom: 15px;
-    }
 
     .support-meta {
         font-size: 0.85rem;
@@ -50,14 +24,6 @@
     .badge-closed { background: #dc3545; color: white; }
     .badge-pending { background: #ffc107; color: #000; }
 
-    .support-question {
-        background: white;
-        padding: 15px;
-        border-radius: 6px;
-        margin-top: 10px;
-        font-size: 1rem;
-        line-height: 1.6;
-    }
 
     .support-details {
         display: grid;
@@ -82,21 +48,7 @@
         color: #6c757d;
     }
 
-    .replies-section {
-        background: white;
-        border-radius: 8px;
-        padding: 20px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-    }
 
-    .replies-header {
-        font-size: 1.25rem;
-        font-weight: 600;
-        margin-bottom: 20px;
-        color: #333;
-        border-bottom: 2px solid #007bff;
-        padding-bottom: 10px;
-    }
 
     .reply-item {
         background: #f8f9fa;
@@ -150,46 +102,10 @@
         color: #333;
     }
 
-    .form-group {
-        margin-bottom: 15px;
-    }
 
-    .form-group label {
-        display: block;
-        margin-bottom: 8px;
-        font-weight: 600;
-        color: #495057;
-    }
 
-    .form-control {
-        width: 100%;
-        padding: 10px 15px;
-        border: 1px solid #ced4da;
-        border-radius: 4px;
-        font-size: 0.95rem;
-        font-family: inherit;
-        resize: vertical;
-    }
 
-    .form-control:focus {
-        outline: none;
-        border-color: #007bff;
-        box-shadow: 0 0 0 3px rgba(0,123,255,0.1);
-    }
 
-    .btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 10px 20px;
-        border: none;
-        border-radius: 4px;
-        font-size: 0.9rem;
-        font-weight: 500;
-        cursor: pointer;
-        text-decoration: none;
-        transition: all 0.2s;
-    }
 
     .btn-primary {
         background: #007bff;
@@ -212,18 +128,12 @@
     .btn-danger {
         background: #dc3545;
         color: white;
-        padding: 6px 12px;
-        font-size: 0.8rem;
     }
 
     .btn-danger:hover {
         background: #c82333;
     }
 
-    .btn-sm {
-        padding: 6px 12px;
-        font-size: 0.85rem;
-    }
 
     .empty-state {
         text-align: center;
@@ -237,11 +147,6 @@
         opacity: 0.3;
     }
 
-    .alert {
-        padding: 12px 20px;
-        border-radius: 4px;
-        margin-bottom: 20px;
-    }
 
     .alert-success {
         background: #d4edda;
@@ -254,13 +159,29 @@
         color: #721c24;
         border: 1px solid #f5c6cb;
     }
+    .support-question { font-size: 15px; line-height: 1.6; }
+    .support-question + .support-question { margin-top: 14px; padding: 12px 14px; border-radius: 10px; }
 </style>
 
 <div class="support-container">
     <!-- Page Header -->
-    <div class="page-header">
-        <h1><i class="fas fa-comments"></i> Support Query Details</h1>
-        <div>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'support_list' %}">Support Tickets</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Question #{{ support.id }}</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-headset"></i></div>
+        <div class="adm-head-txt">
+            <h1>Support Query Details</h1>
+            <div class="meta">{{ support.student.name|default:"Student" }}</div>
+        </div>
+        <div class="actions">
             <a href="{% url 'support_list' %}" class="btn btn-secondary">
                 <i class="fas fa-arrow-left"></i> Back to List
             </a>
@@ -280,7 +201,7 @@
     <div class="support-card">
         <div class="support-header">
             <div>
-                <h2 style="margin: 0 0 10px 0; color: #333;">Question #{{ support.id }}</h2>
+                <h2>Question #{{ support.id }}</h2>
                 <div class="support-meta">
                     <i class="fas fa-user"></i> {{ support.student.name|default:"Student" }}
                     <span class="badge badge-{% if support.status == 'open' %}open{% elif support.status == 'closed' or support.status == 'completed' %}closed{% elif support.status == 'in_progress' %}pending{% else %}pending{% endif %}">
@@ -294,6 +215,7 @@
             </div>
         </div>
 
+        <div class="adm-card-b">
         <div class="support-question">
             <strong>Question:</strong><br>
             {{ support.doubt_question }}
@@ -323,12 +245,12 @@
             </div>
         </div>
     </div>
+    </div>
 
     <!-- Replies Section -->
     <div class="replies-section">
-        <div class="replies-header">
-            <i class="fas fa-reply-all"></i> Replies ({{ replies.count }})
-        </div>
+        <div class="adm-card-h"><h2><i class="fas fa-reply-all"></i> Replies ({{ replies.count }})</h2></div>
+        <div class="adm-card-b">
 
         {% if replies %}
             {% for reply in replies %}
@@ -390,5 +312,5 @@
         </div>
     </div>
 </div>
-
+</div>
 {% endblock %}

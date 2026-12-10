@@ -6,12 +6,21 @@
 <script src="https://cdn.ckeditor.com/4.25.1-lts/standard/ckeditor.js"></script>
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>
-            <i class="fas fa-graduation-cap"></i>
-            Course Management
-        </h1>
-        <div class="header-actions">
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Courses</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-graduation-cap"></i></div>
+        <div class="adm-head-txt">
+            <h1>Course Management</h1>
+            <div class="meta">Create, edit and export the courses on offer</div>
+        </div>
+        <div class="actions">
             {% if request.user|has_permission:'create-course' %}
             <a href="{% url 'course_create' %}" class="btn btn-primary">
                 <i class="fas fa-plus-circle"></i>
@@ -42,7 +51,7 @@
         <table id="courseTable" class="display" style="width:100%">
             <thead>
                 <tr>
-                    <th>ID</th>
+                    <th>S.No</th>
                     <th>Preview</th>
                     <th>Course Info</th>
                     <th>Status</th>
@@ -240,14 +249,14 @@
                 }
             },
             columns: [
-                { data: 'id', width: '60px' },
+                { data: null, width: '60px', orderable: false, searchable: false, render: function (data, type, row, meta) { return meta.row + meta.settings._iDisplayStart + 1; } },
                 { data: 'preview', orderable: false, searchable: false, width: '120px' },
                 { data: 'course_info' },
                 { data: 'status', width: '100px' },
                 { data: 'created_at', width: '110px' },
                 { data: 'actions', orderable: false, searchable: false, width: '140px' }
             ],
-            order: [[0, 'desc']],
+            order: [],  // newest first, as sent by the view
             pageLength: 12,
             lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
             language: {

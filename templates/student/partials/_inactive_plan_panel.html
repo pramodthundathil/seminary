@@ -1,0 +1,68 @@
+{% comment %} Installment plan status on the account status screen (see inactive_plan_context). {% endcomment %}
+<div class="payment-panel ipl" id="inactivePlanPanel">
+    <div class="payment-panel-header">
+        <h2 class="payment-panel-title"><i class="bi bi-calendar2-check text-primary"></i> <span>Installment Plan</span></h2>
+        {% if iplan.state == "active" %}<span class="cert-progress-pill complete">Active</span>
+        {% elif iplan.state != "draft" %}<span class="cert-progress-pill pending">Not started</span>{% endif %}
+    </div>
+
+    {% if iplan.state == "draft" %}
+    <p class="ipl-help mb-0">The seminary office is preparing an installment plan for you. You'll be able to choose your plan here once it's ready.</p>
+
+    {% elif iplan.state == "choose" %}
+    <p class="ipl-help"><b>${{ iplan.net|floatformat:2 }}</b> is ready to pay in monthly installments at 0% interest. Choose your plan to start.</p>
+    {% include 'student/partials/_inactive_plan_form.html' %}
+
+    {% elif iplan.state == "verifying" %}
+    <p class="ipl-help mb-0">Your {{ iplan.proof.payment_method_label }} payment of <b>${{ iplan.proof.amount|floatformat:2 }}</b> is awaiting verification. Your plan starts once it is confirmed.</p>
+
+    {% elif iplan.state == "chosen" %}
+    <p class="ipl-help">{{ iplan.plan.get_plan_months_display }} plan for <b>${{ iplan.net|floatformat:2 }}</b>. Pay your first payment of <b>${{ iplan.plan.first_payment_amount|floatformat:2 }}</b> below to start it.</p>
+    <details>
+        <summary>View schedule</summary>
+        {% include 'student/partials/_inactive_plan_schedule.html' %}
+    </details>
+    <details>
+        <summary>Change plan</summary>
+        {% include 'student/partials/_inactive_plan_form.html' %}
+    </details>
+
+    {% else %}
+    <div class="ledger-summary-grid">
+        <div class="ledger-stat"><span class="ledger-stat-label">Paid</span><span class="ledger-stat-value text-success">${{ iplan.paid_total|floatformat:2 }}</span></div>
+        <div class="ledger-stat"><span class="ledger-stat-label">Remaining</span><span class="ledger-stat-value">${{ iplan.remaining|floatformat:2 }}</span></div>
+        {% if iplan.billing.restricted %}
+        <div class="ledger-stat"><span class="ledger-stat-label">Overdue</span><span class="ledger-stat-value text-danger">${{ iplan.billing.amount_due_now|floatformat:2 }}</span></div>
+        {% elif iplan.next_due %}
+        <div class="ledger-stat"><span class="ledger-stat-label">Next, {{ iplan.next_due.due_date|date:"M d" }}</span><span class="ledger-stat-value">${{ iplan.next_due.remaining|floatformat:2 }}</span></div>
+        {% endif %}
+    </div>
+    {% include 'student/partials/_inactive_plan_schedule.html' %}
+
+    {% if iplan.proof %}
+    <p class="ipl-help mb-0">Your {{ iplan.proof.payment_method_label }} payment of <b>${{ iplan.proof.amount|floatformat:2 }}</b> is awaiting verification. You can make another payment once it is confirmed.</p>
+    {% else %}
+    <form method="post" action="{% url 'inactive_plan_pay' %}">
+        {% csrf_token %}
+        <div class="ipl-step">Make a payment</div>
+        {% if iplan.billing.restricted %}
+        <label class="ipl-opt"><input type="radio" name="pay_option" value="due_now" checked> Amount due now <span class="amt">${{ iplan.billing.amount_due_now|floatformat:2 }}</span></label>
+        {% endif %}
+        {% if iplan.next_due %}
+        <label class="ipl-opt"><input type="radio" name="pay_option" value="next" {% if not iplan.billing.restricted %}checked{% endif %}> {% if iplan.billing.restricted %}Due now + next installment{% else %}Next installment{% endif %} <span class="amt">${{ iplan.next_option_amount|floatformat:2 }}</span></label>
+        {% endif %}
+        <label class="ipl-opt"><input type="radio" name="pay_option" value="payoff"> Full balance <span class="amt">${{ iplan.remaining|floatformat:2 }}</span></label>
+        <label class="ipl-opt"><input type="radio" name="pay_option" value="custom"> Other amount
+            <span class="amt"><input type="number" step="0.01" min="0.01" max="{{ iplan.remaining|stringformat:'s' }}" name="custom_amount" class="form-control form-control-sm" style="width:120px" aria-label="Other amount" onfocus="this.closest('label').querySelector('[type=radio]').checked=true"></span></label>
+        <button type="submit" class="btn-upload-certs">Continue to payment</button>
+    </form>
+    {% endif %}
+    {% endif %}
+
+    {% if iplan.can_undo %}
+    <form method="post" action="{% url 'inactive_plan_undo' %}" class="mt-2" onsubmit="return confirm('Cancel this plan and go back to paying in full?');">
+        {% csrf_token %}
+        <button type="submit" class="ipl-undo">Cancel plan and pay in full instead</button>
+    </form>
+    {% endif %}
+</div>

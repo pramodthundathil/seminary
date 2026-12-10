@@ -836,6 +836,8 @@
     }
 </style>
 
+{% if iplan %}{% include 'student/partials/_inactive_plan_styles.html' %}{% endif %}
+
 <div id="paypalLoadingOverlay" class="paypal-loading-overlay">
     <div class="paypal-loading-box">
         <div class="spinner-border text-primary mb-3" role="status" style="width: 3rem; height: 3rem;"></div>
@@ -858,7 +860,7 @@
                 </div>
 
                 <h1 class="status-title">
-                    {% if balance_due > 0 %}
+                    {% if balance_due > 0 and iplan.state != "active" %}
                     Account Pending Activation &amp; Payment
                     {% else %}
                     Account Pending Approval
@@ -866,9 +868,14 @@
                 </h1>
 
                 <p class="status-message">
-                    {% if balance_due > 0 %}
+                    {% if iplan.state == "active" %}
+                    Your installment plan is active, with <strong>${{ iplan.remaining|floatformat:2 }} USD</strong> remaining.
+                    {% if iplan.billing.restricted %}<strong>${{ iplan.billing.amount_due_now|floatformat:2 }}</strong> is due now.
+                    {% elif iplan.next_due %}Your next installment of <strong>${{ iplan.next_due.remaining|floatformat:2 }}</strong> is due {{ iplan.next_due.due_date|date:"M d, Y" }}.{% endif %}
+                    Admissions is finalizing your account review.
+                    {% elif balance_due > 0 %}
                     Your student account is currently pending activation and has an outstanding balance of
-                    <strong>${{ balance_due|floatformat:2 }} USD</strong>. You can securely complete your payment below using PayPal
+                    <strong>${{ balance_due|floatformat:2 }} USD</strong>. You can pay it securely below{% if iplan.state == "offer" %}, in full or in monthly installments at 0% interest,{% endif %}
                     {% if cert_status.pending_count > 0 %}and upload any remaining certificates{% endif %}
                     while admissions finalizes your review.
                     {% else %}
@@ -886,7 +893,7 @@
             {% if messages %}
             <div class="mb-3" role="status" aria-live="polite">
                 {% for message in messages %}
-                <div class="alert alert-{{ message.tags|default:'info' }} rounded-3 mb-2">{{ message }}</div>
+                <div class="alert alert-{% if message.tags == "error" %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} rounded-3 mb-2">{{ message }}</div>
                 {% endfor %}
             </div>
             {% endif %}
@@ -922,7 +929,9 @@
                         </div>
                         <div class="info-row">
                             <span class="info-label">Payment Status</span>
-                            {% if balance_due > 0 %}
+                            {% if iplan.state == "active" and not iplan.billing.restricted %}
+                            <span class="info-val" style="color: #059669;"><i class="bi bi-calendar2-check"></i> On Installment Plan (${{ iplan.remaining|floatformat:2 }} left)</span>
+                            {% elif balance_due > 0 %}
                             <span class="info-val" style="color: #dc2626;"><i class="bi bi-exclamation-circle-fill"></i> Balance Due: ${{ balance_due|floatformat:2 }}</span>
                             {% else %}
                             <span class="info-val" style="color: #059669;"><i class="bi bi-check-circle-fill"></i> All Fees Paid</span>
@@ -938,14 +947,17 @@
                         </div>
                     </div>
 
-                    {% if outstanding_items %}
+                    {% if outstanding_items or iplan %}
                     <!-- Certificates Card sits in Left Column when Payment Panel is on the Right -->
                     {% include 'student/partials/_inactive_certificates_panel.html' %}
                     {% endif %}
                 </div>
 
                 <!-- Right Column: Payment Panel if due, otherwise Certificates Panel -->
-                <div class="inactive-col-stack">
+                <div class="inactive-col-stack" id="inactivePayment">
+                    {% if iplan and iplan.state != "offer" %}
+                    {% include 'student/partials/_inactive_plan_panel.html' %}
+                    {% endif %}
                     {% if outstanding_items %}
                     <div class="payment-panel" id="inactivePaymentPanel">
                         <div class="payment-panel-header">
@@ -984,7 +996,7 @@
                             {% for item in outstanding_items %}
                             <label class="pending-item-row">
                                 <span class="pending-item-meta">
-                                    <input type="checkbox" class="form-check-input inactive-pay-item mt-0" value="{{ item.key }}" data-amount="{{ item.amount|floatformat:2 }}" checked>
+                                    <input type="checkbox" class="form-check-input inactive-pay-item mt-0" value="{{ item.key }}"{% if iplan.state == "offer" and item.key in iplan.keys %} data-plan-ok="1"{% endif %} data-amount="{{ item.amount|floatformat:2 }}" checked>
                                     <span>
                                         <span class="pending-item-cat">{{ item.category }}</span>
                                         <span class="pending-item-title">{{ item.label }}</span>
@@ -1000,6 +1012,16 @@
                             <strong id="selectedPayTotal">${{ balance_due|floatformat:2 }} USD</strong>
                         </div>
 
+                        {% if iplan.state == "offer" %}
+                        <div class="ipl-modes" role="radiogroup" aria-label="How would you like to pay?">
+                            <label class="ipl-mode"><input type="radio" name="ipl_mode" value="full" checked><span><b>Pay in full</b><small>Pay the selected total now</small></span></label>
+                            <label class="ipl-mode"><input type="radio" name="ipl_mode" value="plan"><span><b>Pay in installments</b><small>20% now, the rest monthly at 0% interest</small></span></label>
+                        </div>
+                        <div id="iplPlanSection" hidden>
+                            {% include 'student/partials/_inactive_plan_form.html' %}
+                        </div>
+                        {% endif %}
+
                         {% if pending_zelle_payments %}
                         <div class="alert alert-warning rounded-3 mb-3 small" role="status">
                             <i class="bi bi-hourglass-split me-1"></i>
@@ -1013,6 +1035,7 @@
                         </div>
                         {% endif %}
 
+                        <div id="payNowSection">
                         <div id="paypalFeedbackBanner" class="alert d-none mb-3" role="alert"></div>
 
                         <section class="tts-pay-section tts-pay-instant" aria-label="Pay instantly with PayPal or card">
@@ -1030,12 +1053,14 @@
                         {% url 'inactive_submit_zelle' as inactive_zelle_url %}
                         {% include 'partials/_zelle_payment_box.html' with zelle_form_action=inactive_zelle_url zelle_amount_display=balance_due|floatformat:2 zelle_amount_id='zelleInactivePayAmount' zelle_form_id='zelleInactiveForm' zelle_hidden_items_id='zelleInactiveHiddenItems' zelle_file_input_id='zelleInactiveScreenshot' zelle_ref_input_id='zelleInactiveRef' %}
 
+                        </div>
+
                         <div class="security-footer">
                             <i class="bi bi-shield-lock-fill"></i>
                             <span>256-bit SSL Encrypted &bull; Server-Verified PayPal Checkout &bull; Zelle / Apple Pay QR</span>
                         </div>
                     </div>
-                    {% else %}
+                    {% elif not iplan %}
                     {% include 'student/partials/_inactive_certificates_panel.html' %}
                     {% endif %}
                 </div>

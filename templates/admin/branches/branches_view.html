@@ -2,9 +2,23 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>Branch Details</h1>
-        <div>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'branches_list' %}">Branches</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Branch Details</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-code-branch"></i></div>
+        <div class="adm-head-txt">
+            <h1>Branch Details</h1>
+            <div class="meta">{{ branch.branch_name }}</div>
+        </div>
+        <div class="actions">
             <a href="{% url 'branches_edit' branch.id %}" class="btn btn-primary">
                 <i class="fas fa-edit"></i> Edit
             </a>
@@ -14,7 +28,9 @@
         </div>
     </div>
 
-    <div class="table-container" style="max-width:900px;margin:0 auto;">
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Overview</h2></div>
+        <div class="adm-card-b">
         
         <div class="detail-grid">
             <div class="detail-item">
@@ -95,6 +111,7 @@
                 <i class="fas fa-trash"></i> Delete Branch
             </a>
         </div>
+    </div>
     </div>
 </div>
 

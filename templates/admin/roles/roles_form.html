@@ -2,16 +2,31 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>{{ action }} Role</h1>
-        <div>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'roles' %}">Roles</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">{{ action }} Role</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-user-shield"></i></div>
+        <div class="adm-head-txt">
+            <h1>{{ action }} Role</h1>
+            <div class="meta">Role information and permissions</div>
+        </div>
+        <div class="actions">
             <a href="{% url 'roles' %}" class="btn btn-secondary">
                 <i class="fas fa-arrow-left"></i> Back to List
             </a>
         </div>
     </div>
 
-    <div class="table-container" style="max-width:1200px;margin:0 auto;">
+    <div class="adm-card">
+        <div class="adm-card-b">
         <form method="POST" novalidate>
             {% csrf_token %}
             
@@ -111,6 +126,7 @@
                 </a>
             </div>
         </form>
+    </div>
     </div>
 </div>
 

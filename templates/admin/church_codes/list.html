@@ -4,15 +4,27 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>Church Admins Usage</h1>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Church Admins Usage</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-church"></i></div>
+        <div class="adm-head-txt">
+            <h1>Church Admins Usage</h1>
+            <div class="meta">Packages, payments and user counts for each church</div>
+        </div>
     </div>
 
     <div class="table-container">
         <table id="churchCodeTable" class="display" style="width:100%">
             <thead>
                 <tr>
-                    <th>Slno</th>
+                    <th class="sno" data-start="{{ page_obj.start_index }}">S.No</th>
                     <th>Church Name</th>
                     <th>Pastor</th>
                     <th>Branch</th>
@@ -93,7 +105,7 @@
         $('#churchCodeTable').DataTable({
             pageLength: 12,
             lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
-            order: [[0, 'asc']],
+            order: [],  // newest first, as sent by the view
             language: {
                 search: "Search:",
                 lengthMenu: "Show _MENU_ records",
@@ -104,9 +116,9 @@
                 emptyTable: "No records available"
             },
             columnDefs: [
-                { orderable: false, targets: [7] }, // Actions column not sortable
+                { orderable: false, targets: [0, 8] }, // S.No and Actions column not sortable
                 { width: '50px', targets: 0 },
-                { width: '100px', targets: 7 }
+                { width: '100px', targets: 8 }
             ]
         });
     });

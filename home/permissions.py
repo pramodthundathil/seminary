@@ -16,12 +16,19 @@ def student_only(view_func):
         from home.models import Students, Payments, StudentsSubjects
         student = Students.objects.filter(user=request.user).first()
         if student:
+            # 0. Registration fee on an installment plan: the plan decides, not the full-fee screen
+            from home.installments import registration_plan_status
+            plan_status = None if student.is_paid else registration_plan_status(student)
+            if plan_status == 'finalized':
+                return redirect('student_inactive')
+
             # 1. If payment is not done, check balance and redirect to payment screen
-            if not student.is_paid:
+            if not student.is_paid and not plan_status:
                 payment = (
                     Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
                     .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY', 'FEE_PLAN'])
                     .exclude(code__startswith='RETEST-')
+                    .exclude(fee_account__status__in=['finalized', 'active'])
                     .first()
                 )
                 if payment:
@@ -74,12 +81,19 @@ def student_or_church_user(view_func):
             from home.models import Students, Payments, StudentsSubjects
             student = Students.objects.filter(user=request.user).first()
             if student:
+                # 0. Registration fee on an installment plan: the plan decides, not the full-fee screen
+                from home.installments import registration_plan_status
+                plan_status = None if student.is_paid else registration_plan_status(student)
+                if plan_status == 'finalized':
+                    return redirect('student_inactive')
+
                 # 1. If payment is not done, check balance and redirect to payment screen
-                if not student.is_paid:
+                if not student.is_paid and not plan_status:
                     payment = (
                     Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
                     .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY', 'FEE_PLAN'])
                     .exclude(code__startswith='RETEST-')
+                    .exclude(fee_account__status__in=['finalized', 'active'])
                     .first()
                 )
                     if payment:

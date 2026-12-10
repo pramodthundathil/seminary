@@ -3,29 +3,9 @@
 
 <style>
     /* Premium Glassmorphic Styling & Animations */
-    .bulk-card {
-        background: rgba(255, 255, 255, 0.85);
-        backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.4);
-        border-radius: 16px;
-        box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.08);
-        padding: 30px;
-        transition: all 0.3s ease;
-        margin-bottom: 30px;
-    }
 
-    .bulk-card:hover {
-        box-shadow: 0 12px 40px 0 rgba(31, 38, 135, 0.12);
-        transform: translateY(-2px);
-    }
+    
 
-    .page-title-gradient {
-        background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        font-weight: 800;
-        letter-spacing: -0.5px;
-    }
 
     .nav-pills-custom {
         background: rgba(0, 0, 0, 0.03);
@@ -139,21 +119,32 @@
     }
 </style>
 
-<div class="container-fluid py-4 animate-fade-in">
+<div class="adm-page animate-fade-in">
     <!-- Page Header -->
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-        <div>
-            <h1 class="page-title-gradient mb-1">Bulk Account Creation</h1>
-            <p class="text-muted mb-0">Upload CSV sheets to instantly register & activate Church Admins or Users.</p>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'users_list' %}">Users</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Bulk Upload</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-file-upload"></i></div>
+        <div class="adm-head-txt">
+            <h1>Bulk Account Creation</h1>
+            <div class="meta">Upload CSV sheets to instantly register &amp; activate Church Admins or Users.</div>
         </div>
-        <a href="{% url 'users_list' %}" class="btn btn-outline-secondary d-flex align-items-center gap-2" style="border-radius: 10px; font-weight: 600; padding: 10px 18px;">
-            <i class="fas fa-arrow-left"></i>
-            <span>Back to Users</span>
-        </a>
+        <div class="actions">
+            <a href="{% url 'users_list' %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left"></i> Back to Users</a>
+        </div>
     </div>
 
+
     <!-- Upload Panel -->
-    <div class="bulk-card">
+    <div class="bulk-card adm-card-b">
         <form method="post" enctype="multipart/form-data" id="bulkUploadForm">
             {% csrf_token %}
             
@@ -399,7 +390,7 @@
 
     <!-- Batch Upload Report -->
     {% if report %}
-    <div class="bulk-card mt-4">
+    <div class="bulk-card adm-card-b mt-4">
         <h4 class="fw-bold text-dark mb-3"><i class="fas fa-file-invoice text-primary me-2"></i>Upload Report Summary</h4>
         
         <div class="row mb-4">

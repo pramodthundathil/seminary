@@ -4,25 +4,33 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
 <div class="gallery-container">
-    <div class="page-header">
-        <div>
-            <a href="{% url 'slider_list' %}" class="btn btn-secondary" style="margin-bottom: 10px;">
-                <i class="fas fa-arrow-left"></i> Back to Sliders
-            </a>
-            <h1>
-                <i class="fas fa-images"></i>
-                Photos for "{{ slider.slider_name }}"
-            </h1>
-            <p style="color: var(--text-gray); margin-top: 8px;">
-                <span class="code-badge">{{ slider.code }}</span>
-                <span class="dimension-badge">{{ slider.width }}×{{ slider.height }}</span>
-            </p>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'slider_list' %}">Sliders</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Photos</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-images"></i></div>
+        <div class="adm-head-txt">
+            <h1>Photos for "{{ slider.slider_name }}"</h1>
+            <div class="meta"><span class="code-badge">{{ slider.code }}</span>
+                <span class="dimension-badge">{{ slider.width }}×{{ slider.height }}</span></div>
         </div>
-        <div class="header-actions">
-            <button class="btn btn-primary" onclick="openCreatePhotoModal()">
-                <i class="fas fa-plus-circle"></i>
-                Add Photo
-            </button>
+        <div class="actions">
+            <a href="{% url 'slider_list' %}" class="btn btn-secondary">
+                    <i class="fas fa-arrow-left"></i> Back to Sliders
+                </a>
+            <div class="header-actions">
+                <button class="btn btn-primary" onclick="openCreatePhotoModal()">
+                    <i class="fas fa-plus-circle"></i>
+                    Add Photo
+                </button>
+            </div>
         </div>
     </div>
 
@@ -31,7 +39,7 @@
             <table id="photosTable" class="display" style="width:100%">
                 <thead>
                     <tr>
-                        <th>ID</th>
+                        <th>S.No</th>
                         <th>Preview</th>
                         <th>Photo Info</th>
                         <th>Created</th>
@@ -237,7 +245,7 @@
                 type: 'GET'
             },
             columns: [
-                { data: 'id', width: '60px' },
+                { data: null, width: '60px', orderable: false, searchable: false, render: function (data, type, row, meta) { return meta.row + meta.settings._iDisplayStart + 1; } },
                 { data: 'preview', orderable: false, width: '120px' },
                 { data: 'info', orderable: false, width: '400px' },
                 { data: 'created_at', width: '120px' },
@@ -245,7 +253,7 @@
             ],
             pageLength: 12,
             lengthMenu: [[12, 24, 48], [12, 24, 48]],
-            order: [[0, 'desc']],
+            order: [],  // newest first, as sent by the view
             language: {
                 search: "Search:",
                 lengthMenu: "Show _MENU_ photos",

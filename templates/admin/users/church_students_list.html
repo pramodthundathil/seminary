@@ -14,30 +14,42 @@
 </style>
 
 <div class="gallery-container">
-    <div class="page-header" style="display:flex;justify-content:space-between;align-items:center;">
-        <h1>{{ page_title }}</h1>
-        {% if request.user|has_permission:'manage-users' %}
-        <a href="{% url 'bulk_upload_church_users' %}" class="btn btn-primary">Bulk Upload Church Users</a>
-        {% endif %}
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">{{ page_title }}</li>
+        </ol>
+    </nav>
 
-        <div style="display:flex;gap:12px;align-items:center;">
-            <form method="get" id="perPageForm" style="display:flex;gap:8px;align-items:center;">
-                {# Preserve other GET params #}
-                {% for key, value in request.GET.items %}
-                    {% if key != 'per_page' and key != 'page' %}
-                        <input type="hidden" name="{{ key }}" value="{{ value }}">
-                    {% endif %}
-                {% endfor %}
-
-                <label class="small-muted" for="per_page">Show</label>
-                <select name="per_page" id="per_page" class="form-select" onchange="document.getElementById('perPageForm').submit();" style="width:90px;">
-                    <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
-                    <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
-                    <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
-                    <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
-                </select>
-                <span class="small-muted">per page</span>
-            </form>
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-users"></i></div>
+        <div class="adm-head-txt">
+            <h1>{{ page_title }}</h1>
+            <div class="meta">User accounts registered through churches</div>
+        </div>
+        <div class="actions">
+            {% if request.user|has_permission:'manage-users' %}
+            <a href="{% url 'bulk_upload_church_users' %}" class="btn btn-primary">Bulk Upload Church Users</a>
+            {% endif %}
+            <div style="display:flex;gap:12px;align-items:center;">
+                <form method="get" id="perPageForm" style="display:flex;gap:8px;align-items:center;">
+                    {# Preserve other GET params #}
+                    {% for key, value in request.GET.items %}
+                        {% if key != 'per_page' and key != 'page' %}
+                            <input type="hidden" name="{{ key }}" value="{{ value }}">
+                        {% endif %}
+                    {% endfor %}
+                    <label class="small-muted" for="per_page">Show</label>
+                    <select name="per_page" id="per_page" class="form-select" onchange="document.getElementById('perPageForm').submit();" style="width:90px;">
+                        <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
+                        <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+                        <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+                        <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+                    </select>
+                    <span class="small-muted">per page</span>
+                </form>
+            </div>
         </div>
     </div>
 
@@ -45,26 +57,26 @@
         <table class="table" style="width:100%; border-collapse:collapse;">
             <thead>
                 <tr>
-                    <th style="width:60px;">ID</th>
+                    <th style="width:60px;">S.No</th>
                     <th>Student ID</th>
                     <th>Name</th>
                     <th>Email</th>
                     <th>Church Name</th>
-                    <th style="width:120px;">Status</th>
-                    <th style="width:160px;">Created At</th>
-                    <th style="width:140px;">Actions</th>
+                    <th>Status</th>
+                    <th>Created At</th>
+                    <th>Actions</th>
                 </tr>
             </thead>
             <tbody>
                 {% for s in page_obj.object_list %}
                 <tr>
-                    <td>{{ s.id }}</td>
+                    <td>{{ forloop.counter0|add:page_obj.start_index }}</td>
                     <td><strong>{{ s.student_id|default:"-" }}</strong></td>
                     <td>{{ s.first_name }} {{ s.last_name|default:"" }}</td>
-                    <td>{{ s.email }}</td>
+                    <td style="overflow-wrap:anywhere;">{{ s.email }}</td>
                     <td>
                         {% if s.user and s.user.church_admin %}
-                            <span class="badge bg-info text-dark" style="font-size:13px; font-weight:600; padding:6px 12px; border-radius:4px; background-color:#e0f2fe; color:#0369a1; border:1px solid #bae6fd;">
+                            <span class="badge bg-info text-dark" style="font-size:13px; font-weight:600; padding:6px 12px; white-space:normal; border-radius:4px; background-color:#e0f2fe; color:#0369a1; border:1px solid #bae6fd;">
                                 {{ s.user.church_admin.name_of_church }}
                             </span>
                         {% else %}
@@ -80,7 +92,7 @@
                     </td>
                     <td>
                         {% if s.created_at %}
-                            {{ s.created_at|date:"Y-m-d H:i" }}
+                            <span style="white-space:nowrap;">{{ s.created_at|date:"Y-m-d" }}</span> {{ s.created_at|date:"H:i" }}
                         {% else %}
                             -
                         {% endif %}

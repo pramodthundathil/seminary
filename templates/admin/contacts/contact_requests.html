@@ -46,11 +46,25 @@
 </style>
 
 <div class="gallery-container">
-    <div class="page-header" style="display: flex; justify-content: space-between; align-items: center;">
-        <h1>Contact Requests</h1>
-        <button type="submit" form="bulkDeleteForm" class="btn btn-danger" id="bulkDeleteBtn" disabled onclick="return confirm('Are you sure you want to delete selected contact requests?')">
-            <i class="fas fa-trash"></i> Delete Selected
-        </button>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Contact Requests</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-envelope"></i></div>
+        <div class="adm-head-txt">
+            <h1>Contact Requests</h1>
+            <div class="meta">Messages sent from the website contact form</div>
+        </div>
+        <div class="actions">
+            <button type="submit" form="bulkDeleteForm" class="btn btn-danger" id="bulkDeleteBtn" disabled onclick="return confirm('Are you sure you want to delete selected contact requests?')">
+                <i class="fas fa-trash"></i> Delete Selected
+            </button>
+        </div>
     </div>
 
     <div class="table-container">
@@ -60,7 +74,7 @@
                 <thead>
                     <tr>
                         <th class="text-center" style="width: 40px;"><input type="checkbox" id="selectAll"></th>
-                        <th>ID</th>
+                        <th class="sno">S.No</th>
                         <th>Name</th>
                     <!-- <th>Email</th> -->
                     <th>Subject</th>
@@ -75,7 +89,7 @@
                     <td class="text-center">
                         <input type="checkbox" name="contact_ids" class="contact-checkbox" value="{{ contact.id }}">
                     </td>
-                    <td>{{ contact.id }}</td>
+                    <td>{{ forloop.counter }}</td>
 
                     <td>
                         <div style="line-height:1.5;">
@@ -256,7 +270,7 @@
         var table = $('#contactsTable').DataTable({
             pageLength: 12,
             lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
-            order: [[1, 'desc']], // Order by ID descending (index 1 now)
+            order: [],  // newest first, as sent by the view
             language: {
                 search: "Search:",
                 lengthMenu: "Show _MENU_ contacts",
@@ -267,9 +281,10 @@
                 emptyTable: "No contact requests available"
             },
             columnDefs: [
-                { orderable: false, targets: [0, 6] }, // Checkbox and Actions not sortable
+                { searchable: false, targets: [1] },  // S.No
+                { orderable: false, targets: [0, 1, 6] },
                 { width: '40px',  targets: 0 },  // Checkbox
-                { width: '60px',  targets: 1 },  // ID
+                { width: '60px',  targets: 1 },  // S.No
                 { width: '200px', targets: 2 },  // Name
                 // { width: '180px', targets: 3 },  // Email
                 { width: '200px', targets: 3 },  // Subject

@@ -118,17 +118,30 @@
 </style>
 
 <div class="gallery-container">
-    <div class="page-header">
-        <button class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="executeBulkDelete()" style="float:left; margin-top:5px;"><i class="fas fa-trash"></i> Delete Selected</button>
-        <h1>
-            <i class="fas fa-chalkboard-teacher"></i>
-            {{ page_title }}
-        </h1>
-        <div class="header-actions">
-            <button class="btn btn-primary" onclick="openAssignModal()">
-                <i class="fas fa-plus"></i>
-                Assign Instructors to Student
-            </button>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'student_list' %}">Students</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">{{ page_title }}</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-chalkboard-teacher"></i></div>
+        <div class="adm-head-txt">
+            <h1>{{ page_title }}</h1>
+            <div class="meta">Instructors assigned to students by subject</div>
+        </div>
+        <div class="actions">
+            <button class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="executeBulkDelete()"><i class="fas fa-trash"></i> Delete Selected</button>
+            <div class="header-actions">
+                <button class="btn btn-primary" onclick="openAssignModal()">
+                    <i class="fas fa-plus"></i>
+                    Assign Instructors to Student
+                </button>
+            </div>
         </div>
     </div>
 
@@ -137,7 +150,7 @@
             <thead>
                 <tr>
                     <th class="text-center" style="width: 40px;"><input type="checkbox" id="selectAll"></th>
-                    <th>ID</th>
+                    <th>S.No</th>
                     <th>Student Name</th>
                     <th>Subject Name</th>
                     <th>Instructor Name</th>
@@ -243,14 +256,14 @@ $(document).ready(function () {
             },
             columns: [
                 { data: "checkbox", orderable: false, searchable: false, width: "40px", className: "text-center" },
-                { data: 'id' },
+                { data: null, orderable: false, searchable: false, render: function (data, type, row, meta) { return meta.row + meta.settings._iDisplayStart + 1; } },
                 { data: 'student_name' },
                 { data: 'subject_name' },
                 { data: 'instructor_name' },
                 { data: 'updated_by' },
                 { data: 'actions', orderable: false, searchable: false }
             ],
-            order: [[1, "desc"]],
+            order: [],  // newest first, as sent by the view
             rowCallback: function(row, data) {
                 if (window.selectedinstructorsTableIds.has(data.id.toString())) {
                     $('input.bulk-checkbox', row).prop('checked', true);

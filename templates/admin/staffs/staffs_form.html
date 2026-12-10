@@ -2,14 +2,32 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>{{ action }} Staff</h1>
-        <a href="{% url 'staffs_list' %}" class="btn btn-secondary">
-            <i class="fas fa-arrow-left"></i> Back to List
-        </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'staffs_list' %}">Staff</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">{{ action }} Staff</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-user-tie"></i></div>
+        <div class="adm-head-txt">
+            <h1>{{ action }} Staff</h1>
+            <div class="meta">Fill in the staff member details</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'staffs_list' %}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to List
+            </a>
+        </div>
     </div>
 
-    <div class="form-container" style="background:white;padding:30px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,0.1);">
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-edit"></i> Staff details</h2></div>
+        <div class="adm-card-b">
         <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
             
@@ -26,6 +44,7 @@
                 </div>
             {% endif %}
 
+            {{ form.media }}
             <div class="row">
                 {% for field in form %}
                 <div class="col-md-6">
@@ -36,7 +55,6 @@
                                 <span style="color:red;">*</span>
                             {% endif %}
                         </label>
-                        {{ form.media }}
                         {{ field }}
                         {% if field.help_text %}
                             <small class="form-text text-muted">{{ field.help_text }}</small>
@@ -60,6 +78,7 @@
                 </a>
             </div>
         </form>
+    </div>
     </div>
 </div>
 

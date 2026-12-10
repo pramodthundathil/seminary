@@ -5,14 +5,28 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
 <div class="gallery-container">
-    <div class="page-header">
-        <button type="submit" form="bulkDeleteForm" class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="return confirm(\'Are you sure you want to delete selected items?\')"><i class="fas fa-trash"></i> Delete Selected</button>
-        <h1>Staff List</h1>
-        {% if request.user|has_permission:'create-staffs' %}
-        <a href="{% url 'staffs_create' %}" class="btn btn-primary">
-            <i class="fas fa-plus"></i> Add Staff
-        </a>
-        {% endif %}
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Staff</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-user-tie"></i></div>
+        <div class="adm-head-txt">
+            <h1>Staff List</h1>
+            <div class="meta">Instructors and staff members</div>
+        </div>
+        <div class="actions">
+            <button type="submit" form="bulkDeleteForm" class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="return confirm('Are you sure you want to delete selected items?')"><i class="fas fa-trash"></i> Delete Selected</button>
+            {% if request.user|has_permission:'create-staffs' %}
+            <a href="{% url 'staffs_create' %}" class="btn btn-primary">
+                <i class="fas fa-plus"></i> Add Staff
+            </a>
+            {% endif %}
+        </div>
     </div>
 
     <div class="table-container">
@@ -22,7 +36,7 @@
             <thead>
                 <tr>
                     <th class="text-center" style="width: 40px;"><input type="checkbox" id="selectAll"></th>
-                    <th>ID</th>
+                    <th class="sno">S.No</th>
                     <th>Staff Name</th>
                     <!-- <th>Staff ID</th> -->
                     <th>Title</th>
@@ -38,7 +52,7 @@
                 {% for staff in staffs %}
                 <tr>
                     <td class="text-center"><input type="checkbox" name="ids" class="bulk-checkbox" value="{{ staff.id }}"></td>
-                    <td>{{ staff.id }}</td>
+                    <td>{{ forloop.counter }}</td>
 
                     <td>
                         <div style="line-height:1.5;">
@@ -122,7 +136,7 @@
         $('#staffsTable').DataTable({
             pageLength: 12,
             lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
-            order: [[0, 'desc']],
+            order: [],  // newest first, as sent by the view
             language: {
                 search: "Search:",
                 lengthMenu: "Show _MENU_ staff",
@@ -133,8 +147,9 @@
                 emptyTable: "No staff available"
             },
             columnDefs: [
-                { orderable: false, targets: [1, 7] }, // Name + Actions not sortable
-                { width: '60px',  targets: 0 },  // ID
+                { searchable: false, targets: [1] },  // S.No
+                { orderable: false, targets: [0, 1, 8] },
+                { width: '60px',  targets: 0 },  // S.No
                 { width: '220px', targets: 1 },  // Name
                 { width: '140px', targets: 2 },  // Title
                 { width: '140px', targets: 3 },  // Degree

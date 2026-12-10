@@ -170,25 +170,36 @@
 </style>
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>
-            <i class="fas fa-bars"></i>
-            Menu Management
-        </h1>
-        {% if request.user|has_permission:'manage-menu' %}
-        <div class="header-actions">
-            <a href="{% url 'menu_engineer_new' %}" class="btn btn-primary">
-                <i class="fas fa-plus-circle"></i> Create New Menu
-            </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Menu Management</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-bars"></i></div>
+        <div class="adm-head-txt">
+            <h1>Menu Management</h1>
+            <div class="meta">Build and manage the site navigation menus</div>
         </div>
-        {% endif %}
+        <div class="actions">
+            {% if request.user|has_permission:'manage-menu' %}
+            <div class="header-actions">
+                <a href="{% url 'menu_engineer_new' %}" class="btn btn-primary">
+                    <i class="fas fa-plus-circle"></i> Create New Menu
+                </a>
+            </div>
+            {% endif %}
+        </div>
     </div>
 
     <div class="table-container">
         <table id="menuTable" class="display" style="width:100%">
             <thead>
                 <tr>
-                    <th>ID</th>
+                    <th>S.No</th>
                     <th>Name & Code</th>
                     <th>Position</th>
                     <th>Items</th>
@@ -222,7 +233,7 @@ $(document).ready(function() {
             }
         },
         columns: [
-            { data: 'id', width: '50px' },
+            { data: null, width: '50px', orderable: false, searchable: false, render: function (data, type, row, meta) { return meta.row + meta.settings._iDisplayStart + 1; } },
             { data: 'name' },
             { data: 'position', width: '100px' },
             { data: 'items', width: '80px', className: 'text-center' },
@@ -230,7 +241,7 @@ $(document).ready(function() {
             { data: 'created_at', width: '120px' },
             { data: 'actions', orderable: false, searchable: false, width: '100px' }
         ],
-        order: [[0, 'desc']],
+        order: [],  // newest first, as sent by the view
         pageLength: 10,
         language: {
             search: "Search:",

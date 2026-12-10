@@ -4,9 +4,21 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
 <div class="gallery-container">
-    <div class="page-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-        <h1>Language List</h1>
-        <div>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Languages</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-language"></i></div>
+        <div class="adm-head-txt">
+            <h1>Language List</h1>
+            <div class="meta">Languages available on the site</div>
+        </div>
+        <div class="actions">
             <button type="submit" form="bulkDeleteForm" class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="return confirm('Are you sure you want to delete selected languages?')">
                 <i class="fas fa-trash"></i> Delete Selected
             </button>
@@ -23,7 +35,7 @@
                 <thead>
                     <tr>
                         <th class="text-center" style="width: 40px;"><input type="checkbox" id="selectAll"></th>
-                    <th>ID</th>
+                    <th class="sno">S.No</th>
                     <th>Name</th>
                     <th>Created At</th>
                     <th>Status</th>
@@ -36,7 +48,7 @@
                     <td class="text-center">
                         <input type="checkbox" name="ids" class="bulk-checkbox" value="{{ language.id }}">
                     </td>
-                    <td>{{ language.id }}</td>
+                    <td>{{ forloop.counter }}</td>
                     
                     <td>
                         <div style="line-height:1.5;">
@@ -123,7 +135,7 @@
         var table = $('#categoryTable').DataTable({
             pageLength: 12,
             lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
-            order: [[1, 'desc']],
+            order: [],  // newest first, as sent by the view
             language: {
                 search: "Search:",
                 lengthMenu: "Show _MENU_ languages",
@@ -134,7 +146,8 @@
                 emptyTable: "No languages available"
             },
             columnDefs: [
-                { orderable: false, targets: [0, 5] },
+                { searchable: false, targets: [1] },  // S.No
+                { orderable: false, targets: [0, 1, 5] },
                 { width: '40px', targets: 0 },
                 { width: '60px', targets: 1 },
                 { width: '200px', targets: 2 },

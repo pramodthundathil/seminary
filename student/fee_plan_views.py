@@ -3,7 +3,9 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -45,6 +47,20 @@ def _pending_proof(account):
         .order_by("-id")
         .first()
     )
+
+
+def _requested_amount(request, student, plan):
+    """The amount picked on a "Make a payment" form."""
+    choice = request.POST.get("pay_option")
+    status = inst.student_billing_status(student)
+    if choice == "due_now":
+        return status["amount_due_now"]
+    if choice == "next":
+        nxt = status["next_installment"]
+        return status["amount_due_now"] + (nxt.remaining if nxt else inst.ZERO)
+    if choice == "payoff":
+        return inst.plan_remaining(plan)
+    return request.POST.get("custom_amount")
 
 
 @login_required(login_url="signin")
@@ -132,19 +148,8 @@ def student_fee_plan_pay(request):
         messages.error(request, "There is no active plan to pay.")
         return redirect("student_fee_plan")
 
-    choice = request.POST.get("pay_option")
-    status = inst.student_billing_status(student)
-    if choice == "due_now":
-        amount = status["amount_due_now"]
-    elif choice == "next":
-        nxt = status["next_installment"]
-        amount = status["amount_due_now"] + (nxt.remaining if nxt else inst.ZERO)
-    elif choice == "payoff":
-        amount = inst.plan_remaining(plan)
-    else:
-        amount = request.POST.get("custom_amount")
     try:
-        payment = inst.create_plan_payment(account, amount)
+        payment = inst.create_plan_payment(account, _requested_amount(request, student, plan))
     except inst.PlanError as exc:
         messages.error(request, str(exc))
         return redirect("student_fee_plan")
@@ -156,6 +161,8 @@ def student_payment_pending(request):
     student = _student(request)
     if not student:
         return redirect("signin")
+    if not student.active:
+        return redirect("student_inactive")  # that screen has its own plan and payment panel
     status = inst.student_billing_status(student)
     if not status["restricted"]:
         return redirect("student_fee_plan")
@@ -207,3 +214,128 @@ def student_fee_plan_undo(request):
         return redirect("student_fee_plan")
     messages.success(request, "Your plan setup was cancelled. The items are back on your balance.")
     return redirect("student_my_payments")
+
+
+# ------------------------------------------------------------------------------
+# Account status screen (/student/inactive/): same plan rules for students whose
+# account is not active yet, who cannot open the portal pages above.
+# ------------------------------------------------------------------------------
+
+def inactive_plan_context(student, summary):
+    """
+    What the status screen shows about installments. `state` is one of:
+    offer (pick items and a plan), draft (office preparing it), choose (fee ready, no plan picked),
+    chosen (first payment to make), verifying (first payment proof sent), active.
+    """
+    try:
+        account = inst.student_open_account(student)
+        if account is None:
+            items = inst.student_convertible_items(student, summary)
+            return {"state": "offer", "keys": [i["key"] for i in items]} if items else None
+        if account.status == StudentFeeAccount.STATUS_DRAFT:
+            return {"state": "draft"}
+
+        plan = inst.get_plan(account)
+        proof = _pending_proof(account)
+        ctx = {"account": account, "plan": plan, "proof": proof, "net": account.net_amount}
+        if account.status == StudentFeeAccount.STATUS_FINALIZED:
+            chosen = bool(plan and plan.status == InstallmentPlan.STATUS_PENDING)
+            ctx["state"] = "verifying" if proof else ("chosen" if chosen else "choose")
+            ctx["can_undo"] = inst.is_student_created(account) and not proof
+            if chosen:
+                ctx["schedule"] = inst.projected_rows(plan, account.net_amount)
+            return ctx
+
+        billing = inst.student_billing_status(student)
+        nxt = billing["next_installment"]
+        ctx.update({
+            "state": "active",
+            "schedule": inst.schedule_rows(plan),
+            "paid_total": inst.plan_paid_total(plan),
+            "remaining": inst.plan_remaining(plan),
+            "billing": billing,
+            "next_due": nxt,
+            "next_option_amount": billing["amount_due_now"] + (nxt.remaining if nxt else inst.ZERO),
+        })
+        return ctx
+    except Exception:
+        logger.exception("Installment panel failed for inactive student %s", student.id)
+        return None
+
+
+def _back_to_inactive():
+    return redirect(reverse("student_inactive") + "#inactivePayment")
+
+
+@login_required(login_url="signin")
+@require_POST
+def inactive_plan_start(request):
+    """Save the plan picked on the status screen; its first payment then shows there, ready to pay."""
+    student = _student(request)
+    if not student:
+        messages.error(request, "Student profile not found.")
+        return redirect("signin")
+    try:
+        with transaction.atomic():
+            Students.objects.select_for_update().get(id=student.id)  # a double click must not open two plans
+            account = inst.student_open_account(student)
+            if account is None:
+                account = inst.student_create_account(
+                    student, request.POST.getlist("item_keys"), actor=request.user, source="the account status screen",
+                )
+            elif account.status != StudentFeeAccount.STATUS_FINALIZED:
+                raise inst.PlanError("You already have an installment plan open.")
+            _, payment = inst.start_plan(
+                account,
+                first_payment=request.POST.get("first_payment"),
+                plan_months=request.POST.get("plan_months"),
+                monthly_amount=request.POST.get("monthly_amount") or None,
+            )
+    except inst.PlanError as exc:
+        messages.error(request, str(exc))
+        return _back_to_inactive()
+    except Exception:
+        logger.exception("Inactive student %s could not start an installment plan", student.id)
+        messages.error(request, "We couldn't set up your plan just now. Please try again or contact the office.")
+        return _back_to_inactive()
+    # A PayPal window opened before this (for the full amount) must not be captured any more.
+    request.session.pop("inactive_paypal_checkout", None)
+    messages.success(request, f"Your plan is saved. Make your first payment of ${payment.amount:,.2f} below to start it.")
+    return _back_to_inactive()
+
+
+@login_required(login_url="signin")
+@require_POST
+def inactive_plan_pay(request):
+    student = _student(request)
+    account = inst.billable_account(student) if student else None
+    plan = inst.get_plan(account) if account else None
+    if not plan or plan.status != InstallmentPlan.STATUS_ACTIVE:
+        messages.error(request, "There is no active plan to pay.")
+        return _back_to_inactive()
+    if _pending_proof(account):
+        messages.error(request, "Your last payment is awaiting verification. You can make another once it is confirmed.")
+        return _back_to_inactive()
+    try:
+        payment = inst.create_plan_payment(account, _requested_amount(request, student, plan))
+    except inst.PlanError as exc:
+        messages.error(request, str(exc))
+        return _back_to_inactive()
+    request.session.pop("inactive_paypal_checkout", None)
+    messages.success(request, f"Your ${payment.amount:,.2f} installment payment is ready to pay below.")
+    return _back_to_inactive()
+
+
+@login_required(login_url="signin")
+@require_POST
+def inactive_plan_undo(request):
+    student = _student(request)
+    account = inst.student_open_account(student) if student else None
+    if account:
+        try:
+            inst.student_undo_account(account, actor=request.user)
+            request.session.pop("inactive_paypal_checkout", None)
+            messages.success(request, "Your plan setup was cancelled. You can pay in full or choose another plan.")
+        except inst.PlanError as exc:
+            messages.error(request, str(exc))
+    return _back_to_inactive()

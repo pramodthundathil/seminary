@@ -3,21 +3,7 @@
 {% block content %}
 
 <style>
-    .paper-container {
-        max-width: 900px;
-        margin: 20px auto;
-        background: #fff;
-        padding: 40px;
-        box-shadow: 0 0 15px rgba(0, 0, 0, 0.1);
-        border-radius: 8px;
-    }
 
-    .paper-header {
-        text-align: center;
-        border-bottom: 2px solid #333;
-        padding-bottom: 20px;
-        margin-bottom: 30px;
-    }
 
     .header-logo {
         max-width: 100px;
@@ -31,21 +17,12 @@
         margin: 5px 0;
     }
 
-    .exam-meta {
-        display: flex;
-        justify-content: space-between;
-        margin-top: 20px;
-        font-weight: 500;
-        background: #f8f9fa;
-        padding: 15px;
-        border-radius: 6px;
-    }
 
     .question-block {
         margin-bottom: 25px;
-        padding: 40px;
+        padding: 18px 20px;
         border: 1px solid #e0e0e0;
-        border-radius: 6px;
+        border-radius: 12px;
         background: #fff;
     }
 
@@ -72,22 +49,36 @@
         border-radius: 4px;
     }
 
-    .back-btn {
-        margin-bottom: 20px;
-    }
+    .exam-meta { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-weight: 500; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; }
 </style>
 
-<div class="container">
-    <a href="{% url 'student_assignment_list' %}" class="btn btn-secondary back-btn">
-        <i class="fas fa-arrow-left"></i> Back to Assignments
-    </a>
+<div class="adm-page">
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'student_list' %}">Students</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'student_assignment_list' %}">Student Assignments</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Answer Sheet</li>
+        </ol>
+    </nav>
 
-    <div class="paper-container">
-        <div class="paper-header">
-            <div class="university-name">Theological Seminary</div>
-            <h3>Assignment Answer Sheet</h3>
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-clipboard-check"></i></div>
+        <div class="adm-head-txt">
+            <h1>Assignment Answer Sheet</h1>
+            <div class="meta">Theological Seminary</div>
         </div>
+        <div class="actions">
+            <a href="{% url 'student_assignment_list' %}" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Back to Assignments</a>
+        </div>
+    </div>
 
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Submission</h2></div>
+        <div class="adm-card-b">
         <div class="exam-meta">
             <div>
                 <div>Student: {{ student_assignment.student.first_name }} {{ student_assignment.student.last_name }}
@@ -154,6 +145,7 @@
 
         </div>
     </div>
+</div>
 </div>
 
 <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>

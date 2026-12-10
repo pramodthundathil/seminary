@@ -2,14 +2,32 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>{% if form.instance.pk %}Edit Category{% else %}Add Category{% endif %}</h1>
-        <a href="{% url 'category_list' %}" class="btn btn-secondary">
-            <i class="fas fa-arrow-left"></i> Back to List
-        </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'category_list' %}">Categories</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">{% if form.instance.pk %}Edit Category{% else %}Add Category{% endif %}</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-sitemap"></i></div>
+        <div class="adm-head-txt">
+            <h1>{% if form.instance.pk %}Edit Category{% else %}Add Category{% endif %}</h1>
+            <div class="meta">Fill in the category details</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'category_list' %}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to List
+            </a>
+        </div>
     </div>
 
-    <div class="table-container" style="max-width:900px;margin:0 auto;">
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-edit"></i> Category details</h2></div>
+        <div class="adm-card-b">
         <form method="POST" enctype="multipart/form-data">
             {% csrf_token %}
             
@@ -111,6 +129,7 @@
                 </button>
             </div>
         </form>
+    </div>
     </div>
 </div>
 

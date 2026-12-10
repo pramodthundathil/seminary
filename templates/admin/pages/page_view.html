@@ -3,11 +3,25 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>View Page</h1>
-        <div>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'pages_list' %}">Pages</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">View Page</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-file-invoice"></i></div>
+        <div class="adm-head-txt">
+            <h1>View Page</h1>
+            <div class="meta">{{ page.title }}</div>
+        </div>
+        <div class="actions">
             {% if request.user|has_permission:'edit-pages' %}
-            <a href="{% url 'page_edit' page.id %}" class="btn btn-primary" style="margin-right:10px;">
+            <a href="{% url 'page_edit' page.id %}" class="btn btn-primary">
                 <i class="fas fa-edit"></i> Edit
             </a>
             {% endif %}
@@ -17,7 +31,8 @@
         </div>
     </div>
 
-    <div class="view-container" style="background:white;padding:30px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,0.1);">
+    <div class="adm-card">
+        <div class="adm-card-b">
         
         <div class="row mb-4">
             <div class="col-md-8">
@@ -139,6 +154,7 @@
             </div>
         </div>
 
+    </div>
     </div>
 </div>
 

@@ -1,0 +1,14 @@
+<div class="ipl-table"><table>
+    <thead><tr><th>#</th><th>Due date</th><th class="num">Amount</th><th class="num">Balance after</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for r in iplan.schedule %}
+    <tr>
+        <td>{% if r.sequence == 0 %}First{% else %}{{ r.sequence }}{% endif %}</td>
+        <td>{{ r.due_date|date:"M d, Y" }}</td>
+        <td class="num">${{ r.amount_due|floatformat:2 }}</td>
+        <td class="num">${{ r.balance_after|floatformat:2 }}</td>
+        <td>{% if r.status == "paid" %}Paid{% elif r.status == "overdue" %}<b class="text-danger">Overdue</b>{% elif r.status == "partial" %}Partly paid{% elif r.status == "next" %}<b>Next due</b>{% elif r.status == "projected" %}Estimated{% else %}Upcoming{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table></div>

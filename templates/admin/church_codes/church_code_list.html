@@ -13,83 +13,21 @@
         --text-gray: #666666;
     }
 
-    .codes-container {
-        padding: 30px;
-        background: linear-gradient(135deg, var(--light-cyan) 0%, #fff 100%);
-        min-height: 100vh;
-    }
 
-    .codes-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 30px;
-        padding: 25px;
-        background: white;
-        border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    }
 
-    .codes-header h1 {
-        color: var(--dark-navy);
-        font-size: 28px;
-        font-weight: 700;
-    }
 
-    .btn {
-        padding: 12px 24px;
-        border: none;
-        border-radius: 8px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all 0.3s ease;
-        font-size: 14px;
-        text-decoration: none;
-        display: inline-block;
-    }
 
     .btn-create {
         background: linear-gradient(135deg, var(--purple-gradient-start), var(--purple-gradient-end));
         color: white;
     }
 
-    .btn-create:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 6px 20px rgba(167, 139, 250, 0.4);
-    }
+    
 
-    .table-responsive {
-        background: white;
-        border-radius: 12px;
-        padding: 25px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-    }
 
-    table {
-        width: 100%;
-        border-collapse: collapse;
-    }
 
-    th {
-        text-align: left;
-        padding: 15px;
-        color: var(--dark-navy);
-        border-bottom: 2px solid #eee;
-        font-weight: 700;
-    }
 
-    td {
-        padding: 15px;
-        border-bottom: 1px solid #eee;
-        color: var(--text-gray);
-    }
 
-    .status-badge {
-        padding: 6px 12px;
-        border-radius: 20px;
-        font-size: 12px;
-        font-weight: 600;
-    }
 
     .status-active {
         background: var(--green-card);
@@ -123,19 +61,32 @@
 </style>
 
 <div class="codes-container">
-    <div class="codes-header">
-        <h1>🔐 Church Login Codes</h1>
-        <a href="{% url 'church_code_create' %}" class="btn btn-create">
-            <i class="fas fa-plus"></i> Create New Code
-        </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Church Login Codes</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-key"></i></div>
+        <div class="adm-head-txt">
+            <h1>Church Login Codes</h1>
+            <div class="meta">Login code packages available to churches</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'church_code_create' %}" class="btn btn-create"><i class="fas fa-plus"></i> Create New Code</a>
+        </div>
     </div>
 
-    <div class="table-responsive">
+
+    <div class="table-container">
         {% if codes %}
         <table>
             <thead>
                 <tr>
-                    <th>ID</th>
+                    <th>S.No</th>
                     <th>Branch</th>
                     <th>Name</th>
                     <th>Max Users</th>
@@ -148,7 +99,7 @@
             <tbody>
                 {% for code in codes %}
                 <tr>
-                    <td>{{ code.id }}</td>
+                    <td>{{ forloop.counter }}</td>
                     <td>{{ code.branches.branch_name }}</td>
                     <td>{{ code.name }}</td>
                     <td>{{ code.max_user_no }}</td>

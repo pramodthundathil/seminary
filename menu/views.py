@@ -8,6 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.utils import timezone
+from django.utils.html import escape
 from django.core.files.storage import default_storage
 from django.conf import settings
 from PIL import Image
@@ -263,6 +264,20 @@ def admin_index(request):
     
     return render(request, "admin/index.html", context)
 
+def datatable_ordering(request, fields):
+    """
+    order_by() arguments for a DataTables request: newest record first unless the
+    user sorted a column. `fields` maps a column's `data` name to its model field,
+    so it stays correct when columns (checkbox, S.No) are added or moved.
+    """
+    index = request.GET.get('order[0][column]')
+    field = fields.get(request.GET.get(f'columns[{index}][data]'))
+    if not field:
+        return ['-id']
+    prefix = '-' if request.GET.get('order[0][dir]') == 'desc' else ''
+    return [f'{prefix}{field}', '-id']
+
+
 @login_required
 def menu_list(request):
     """Display all menus"""
@@ -279,14 +294,13 @@ def menu_datatable(request):
     length = int(request.GET.get('length', 10))
     search_value = request.GET.get('search[value]', '')
     
-    # Column mapping
-    columns = ['id', 'name', 'code', 'menu_position', 'status', 'created_at']
-    order_column_index = int(request.GET.get('order[0][column]', 0))
-    order_direction = request.GET.get('order[0][dir]', 'desc')
-    
-    order_column = columns[order_column_index] if order_column_index < len(columns) else 'created_at'
-    if order_direction == 'desc':
-        order_column = f'-{order_column}'
+    # Newest first unless the user sorted a column
+    ordering = datatable_ordering(request, {
+        'name': 'name',
+        'position': 'menu_position',
+        'status': 'status',
+        'created_at': 'created_at',
+    })
     
     # Query
     menus_query = Menus.objects.filter(deleted_at__isnull=True)
@@ -304,7 +318,7 @@ def menu_datatable(request):
     filtered_records = menus_query.count()
     
     # Order and paginate
-    menus_query = menus_query.order_by(order_column)[start:start + length]
+    menus_query = menus_query.order_by(*ordering)[start:start + length]
     
     # Check manage-menu permission
     has_manage_menu = False
@@ -588,7 +602,7 @@ def save_menu(request):
 @login_required
 def pages_list(request):
     """Display all pages"""
-    pages = Pages.objects.filter(deleted_at__isnull=True).order_by('-created_at')
+    pages = Pages.objects.filter(deleted_at__isnull=True).order_by('-id')
     context = {
         'pages': pages,
         'page_title': 'Pages Management'
@@ -681,19 +695,24 @@ def save_menu(request):
             menu.code = code
             menu.menu_position = menu_position
             menu.status = status
-            menu.updated_by = request.user.id
+            menu.updated_by = request.user
         else:
             menu = Menus(
                 name=name,
                 code=code,
                 menu_position=menu_position,
                 status=status,
-                created_by=request.user.id,
-                updated_by=request.user.id,
+                created_by=request.user,
+                updated_by=request.user,
                 created_at=timezone.now()
             )
         
         menu.save()
+        
+        # The menu editor posts a normal form, so send it back to the page
+        if request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+            messages.success(request, 'Menu saved successfully!')
+            return redirect('menu_engineer', menu_id=menu.id)
         
         return JsonResponse({
             'success': True,
@@ -741,8 +760,8 @@ def save_menu_items(request):
                     parent_id=0, # Set temporarily to 0
                     target_blank=int(item_data.get('target_blank', 0)),
                     original_title=item_data.get('title', ''), # Use title as original if not provided
-                    created_by=request.user.id,
-                    updated_by=request.user.id,
+                    created_by=request.user,
+                    updated_by=request.user,
                     created_at=timezone.now()
                 )
                 
@@ -850,15 +869,14 @@ def news_datatable(request):
     start = int(request.GET.get('start', 0))
     length = int(request.GET.get('length', 10))
     search_value = request.GET.get('search[value]', '')
-    order_column_index = int(request.GET.get('order[0][column]', 0))
-    order_direction = request.GET.get('order[0][dir]', 'desc')
     
-    # Column mapping
-    columns = ['id', 'title', 'code', 'status', 'created_at']
-    order_column = columns[order_column_index] if order_column_index < len(columns) else 'created_at'
-    
-    if order_direction == 'desc':
-        order_column = f'-{order_column}'
+    # Newest first unless the user sorted a column
+    ordering = datatable_ordering(request, {
+        'title': 'title',
+        'description': 'description',
+        'status': 'status',
+        'created_at': 'created_at',
+    })
     
     # Query
     news_query = News.objects.filter(deleted_at__isnull=True)
@@ -876,7 +894,7 @@ def news_datatable(request):
     filtered_records = news_query.count()
     
     # Order and paginate
-    news_query = news_query.order_by(order_column)[start:start + length]
+    news_query = news_query.order_by(*ordering)[start:start + length]
     
     # Prepare data
     data = []
@@ -886,7 +904,7 @@ def news_datatable(request):
         media_preview = '<div class="no-image">No Image</div>'
         try:
             if news.media:
-                media_preview = f'<img src="{news.media.path}" alt="thumbnail" class="table-thumbnail">'
+                media_preview = f'<img src="{escape(news.media.file_path.url)}" alt="thumbnail" class="table-thumbnail">'
         except Exception:
             pass
         
@@ -901,7 +919,7 @@ def news_datatable(request):
                 <button class="dropdown-item dropdown-item" style="width:100%; text-align:left; background:none; border:none;" onclick="editNews({news.id})" title="Edit">
                     <i class="fas fa-edit mr-2 text-primary"></i> Edit
                 </button>
-                <button class="dropdown-item dropdown-item" style="width:100%; text-align:left; background:none; border:none;" onclick="deleteNews({news.id}, '{news.title}')" title="Delete">
+                <button class="dropdown-item dropdown-item" style="width:100%; text-align:left; background:none; border:none;" data-title="{escape(news.title)}" onclick="deleteNews({news.id}, this.dataset.title)" title="Delete">
                     <i class="fas fa-trash mr-2 text-danger"></i> <span class="text-danger">Delete</span>
                 </button>
             </div>
@@ -915,8 +933,8 @@ def news_datatable(request):
             'checkbox': checkbox,
             'id': news.id,
             'media': media_preview,
-            'title': f'<div class="news-title">{news.title}</div><div class="news-code">{news.code}</div>',
-            'description': news.description[:100] + '...' if news.description and len(news.description) > 100 else (news.description or ''),
+            'title': f'<div class="news-title">{escape(news.title)}</div><div class="news-code">{escape(news.code)}</div>',
+            'description': escape(news.description[:100] + '...' if news.description and len(news.description) > 100 else (news.description or '')),
             'status': status_badge,
             'created_at': news.created_at.strftime('%b %d, %Y') if news.created_at else '',
             'actions': actions
@@ -936,8 +954,8 @@ def news_create(request):
         form = NewsForm(request.POST, request.FILES)
         if form.is_valid():
             news = form.save(commit=False)
-            news.created_by = request.user.id
-            news.updated_by = request.user.id
+            news.created_by = request.user
+            news.updated_by = request.user
             news.created_at = timezone.now()
             news.save()
             
@@ -946,7 +964,7 @@ def news_create(request):
                     'success': True,
                     'message': 'News created successfully'
                 })
-            return redirect('news:news_list')
+            return redirect('news_list')
         else:
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return JsonResponse({
@@ -972,7 +990,7 @@ def news_edit(request, news_id):
         form = NewsForm(request.POST, request.FILES, instance=news)
         if form.is_valid():
             news = form.save(commit=False)
-            news.updated_by = request.user.id
+            news.updated_by = request.user
             news.save()
             
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
@@ -980,7 +998,7 @@ def news_edit(request, news_id):
                     'success': True,
                     'message': 'News updated successfully'
                 })
-            return redirect('news:news_list')
+            return redirect('news_list')
         else:
             if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
                 return JsonResponse({
@@ -988,7 +1006,7 @@ def news_edit(request, news_id):
                     'errors': form.errors
                 }, status=400)
     else:
-        form = NewsForm(instance=news)
+        form = NewsForm(instance=news, initial={'status': int(news.status)})
     
     context = {
         'form': form,
@@ -1019,7 +1037,7 @@ def news_get(request, news_id):
         try:
             if news.media:
                 data['media_id'] = news.media.id
-                data['media_url'] = news.media.path
+                data['media_url'] = news.media.file_path.url
         except Exception:
             pass
         
@@ -1079,7 +1097,7 @@ def news_toggle_status(request, news_id):
     try:
         news = get_object_or_404(News, id=news_id, deleted_at__isnull=True)
         news.status = 0 if news.status == 1 else 1
-        news.updated_by = request.user.id
+        news.updated_by = request.user
         news.save()
         
         return JsonResponse({
@@ -1425,8 +1443,6 @@ def photo_datatable(request):
     start = int(request.GET.get('start', 0))
     length = int(request.GET.get('length', 12))
     search_value = request.GET.get('search[value]', '')
-    order_column_index = int(request.GET.get('order[0][column]', 0))
-    order_direction = request.GET.get('order[0][dir]', 'desc')
     
     # Filters
     category_filter = request.GET.get('category', '')
@@ -1453,15 +1469,13 @@ def photo_datatable(request):
     total_records = Photos.objects.filter(deleted_at__isnull=True).count()
     filtered_records = photos.count()
     
-    # Ordering
-    order_columns = ['id', 'title', 'categories__name', 'created_at']
-    if order_column_index < len(order_columns):
-        order_by = order_columns[order_column_index]
-        if order_direction == 'desc':
-            order_by = f'-{order_by}'
-        photos = photos.order_by(order_by)
-    else:
-        photos = photos.order_by('-created_at')
+    # Newest first unless the user sorted a column
+    ordering = datatable_ordering(request, {
+        'info': 'title',
+        'description': 'description',
+        'created_at': 'created_at',
+    })
+    photos = photos.order_by(*ordering)
     
     # Pagination
     photos = photos[start:start + length]
@@ -1841,15 +1855,13 @@ def slider_datatable(request):
         start = int(request.GET.get('start', 0))
         length = int(request.GET.get('length', 12))
         search_value = request.GET.get('search[value]', '')
-        order_column_index = int(request.GET.get('order[0][column]', 0))
-        order_direction = request.GET.get('order[0][dir]', 'desc')
 
-        # Define column mapping
-        columns = ['id', 'slider_name', 'code', 'width', 'height', 'created_at']
-        order_column = columns[order_column_index] if order_column_index < len(columns) else 'id'
-        
-        if order_direction == 'desc':
-            order_column = f'-{order_column}'
+        # Newest first unless the user sorted a column
+        ordering = datatable_ordering(request, {
+            'dimensions': 'width',
+            'photos': 'photo_count',
+            'created_at': 'created_at',
+        })
 
         # Query sliders with photo count
         sliders = Sliders.objects.annotate(
@@ -1867,7 +1879,7 @@ def slider_datatable(request):
         total_records = sliders.count()
         
         # Apply ordering and pagination
-        sliders = sliders.order_by(order_column)[start:start + length]
+        sliders = sliders.order_by(*ordering)[start:start + length]
 
         # Check manage-slider permission
         has_manage_slider = False
@@ -2340,16 +2352,14 @@ def course_datatable(request):
         start = int(request.GET.get('start', 0))
         length = int(request.GET.get('length', 12))
         search_value = request.GET.get('search[value]', '')
-        order_column_index = int(request.GET.get('order[0][column]', 0))
-        order_direction = request.GET.get('order[0][dir]', 'desc')
         status_filter = request.GET.get('status', '')
 
-        # Define column mapping
-        columns = ['id', 'course_name', 'course_code', 'highest_qualification', 'credit_hours', 'status', 'created_at']
-        order_column = columns[order_column_index] if order_column_index < len(columns) else 'id'
-        
-        if order_direction == 'desc':
-            order_column = f'-{order_column}'
+        # Newest first unless the user sorted a column
+        ordering = datatable_ordering(request, {
+            'course_info': 'course_name',
+            'status': 'status',
+            'created_at': 'created_at',
+        })
 
         # Query courses
         # courses = Courses.objects.select_related('media')
@@ -2380,7 +2390,7 @@ def course_datatable(request):
             )
 
         # Apply ordering and pagination
-        courses = courses.order_by(order_column)[start:start + length]
+        courses = courses.order_by(*ordering)[start:start + length]
 
         # Prepare data
         data = []
@@ -2643,8 +2653,6 @@ def student_datatable(request):
         start = int(request.GET.get('start', 0))
         length = int(request.GET.get('length', 10))
         search_value = request.GET.get('search[value]', '')
-        order_column_index = int(request.GET.get('order[0][column]', 0))
-        order_dir = request.GET.get('order[0][dir]', 'desc')
         
         # Filters
         status_filter = request.GET.get('status', '')
@@ -2691,18 +2699,14 @@ def student_datatable(request):
                 Q(phone_number__icontains=search_value)
             )
         
-        # Ordering
-        order_columns = ['id', 'student_id', 'first_name', 'email', 'status', 'created_at', 'actions']
-        
-        # Default to created_at desc if no order received or id is defaults
-        if not request.GET.get('order[0][column]'):
-             order_column = '-created_at'
-        else:
-            order_column = order_columns[order_column_index] if order_column_index < len(order_columns) else 'created_at'
-            if order_dir == 'desc':
-                order_column = f'-{order_column}'
-        
-        students = students.order_by(order_column)
+        # Newest first unless the user sorted a column
+        ordering = datatable_ordering(request, {
+            'student_info': 'first_name',
+            'email': 'email',
+            'status': 'status',
+            'created_at': 'created_at',
+        })
+        students = students.order_by(*ordering)
         
         # Total records
         total_records = Students.objects.count()
@@ -5126,7 +5130,7 @@ def contact_list(request):
     """
     Display all contact requests
     """
-    contacts = Contacts.objects.filter(deleted_at__isnull=True).order_by('-created_at')
+    contacts = Contacts.objects.filter(deleted_at__isnull=True).order_by('-id')
     
     context = {
         'contacts': contacts,
@@ -5195,7 +5199,7 @@ def contact_permanent_delete(request, id):
 @login_required
 def exams_list(request):
     """Display all exams"""
-    exams = Exams.objects.filter(deleted_at__isnull=True).order_by('-created_at')
+    exams = Exams.objects.filter(deleted_at__isnull=True).order_by('-id')
     context = {
         'exams': exams,
         'page_title': 'Exams Management'
@@ -6023,7 +6027,6 @@ def reference_view(request, reference_id):
             'created_by', 
             'updated_by', 
             'reference_file',
-            'subject'
         ),
         id=reference_id,
         deleted_at__isnull=True
@@ -6783,7 +6786,7 @@ def church_codes_usage_list(request):
 
         'student'
 
-    ).order_by('-created_at')
+    ).order_by('-id')
 
     paginator = Paginator(admins, per_page)
 
@@ -6921,8 +6924,6 @@ def student_books_datatable(request):
         start = int(request.GET.get('start', 0))
         length = int(request.GET.get('length', 10))
         search_value = request.GET.get('search[value]', '')
-        order_column_index = int(request.GET.get('order[0][column]', 0))
-        order_direction = request.GET.get('order[0][dir]', 'desc')
         
         books_query = StudentsBooks.objects.filter(deleted_at__isnull=True).select_related('student', 'book') # Removed updated_by to prevent INNER JOIN exclusion
 
@@ -6941,23 +6942,17 @@ def student_books_datatable(request):
                 Q(student__student_id__icontains=search_value)
             )
         
-        if order_column_index == 0:
-            order_col = 'id'
-        elif order_column_index == 1:
-            order_col = 'student__first_name'
-        elif order_column_index == 2:
-            order_col = 'book__title'
-        elif order_column_index == 3:
-            order_col = 'updated_by__username'
-        else:
-            order_col = '-created_at'
-
-        if order_direction == 'desc' and not order_col.startswith('-'):
-            order_col = '-' + order_col
+        # Newest first unless the user sorted a column
+        ordering = datatable_ordering(request, {
+            'student_name': 'student__first_name',
+            'book_title': 'book__title',
+            'status': 'is_approved',
+            'updated_by': 'updated_by__username',
+        })
         
         total_records = StudentsBooks.objects.filter(deleted_at__isnull=True).count()
         filtered_records = books_query.count()
-        data_list = books_query.order_by(order_col)[start:start+length]
+        data_list = books_query.order_by(*ordering)[start:start+length]
         
         data = []
         for item in data_list:
@@ -7119,8 +7114,6 @@ def student_subjects_datatable(request):
     start = int(request.GET.get('start', 0))
     length = int(request.GET.get('length', 10))
     search_value = request.GET.get('search[value]', '')
-    order_column_index = int(request.GET.get('order[0][column]', 0))
-    order_direction = request.GET.get('order[0][dir]', 'desc')
     
     query = StudentsSubjects.objects.filter(deleted_at__isnull=True).select_related('student', 'subject', 'updated_by')
 
@@ -7146,23 +7139,17 @@ def student_subjects_datatable(request):
     # 3: Status
     # 4: Updated By
     
-    if order_column_index == 1:
-        order_col = 'student__first_name'
-    elif order_column_index == 2:
-        order_col = 'subject__subject_name'
-    elif order_column_index == 3:
-        order_col = 'is_approved'
-    elif order_column_index == 4:
-        order_col = 'updated_by__username'
-    else:
-        order_col = 'created_at'
-
-    if order_direction == 'desc':
-        order_col = '-' + order_col
+    # Newest first unless the user sorted a column
+    ordering = datatable_ordering(request, {
+        'student_name': 'student__first_name',
+        'subject_name': 'subject__subject_name',
+        'status': 'is_approved',
+        'updated_by': 'updated_by__username',
+    })
     
     total_records = StudentsSubjects.objects.filter(deleted_at__isnull=True).count()
     filtered_records = query.count()
-    data_list = query.order_by(order_col)[start:start+length]
+    data_list = query.order_by(*ordering)[start:start+length]
     
     data = []
     for i, item in enumerate(data_list):
@@ -7380,8 +7367,6 @@ def student_instructors_datatable(request):
     start = int(request.GET.get('start', 0))
     length = int(request.GET.get('length', 10))
     search_value = request.GET.get('search[value]', '')
-    order_column_index = int(request.GET.get('order[0][column]', 0))
-    order_direction = request.GET.get('order[0][dir]', 'desc')
     
     query = StudentsInstructor.objects.filter(deleted_at__isnull=True).select_related('student', 'instructor', 'subject', 'updated_by')
 
@@ -7394,24 +7379,17 @@ def student_instructors_datatable(request):
             Q(student__student_id__icontains=search_value)
         )
     
-    order_col = '-created_at'
-    if order_column_index == 0:
-        order_col = 'id'
-    elif order_column_index == 1:
-        order_col = 'student__first_name'
-    elif order_column_index == 2:
-        order_col = 'subject__subject_name'
-    elif order_column_index == 3:
-        order_col = 'instructor__staff_name'
-    elif order_column_index == 4:
-        order_col = 'updated_by__username'
-
-    if order_direction == 'desc' and not order_col.startswith('-'):
-        order_col = '-' + order_col
+    # Newest first unless the user sorted a column
+    ordering = datatable_ordering(request, {
+        'student_name': 'student__first_name',
+        'subject_name': 'subject__subject_name',
+        'instructor_name': 'instructor__staff_name',
+        'updated_by': 'updated_by__username',
+    })
     
     total_records = StudentsInstructor.objects.filter(deleted_at__isnull=True).count()
     filtered_records = query.count()
-    data_list = query.order_by(order_col)[start:start+length]
+    data_list = query.order_by(*ordering)[start:start+length]
     
     data = []
     for item in data_list:
@@ -7590,8 +7568,6 @@ def student_uploads_datatable(request):
     start = int(request.GET.get('start', 0))
     length = int(request.GET.get('length', 10))
     search_value = request.GET.get('search[value]', '')
-    order_column_index = int(request.GET.get('order[0][column]', 0))
-    order_direction = request.GET.get('order[0][dir]', 'desc')
     
     query = StudentsUploads.objects.filter(deleted_at__isnull=True).select_related(
         'student', 'upload', 'upload__subject', 'updated_by'
@@ -7606,24 +7582,17 @@ def student_uploads_datatable(request):
             Q(student__student_id__icontains=search_value)
         )
     
-    order_col = '-created_at'
-    if order_column_index == 0:
-        order_col = 'id'
-    elif order_column_index == 1:
-        order_col = 'student__first_name'
-    elif order_column_index == 2:
-        order_col = 'upload__subject__subject_name'
-    elif order_column_index == 3:
-        order_col = 'upload__upload_name'
-    elif order_column_index == 4:
-        order_col = 'updated_by__username'
-
-    if order_direction == 'desc' and not order_col.startswith('-'):
-        order_col = '-' + order_col
+    # Newest first unless the user sorted a column
+    ordering = datatable_ordering(request, {
+        'student_name': 'student__first_name',
+        'subject_name': 'upload__subject__subject_name',
+        'upload_name': 'upload__upload_name',
+        'updated_by': 'updated_by__username',
+    })
     
     total_records = StudentsUploads.objects.filter(deleted_at__isnull=True).count()
     filtered_records = query.count()
-    data_list = query.order_by(order_col)[start:start+length]
+    data_list = query.order_by(*ordering)[start:start+length]
     
     data = []
     for item in data_list:
@@ -7794,8 +7763,6 @@ def student_exams_datatable(request):
     start = int(request.GET.get('start', 0))
     length = int(request.GET.get('length', 10))
     search_value = request.GET.get('search[value]', '')
-    order_column_index = int(request.GET.get('order[0][column]', 0))
-    order_direction = request.GET.get('order[0][dir]', 'desc')
     
     query = StudentsExams.objects.filter(deleted_at__isnull=True).select_related(
         'student', 'course', 'subject', 'exam', 'updated_by'
@@ -7811,32 +7778,21 @@ def student_exams_datatable(request):
             Q(student__student_id__icontains=search_value)
         )
     
-    order_col = '-start_time'
-    if order_column_index == 1:
-        order_col = 'id'
-    elif order_column_index == 2:
-        order_col = 'student__first_name'
-    elif order_column_index == 3:
-        order_col = 'course__course_name'
-    elif order_column_index == 4:
-        order_col = 'subject__subject_name'
-    elif order_column_index == 5:
-        order_col = 'exam__exam_name'
-    elif order_column_index == 6:
-        order_col = 'start_time'
-    elif order_column_index == 7:
-        order_col = 'is_approved'
-    elif order_column_index == 8:
-        order_col = 'is_exam_ended'
-    elif order_column_index == 9:
-        order_col = 'updated_by__username'
-
-    if order_direction == 'desc' and not order_col.startswith('-'):
-        order_col = '-' + order_col
+    # Newest first unless the user sorted a column
+    ordering = datatable_ordering(request, {
+        'student_name': 'student__first_name',
+        'course_name': 'course__course_name',
+        'subject_name': 'subject__subject_name',
+        'exam_name': 'exam__exam_name',
+        'start_time': 'start_time',
+        'status': 'is_approved',
+        'valuation_status': 'is_exam_ended',
+        'updated_by': 'updated_by__username',
+    })
     
     total_records = StudentsExams.objects.filter(deleted_at__isnull=True).count()
     filtered_records = query.count()
-    data_list = query.order_by(order_col)[start:start+length]
+    data_list = query.order_by(*ordering)[start:start+length]
     
     # Pre-fetch graded assignments for batch valuation check
     item_ids = [item.id for item in data_list]
@@ -8413,8 +8369,6 @@ def student_submitted_exams_datatable(request):
     start = int(request.GET.get('start', 0))
     length = int(request.GET.get('length', 10))
     search_value = request.GET.get('search[value]', '')
-    order_column_index = int(request.GET.get('order[0][column]', 0))
-    order_direction = request.GET.get('order[0][dir]', 'desc')
     
     # Query all exams
     query = StudentsExams.objects.filter(
@@ -8430,25 +8384,20 @@ def student_submitted_exams_datatable(request):
             Q(course__course_name__icontains=search_value)
         )
     
-    # Ordering
-    order_col = '-created_at'
-    if order_column_index == 1:
-        order_col = 'student__first_name'
-    elif order_column_index == 2:
-        order_col = 'exam__exam_name'
-    elif order_column_index == 3:
-        order_col = 'subject__subject_name'
-    elif order_column_index == 4:
-        order_col = 'course__course_name'
-    elif order_column_index == 5:
-        order_col = 'start_time'
-
-    if order_direction == 'desc' and not order_col.startswith('-'):
-        order_col = '-' + order_col
+    # Newest first unless the user sorted a column
+    ordering = datatable_ordering(request, {
+        'student_name': 'student__first_name',
+        'exam_name': 'exam__exam_name',
+        'subject_name': 'subject__subject_name',
+        'course_name': 'course__course_name',
+        'start_time': 'start_time',
+        'duration': 'exam_duration',
+        'status': 'is_exam_ended',
+    })
     
     total_records = StudentsExams.objects.filter(deleted_at__isnull=True).count()
     filtered_records = query.count()
-    data_list = query.order_by(order_col)[start:start+length]
+    data_list = query.order_by(*ordering)[start:start+length]
     
     data = []
     for item in data_list:
@@ -8547,27 +8496,20 @@ def student_assignment_datatable(request):
         )
 
     # Ordering
-    order_column_index = int(request.GET.get('order[0][column]', 0))
-    order_direction = request.GET.get('order[0][dir]', 'desc')
     
-    order_col = '-submitted_on' if submitted_only else '-created_at' # Default
-    if order_column_index == 1:
-        order_col = 'student__first_name'
-    elif order_column_index == 2:
-        order_col = 'assignment__assignment_name'
-    elif order_column_index == 3:
-        order_col = 'assignment__subject__subject_name'
-
-    if order_direction == 'desc':
-        if not order_col.startswith('-'):
-            order_col = '-' + order_col
-    else:
-        if order_col.startswith('-'):
-            order_col = order_col[1:]
+    # Newest first unless the user sorted a column
+    ordering = datatable_ordering(request, {
+        'student_name': 'student__first_name',
+        'assignment_name': 'assignment__assignment_name',
+        'subject_name': 'assignment__subject__subject_name',
+        'status': 'submitted_on',
+    })
+    if submitted_only and ordering == ['-id']:
+        ordering = ['-submitted_on', '-id']  # most recent submission first
     
     total_records = StudentsAssignment.objects.filter(deleted_at__isnull=True).count()
     filtered_records = query.count()
-    data_list = query.order_by(order_col)[start:start+length]
+    data_list = query.order_by(*ordering)[start:start+length]
 
     data = []
     data = []
@@ -9581,7 +9523,7 @@ def church_admin_applications_list(request):
     """
     List all church admin applications.
     """
-    applications = ChurchAdminApplication.objects.all().order_by('-created_at')
+    applications = ChurchAdminApplication.objects.all().order_by('-id')
     
     return render(request, 'admin/church_admin_applications.html', {
         'applications': applications,
@@ -10754,7 +10696,7 @@ def student_submitted_exams_bulk_delete(request):
         except:
             pass
     if ids:
-        StudentSubmittedExams.objects.filter(id__in=ids).update(deleted_at=timezone.now())
+        StudentsExams.objects.filter(id__in=ids).update(deleted_at=timezone.now())
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return JsonResponse({'success': True, 'message': f'Successfully deleted {len(ids)} items'})
         messages.success(request, f'Successfully deleted {len(ids)} items!')
@@ -10775,7 +10717,7 @@ def student_submitted_assignment_bulk_delete(request):
         except:
             pass
     if ids:
-        StudentSubmittedAssignment.objects.filter(id__in=ids).update(deleted_at=timezone.now())
+        StudentsAssignment.objects.filter(id__in=ids).update(deleted_at=timezone.now())
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return JsonResponse({'success': True, 'message': f'Successfully deleted {len(ids)} items'})
         messages.success(request, f'Successfully deleted {len(ids)} items!')

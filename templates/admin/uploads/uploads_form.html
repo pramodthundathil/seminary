@@ -2,14 +2,32 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>{{ title }}</h1>
-        <a href="{% url 'uploads_list' %}" class="btn btn-secondary">
-            <i class="fas fa-arrow-left"></i> Back to Uploads
-        </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'uploads_list' %}">Uploads</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">{{ title }}</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-cloud-upload-alt"></i></div>
+        <div class="adm-head-txt">
+            <h1>{{ title }}</h1>
+            <div class="meta">Upload details and linked media</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'uploads_list' %}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to Uploads
+            </a>
+        </div>
     </div>
 
-    <div class="card" style="padding:20px;">
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-edit"></i> Upload details</h2></div>
+        <div class="adm-card-b">
         <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
 
@@ -209,6 +227,7 @@
                 <i class="fas fa-save"></i> Save
             </button>
         </form>
+    </div>
     </div>
 </div>
 

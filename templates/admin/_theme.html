@@ -1,0 +1,232 @@
+{% comment %} Shared admin design system, based on the Fee & Installment Plan page (admin/fee_plans/student.html).
+   Scoped to #adminMain so it wins over page-level class styles without !important.
+   Accent colours (buttons, badges, table heads, sidebar) are deliberately left to the existing styles. {% endcomment %}
+<script>
+    // Apply the saved sidebar state before first paint
+    try { if (localStorage.getItem('adminSidebarCollapsed') === '1') document.documentElement.classList.add('sidebar-collapsed'); } catch (e) {}
+</script>
+<style>
+    #adminMain {
+        --navy:#1B2845; --teal:#0d9488; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --soft:#f8fafc; --border:#e2e8f0;
+        --card-shadow:0 1px 2px rgba(15,23,42,.04);
+        color:var(--ink); padding-top:8px; padding-bottom:32px;
+    }
+
+    /* ---------- top bar ---------- */
+    #adminMain .top-bar { margin-bottom:10px; padding:10px 0; }
+    #adminMain .top-bar .back-btn { font-size:13px; font-weight:600; letter-spacing:.02em; }
+    #adminMain .top-bar-right { gap:12px; }
+    #adminMain .icon-btn, #adminMain .profile-img { width:38px; height:38px; }
+    #adminMain .icon-btn { border-color:var(--line); }
+    #adminMain .notification-badge { width:auto; min-width:18px; padding:0 4px; border-radius:999px; }
+    #adminMain .notification-dropdown, #adminMain .dropdown-menu-custom { border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(15,23,42,.12); }
+    #adminMain .dropdown-item-custom { font-size:14px; padding:10px 16px; }
+
+    /* ---------- collapsible sidebar (desktop) ---------- */
+    #adminMain .top-bar-left { display:flex; align-items:center; gap:14px; }
+    #adminMain .sidebar-toggle { width:38px; height:38px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--navy); font-size:16px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+    #adminMain .sidebar-toggle:hover { background:var(--soft); border-color:#94a3b8; }
+    #adminMain .sidebar-toggle:focus-visible { outline:none; box-shadow:0 0 0 3px rgba(13,148,136,.25); }
+    @media (min-width: 769px) {
+        html.sidebar-collapsed #sidebar { transform:translateX(-100%); visibility:hidden; }
+        html.sidebar-collapsed #adminMain { margin-left:0; }
+    }
+    @media (max-width: 768px) { #adminMain .sidebar-toggle { display:none; } }
+
+    /* ---------- page shell ---------- */
+    #adminMain :is(.gallery-container, .media-container, .codes-container, .news-container, .exams-container, .applications-container,
+                   .support-container, .answer-sheet-container, .engineer-container, .adm-page) {
+        padding:0 0 8px; margin:0; max-width:none; min-height:0; background:none;
+    }
+    #adminMain .adm-crumbs { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:13px; color:var(--muted); margin:0 0 14px; padding:0; list-style:none; }
+    #adminMain .adm-crumbs a { color:var(--muted); text-decoration:none; font-weight:500; }
+    #adminMain .adm-crumbs a:hover { color:var(--teal); text-decoration:underline; }
+    #adminMain .adm-crumbs .sep { color:#cbd5e1; font-size:11px; }
+    #adminMain .adm-crumbs .current { color:var(--ink); font-weight:600; }
+
+    #adminMain .adm-head { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px 22px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:18px; box-shadow:var(--card-shadow); }
+    #adminMain .adm-avatar { width:52px; height:52px; border-radius:50%; background:linear-gradient(135deg, #00CED1, #0d9488); color:#fff; display:flex; align-items:center; justify-content:center; font-size:19px; font-weight:700; flex:none; }
+    #adminMain .adm-head-txt { min-width:0; flex:1 1 220px; }
+    #adminMain .adm-head h1 { font-size:20px; font-weight:700; line-height:1.3; margin:0; color:var(--navy); }
+    #adminMain .adm-head h1 > i { display:none; }
+    #adminMain .adm-head .meta { color:var(--muted); font-size:13px; margin:3px 0 0; }
+    #adminMain .adm-head .actions { margin-left:auto; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    #adminMain .adm-head .actions > div, #adminMain .adm-head .header-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+
+    /* ---------- cards ---------- */
+    #adminMain :is(.adm-card, .table-container, .datatable-container, .exams-card, .card, .gallery-filters, .controls-bar, .filter-card,
+                   .chart-card, .table-card, .request-card, .support-card, .replies-section, .exam-info-card, .question-card, .profile-card, .bulk-card, .section-card, .payments-list-card, .profile-header-container, .student-actions-bar) {
+        background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:var(--card-shadow); margin-bottom:18px;
+    }
+    #adminMain .row > [class*="col-"] > .card.h-100 { margin-bottom:0; }
+    #adminMain :is(.adm-card, .request-card, .card, .profile-card) { overflow:hidden; }
+    #adminMain :is(.card, .bulk-card, .filter-card, .kpi-card, .chart-card):hover { transform:none; }
+    #adminMain :is(.adm-card-h, .card > .card-header, .profile-card > .card-header, .request-header, .support-header) {
+        display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:14px 20px; border-bottom:1px solid var(--line); background:#fff;
+    }
+    #adminMain :is(.adm-card-h h2, .card > .card-header :is(h2, h3, h4, h5), .profile-card > .card-header h4, .request-title, .support-header h2) {
+        font-size:15px; font-weight:700; margin:0; color:var(--navy); display:flex; align-items:center; gap:8px;
+    }
+    #adminMain .adm-card-h h2 i { color:var(--teal); font-size:14px; }
+    #adminMain .adm-card-h .hint { font-size:12px; color:var(--muted); }
+    #adminMain .adm-card-b { padding:18px 20px; }
+    #adminMain .adm-card-f { padding:14px 20px; border-top:1px solid var(--line); background:#fcfdfe; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+    #adminMain .card > .card-body { padding:18px 20px; }
+    #adminMain :is(.gallery-filters, .controls-bar) { padding:12px 20px; }
+    #adminMain .filter-card { padding:16px 20px; }
+    #adminMain .filter-group label { font-size:13px; font-weight:600; color:#334155; margin:0; }
+    #adminMain .search-row { margin-bottom:12px; }
+
+    /* page-specific cards */
+    #adminMain .section-card, #adminMain .payments-list-card { padding:0; overflow:hidden; }
+    #adminMain :is(.section-card, .payments-list-card) .section-header { margin:0 !important; padding:14px 20px !important; border-bottom:1px solid var(--line); }
+    #adminMain :is(.section-card, .payments-list-card) .section-title { margin:0; padding:0; border:0; }
+    #adminMain .payments-list-card .table-container { border:0; border-radius:0; box-shadow:none; margin:0; }
+    #adminMain .chart-card { padding:16px 20px; margin-bottom:0; }
+    #adminMain .chart-title { font-size:15px; }
+    #adminMain :is(.charts-row, .tables-row) { gap:18px; margin-bottom:18px; }
+    #adminMain .tables-row .section-card { margin-bottom:0; }
+    #adminMain .form-group-custom label { text-transform:none; letter-spacing:0; }
+    #adminMain .btn-apply-filters { height:38px; padding:0 16px; font-size:14px; }
+    #adminMain .kpi-icon-wrapper { width:40px; height:40px; font-size:16px; }
+    #adminMain .exam-info-card { padding:18px 20px; }
+    #adminMain .profile-card .card-header, #adminMain .profile-card .card-header h4 { color:var(--navy); }
+    #adminMain :is(.view-content-wrapper, .edit-content-wrapper) { animation:none; }
+    #adminMain .profile-cover-banner { display:none; }
+    #adminMain .profile-header-content { margin:0; padding:18px 22px; align-items:center; gap:18px; }
+    #adminMain .profile-avatar-wrapper { width:72px; height:72px; padding:0; box-shadow:none; }
+    #adminMain .profile-info-block { padding:0; }
+    #adminMain .profile-name-title { font-size:20px; font-weight:700; margin-bottom:3px; }
+    #adminMain .profile-sub-meta { font-size:13px; margin-bottom:10px; gap:14px; color:var(--muted); }
+    #adminMain .profile-sub-meta strong { color:var(--ink); }
+    #adminMain .card > .card-header > .d-flex { flex:1; }
+    #adminMain .exam-info-card h3 { font-size:15px; font-weight:700; color:var(--navy); margin:0 0 14px; }
+    #adminMain .student-actions-bar { padding:14px 20px; }
+    #adminMain .student-actions-bar .action-btn { height:36px; border-radius:8px; font-size:13px; white-space:nowrap; }
+
+    /* ---------- KPIs ---------- */
+    #adminMain :is(.adm-kpis, .kpi-grid) { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:14px; margin-bottom:18px; }
+    #adminMain :is(.adm-kpi, .kpi-card) { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; box-shadow:var(--card-shadow); color:inherit; text-decoration:none; }
+    #adminMain .adm-kpi { display:flex; align-items:center; justify-content:space-between; gap:12px; transition:border-color .15s; }
+    #adminMain a.adm-kpi:hover { border-color:#94a3b8; }
+    #adminMain :is(.adm-kpi .l, .kpi-info h3) { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0; }
+    #adminMain :is(.adm-kpi .v, .kpi-info .value) { font-size:22px; font-weight:800; margin-top:4px; font-variant-numeric:tabular-nums; }
+    #adminMain .adm-kpi .stat-icon { margin:0; width:40px; height:40px; border-radius:10px; font-size:16px; flex:none; }
+    #adminMain .adm-section { font-size:15px; font-weight:700; color:var(--navy); margin:4px 0 12px; }
+
+    /* ---------- buttons (shape only, colours unchanged) ---------- */
+    #adminMain .btn { height:38px; padding:0 16px; border-radius:8px; font-size:14px; font-weight:600; line-height:1; white-space:nowrap; align-items:center; justify-content:center; gap:8px; width:auto; transition:background .15s, border-color .15s, color .15s, box-shadow .15s; }
+    #adminMain .btn i { margin-left:0; margin-right:0; }
+    #adminMain .btn:hover { transform:none; }
+    #adminMain .btn:focus-visible { outline:none; box-shadow:0 0 0 3px rgba(13,148,136,.25); }
+    #adminMain .btn:disabled { opacity:.5; cursor:not-allowed; }
+    #adminMain .btn-sm { height:32px; padding:0 12px; font-size:13px; flex:none; }
+    #adminMain .btn-xs { height:26px; padding:0 8px; font-size:12px; }
+    #adminMain .btn-link { padding:0 6px; }
+    #adminMain td .btn-group { gap:6px; flex-wrap:nowrap; }
+    #adminMain td .btn-group > :is(.btn, .btn-group) { margin:0; }
+    #adminMain td .btn-group .btn { border-radius:8px; }
+    #adminMain .dashboard-grid > .request-card { margin-bottom:0; }
+    #adminMain .dropdown-menu { border:1px solid var(--line); border-radius:12px; padding:6px; box-shadow:0 10px 30px rgba(15,23,42,.12); font-size:14px; }
+    #adminMain .dropdown-menu .dropdown-item { border-radius:8px; padding:8px 12px; display:flex; align-items:center; gap:10px; }
+    #adminMain .dropdown-menu .dropdown-item i { width:16px; text-align:center; margin:0; }
+    #adminMain .dropdown-divider { margin:4px 0; border-color:var(--line); }
+    #adminMain :is(.btn-action, .action-btn) { border-radius:8px; }
+    #adminMain :is(.filter-tab, .preset-btn) { height:34px; padding:0 14px; border-radius:999px; font-size:13px; font-weight:600; border:1px solid var(--line); display:inline-flex; align-items:center; }
+
+    /* ---------- tables ---------- */
+    #adminMain :is(.table-container, .datatable-container, .exams-card) { padding:0; overflow:auto; }
+    #adminMain .dataTables_wrapper { display:flex; flex-wrap:wrap; align-items:center; font-size:14px; color:#334155; }
+    #adminMain .dataTables_wrapper::after { display:none; }
+    #adminMain .dataTables_wrapper > .d-flex { width:100%; margin:0 !important; }
+    #adminMain :is(.dataTables_length, .dataTables_filter, .dataTables_info, .dataTables_paginate) { float:none; padding:14px 20px; margin:0; font-size:13px; font-weight:400; color:var(--muted); }
+    #adminMain :is(.dataTables_filter, .dataTables_paginate) { margin-left:auto; }
+    #adminMain :is(.dataTables_length, .dataTables_filter) label { display:inline-flex; align-items:center; gap:8px; margin:0; font-weight:500; }
+    #adminMain .dataTables_length select { width:auto; min-width:64px; height:36px; margin:0; padding:0 8px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; }
+    #adminMain .dataTables_filter input { height:36px; width:240px; max-width:52vw; margin:0; padding:0 12px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:14px; }
+    #adminMain :is(.dataTables_filter input, .dataTables_length select):focus { outline:none; border-color:var(--primary-cyan); box-shadow:0 0 0 3px rgba(0,206,209,.15); }
+    #adminMain table.dataTable { flex:0 0 100%; margin:0 !important; border-collapse:collapse !important; border:0; font-size:14px; }
+    #adminMain table.dataTable thead th { font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:11px 12px; border-radius:0; border:0 !important; vertical-align:middle; }
+    #adminMain table.dataTable tbody tr { background:#fff; box-shadow:none; transform:none; border:0; }
+    #adminMain table.dataTable tbody tr > td { padding:11px 12px; border:0; border-bottom:1px solid #f1f5f9; vertical-align:middle; box-shadow:none; background:transparent; }
+    #adminMain table.dataTable tbody tr:hover > td { background:var(--soft); box-shadow:none; }
+    #adminMain table.dataTable tbody tr:last-child > td { border-bottom:1px solid var(--line); }
+    #adminMain table.dataTable thead th[class*="sorting"]:not(.sorting_disabled) { padding-right:24px; }
+    #adminMain table.dataTable tr > :first-child { padding-left:20px; }
+    #adminMain table.dataTable tr > :last-child { padding-right:20px; }
+    #adminMain table.dataTable td.dataTables_empty { padding:34px 20px; color:var(--muted); text-align:center; }
+    #adminMain .dataTables_paginate .paginate_button { min-width:34px; padding:6px 10px; margin:0 2px; border-radius:8px; font-size:13px; }
+
+    #adminMain table.dataTable td .badge { white-space:normal; }
+    @media (max-width: 1600px) {
+        #adminMain table.dataTable:has(th:nth-child(10)) :is(td, th) { padding-left:8px; padding-right:8px; font-size:13px; }
+        #adminMain table.dataTable:has(th:nth-child(10)) thead th { font-size:10.5px; letter-spacing:0; }
+        #adminMain table.dataTable:has(th:nth-child(10)) td .btn-sm { padding:0 8px; font-size:12px; }
+    }
+
+    /* plain tables */
+    #adminMain :is(.adm-table, .request-table, .table-container > table:not(.dataTable), .adm-card .table, .card .table:not(.table-borderless), .analytics-table) { width:100%; margin:0; border-collapse:collapse; font-size:14px; }
+    #adminMain :is(.adm-table, .request-table, .table-container > table:not(.dataTable), .analytics-table) th { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); background:var(--soft); padding:10px 20px; text-align:left; border:0; border-bottom:1px solid var(--line); white-space:nowrap; }
+    #adminMain :is(.adm-table, .request-table, .table-container > table:not(.dataTable), .analytics-table) td { padding:11px 20px; border:0; border-bottom:1px solid #f1f5f9; vertical-align:middle; font-size:14px; color:var(--ink); }
+    #adminMain :is(.adm-table, .request-table) tr:last-child td { border-bottom:none; }
+    #adminMain .adm-table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    #adminMain .adm-table .sub { display:block; font-size:12px; color:var(--muted); margin-top:2px; }
+    #adminMain .table-borderless th { font-size:12px; font-weight:600; white-space:nowrap; }
+    #adminMain .table-borderless td { font-size:14px; font-weight:600; }
+
+    /* ---------- pills (shape only) ---------- */
+    #adminMain .status-badge { border-radius:999px; padding:4px 10px; min-width:0; font-size:11.5px; font-weight:700; line-height:1.3; letter-spacing:0; text-transform:none; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
+    #adminMain .status-badge:not(:has(i))::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none; }
+    #adminMain :is(.badge, .badge-enabled, .badge-disabled, .badge-position, .code-badge, .dimension-badge, .qual-badge, .category-badge, .photo-count-badge) { border-radius:999px; padding:4px 10px; font-size:11.5px; font-weight:700; }
+
+    /* ---------- forms ---------- */
+    #adminMain :is(label.form-label, .form-group > label, .form-group-custom > label, .mb-3 > label:not(.form-check-label)) { display:block; font-size:12px; font-weight:600; color:#334155; margin-bottom:6px; }
+    #adminMain :is(.form-control, .form-select, .filter-select, .form-control-custom, .form-input-custom, .input-premium) { border:1px solid #cbd5e1; border-radius:8px; font-size:14px; font-family:inherit; background-color:#fff; color:var(--ink); box-shadow:none; }
+    #adminMain :is(input.form-control:not([type=file]):not([type=checkbox]):not([type=radio]), select.form-control:not([multiple]), .form-select:not([multiple]), .filter-select, input.form-control-custom:not([type=file]), select.form-control-custom, .form-input-custom) { height:38px; padding:0 12px; }
+    #adminMain .form-select { padding-right:36px; }
+    #adminMain textarea.form-control { padding:10px 12px; min-height:100px; }
+    #adminMain input.form-control[type=file] { padding:8px 12px; height:auto; }
+    #adminMain :is(.form-control, .form-select, .filter-select, .form-control-custom, .form-input-custom):focus { outline:none; border-color:var(--primary-cyan); box-shadow:0 0 0 3px rgba(0,206,209,.15); }
+    #adminMain .form-actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin:20px 0 0; padding:16px 0 0; border-top:1px solid var(--line); }
+    #adminMain .form-check-input { margin-top:.2em; }
+    #adminMain :is(.form-help, .form-text) { font-size:12px; color:var(--muted); }
+    #adminMain .alert { border-radius:10px; font-size:14px; }
+    #adminMain .section-title { font-size:15px; font-weight:700; color:var(--navy); margin:0 0 16px; padding:0 0 10px; border:0; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px; }
+    #adminMain .section-title::after { display:none; }
+    #adminMain .section-title i { color:var(--teal); font-size:14px; }
+    #adminMain .upload-area { border-radius:12px; border-color:#cbd5e1; }
+
+    /* ---------- detail views ---------- */
+    #adminMain .detail-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin:0; }
+    #adminMain .detail-grid .detail-item { background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:0; }
+    #adminMain .detail-grid .detail-label { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:4px; }
+    #adminMain .detail-grid .detail-value { font-size:14px; font-weight:600; color:var(--ink); overflow-wrap:anywhere; }
+    #adminMain .detail-preview { margin-bottom:16px; }
+    #adminMain dl.row { margin:0; }
+    #adminMain dl.row > dt { font-size:13px; font-weight:600; color:var(--muted); padding-top:10px; padding-bottom:10px; }
+    #adminMain dl.row > dd { font-size:14px; font-weight:600; margin:0; padding-top:10px; padding-bottom:10px; border-bottom:1px solid #f1f5f9; overflow-wrap:anywhere; }
+
+    /* ---------- modals ---------- */
+    #adminMain .modal-content { border:1px solid var(--line); border-radius:14px; box-shadow:0 20px 60px rgba(15,23,42,.25); }
+    #adminMain .modal-dialog { background:transparent; border-radius:14px; }
+    #adminMain .modal-dialog > .modal-content { margin:0; width:100%; max-width:none; }
+    #adminMain .modal-header { padding:14px 20px; border-bottom:1px solid var(--line); }
+    #adminMain .modal-header :is(h2, h3, h4, h5, .modal-title) { font-size:16px; font-weight:700; margin:0; }
+    #adminMain .modal-body { padding:18px 20px; }
+    #adminMain .modal-footer { padding:14px 20px; border-top:1px solid var(--line); gap:8px; }
+
+    /* ---------- pagination / media ---------- */
+    #adminMain .pagination .page-link { border:1px solid var(--line); border-radius:8px; font-size:13px; }
+    #adminMain .media-card { border-radius:14px; border-color:var(--line); box-shadow:var(--card-shadow); }
+    #adminMain .media-card .media-actions .btn { flex:1; }
+
+    @media (max-width: 768px) {
+        #adminMain { padding-top:64px; }
+        #adminMain .adm-head { padding:16px; }
+        #adminMain .adm-head .actions { margin-left:0; width:100%; }
+        #adminMain .dataTables_filter { margin-left:0; }
+        #adminMain .dataTables_filter input { max-width:60vw; }
+        #adminMain :is(.adm-kpis, .kpi-grid) table, #adminMain .adm-card { max-width:100%; }
+        #adminMain .adm-scroll { overflow-x:auto; }
+    }
+</style>

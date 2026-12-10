@@ -1330,7 +1330,7 @@ def send_student_approval_email(student, temp_password=None, approved_by="Admini
         details=details,
         highlight_box=highlight_box,
         action_button=action_button,
-        footer_note="If you experience any issues logging in, please contact admin@mytts.org for assistance.",
+        footer_note=f"If you experience any issues logging in, please contact {get_admin_emails()[0]} for assistance.",
     )
 
     pwd_line = f"- Temporary Password: {temp_password}\n" if temp_password else ""

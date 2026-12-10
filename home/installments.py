@@ -452,7 +452,7 @@ def is_student_created(account):
     return bool(account and account.created_by_id and account.created_by_id == account.student.user_id)
 
 
-def student_create_account(student, item_keys, actor=None):
+def student_create_account(student, item_keys, actor=None, source="My Payments"):
     """Build and finalize a fee account from the items the student picked.
 
     The plan itself is chosen afterwards on the plan page, under the same rules
@@ -471,9 +471,9 @@ def student_create_account(student, item_keys, actor=None):
     with transaction.atomic():
         account = m.StudentFeeAccount.objects.create(
             student=student, title=STUDENT_ACCOUNT_TITLE, created_by=actor,
-            notes="Created by the student from My Payments.",
+            notes=f"Created by the student from {source}.",
         )
-        log_event(account, "created", "Created by the student from My Payments.", actor)
+        log_event(account, "created", f"Created by the student from {source}.", actor)
         for key in keys:
             payment = student.resolve_or_create_outstanding_payment(key)
             if not payment:
@@ -481,6 +481,33 @@ def student_create_account(student, item_keys, actor=None):
             include_invoice(account, payment, actor)
         finalize_account(account, actor)
     return account
+
+
+def is_covered_invoice(payment):
+    """True for an invoice folded into a fee account: it is paid through the plan, never on its own."""
+    return bool(payment.fee_account_id) and payment.code != PLAN_PAYMENT_CODE
+
+
+def registration_plan_status(student):
+    """
+    Status of the open plan that carries this student's registration fee, or None.
+
+    "finalized" = plan being set up (first payment not confirmed), "active" = plan running.
+    The sign-in / portal gates use it so a student on a plan is not asked for the full fee again.
+    """
+    m = _models()
+    in_plan = (m.StudentFeeAccount.STATUS_FINALIZED, m.StudentFeeAccount.STATUS_ACTIVE)
+    unpaid = (
+        m.Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
+        .exclude(code__in=["ADMIN_FEE", "STUDENT_PAY", PLAN_PAYMENT_CODE])
+        .exclude(code__startswith="RETEST-")
+    )
+    statuses = list(unpaid.values_list("fee_account__status", flat=True))
+    if not statuses or any(s not in in_plan for s in statuses):
+        return None  # nothing in a plan, or a registration invoice still has to be paid directly
+    if m.StudentFeeAccount.STATUS_FINALIZED in statuses:
+        return m.StudentFeeAccount.STATUS_FINALIZED
+    return m.StudentFeeAccount.STATUS_ACTIVE
 
 
 def student_undo_account(account, actor=None):

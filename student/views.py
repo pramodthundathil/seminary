@@ -6,7 +6,6 @@ import uuid
 from datetime import datetime, timedelta
 import logging
 import requests
-import random
 import string
 import json
 import re
@@ -39,6 +38,7 @@ import pytz
 # -------------------------------
 # Local App Imports
 # -------------------------------
+from student.student_ids import next_student_id
 from home.models import (
     Students,
     Courses,
@@ -3308,26 +3308,8 @@ def student_register(request):
         c4 = save_uploaded_file(request.FILES.get("certificate4"), "cert4")
         c5 = save_uploaded_file(request.FILES.get("certificate5"), "cert5")
 
-        # -------------------------------
-        # 6. Generate Unique Student ID
-        # -------------------------------
-        course_code = (course_obj.course_code or "GEN").strip().upper() if course_obj else "GEN"
-        try:
-            last_student = Students.objects.filter(student_id__startswith=f"TTS{course_code}").order_by("-student_id").first()
-            if last_student and last_student.student_id:
-                try:
-                    last_num = int(last_student.student_id.replace(f"TTS{course_code}", ""))
-                    new_num = last_num + 1
-                except ValueError:
-                    new_num = 1
-            else:
-                new_num = 1
-            student_id = f"TTS{course_code}{new_num:04d}"
-        except Exception:
-            student_id = f"TTS{course_code}{random.randint(1000, 9999)}"
-
         # -------------------------------------------------------------
-        # 7. Atomic User & Student Creation (Rollback Together on Failure)
+        # 6. Atomic User & Student Creation (Rollback Together on Failure)
         # -------------------------------------------------------------
         temp_password = get_random_string(10)
 
@@ -3337,14 +3319,24 @@ def student_register(request):
                 user_obj = Users()
                 user_obj.name = f"{first_name} {last_name}".strip()
                 user_obj.email = email
-                user_obj.username = student_id
                 user_obj.set_password(temp_password)
                 user_obj.is_active = True
                 user_obj.created_at = timezone.now()
                 user_obj.updated_at = timezone.now()
                 if photo_path:
                     user_obj.image = photo_path
-                user_obj.save()
+                # The ID is also the username. If another registration takes the
+                # same number first, move on to the next one.
+                for attempt in range(5):
+                    student_id = next_student_id(course_obj)
+                    user_obj.username = student_id
+                    try:
+                        with transaction.atomic():
+                            user_obj.save()
+                        break
+                    except IntegrityError:
+                        if attempt == 4 or not Users.objects.filter(username=student_id).exists():
+                            raise
 
                 student_role = Roles.objects.filter(name__iexact="Student").first()
                 if student_role:
@@ -3520,9 +3512,12 @@ def student_inactive(request):
         student.is_paid = True
         student.save()
 
-    # If the student is active and paid, redirect them to dashboard
-    if student.is_paid and student.active:
+    # If the student is active and paid (or paying through a running plan), redirect them to dashboard
+    from home.installments import registration_plan_status
+    if student.active and (student.is_paid or registration_plan_status(student) == "active"):
         return redirect("student_home")
+
+    from student.fee_plan_views import inactive_plan_context
 
     _, client_id, client_secret = get_paypal_api_config()
 
@@ -3544,6 +3539,7 @@ def student_inactive(request):
         "paypal_configured": bool(client_id and client_secret),
         **Payments.manual_payment_context(),
         "cert_status": student.get_certificate_status(),
+        "iplan": inactive_plan_context(student, summary),
     }
     return render(request, "student/inactive.html", context)
 
@@ -3553,6 +3549,7 @@ def student_inactive(request):
 def inactive_submit_zelle(request):
     """Allow inactive students to upload a Zelle payment screenshot for selected pending fees."""
     from decimal import Decimal
+    from home.installments import is_covered_invoice
     from home.logging_utils import log_payment_event
 
     student = Students.objects.filter(user=request.user).first()
@@ -3573,6 +3570,8 @@ def inactive_submit_zelle(request):
     seen_ids = set()
     for raw_key in item_keys:
         payment = student.resolve_or_create_outstanding_payment(raw_key)
+        if payment and is_covered_invoice(payment):
+            continue  # now paid through the installment plan
         if payment and payment.id not in seen_ids and not payment.is_paid and float(payment.amount or 0) > 0:
             seen_ids.add(payment.id)
             resolved_payments.append(payment)
@@ -3631,6 +3630,7 @@ def inactive_upload_certificates(request):
 def inactive_create_paypal_order(request):
     """Create a PayPal v2 order using server-verified outstanding amounts only."""
     from decimal import Decimal
+    from home.installments import is_covered_invoice
     from home.logging_utils import log_payment_event
     from home.paypal_utils import create_paypal_order_api
 
@@ -3652,6 +3652,8 @@ def inactive_create_paypal_order(request):
     seen_ids = set()
     for raw_key in item_keys:
         payment = student.resolve_or_create_outstanding_payment(raw_key)
+        if payment and is_covered_invoice(payment):
+            continue  # now paid through the installment plan
         if payment and payment.id not in seen_ids and not payment.is_paid and float(payment.amount or 0) > 0:
             seen_ids.add(payment.id)
             resolved_payments.append(payment)

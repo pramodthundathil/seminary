@@ -429,3 +429,106 @@ class StudentSelfServicePlanTests(TestCase):
         self.assertContains(resp, "$623.33")
         self.assertContains(resp, "Next installment (due")
         self.assertContains(resp, "$56.67")  # cents kept (previously truncated by the |add filter)
+
+
+class InactiveScreenPlanTests(TestCase):
+    """Students whose account is not active choose and pay a plan on /student/inactive/, under the same rules."""
+
+    setUp = InstallmentFlowTests.setUp
+    confirm = InstallmentFlowTests.confirm
+    make_invoice = StudentSelfServicePlanTests.make_invoice
+
+    def go_inactive(self, **fields):
+        for k, v in {"active": False, **fields}.items():
+            setattr(self.student, k, v)
+        self.student.save()
+        self.client.force_login(self.user)
+        self.url = reverse("student_inactive")
+
+    def start(self, keys=(), first="300", months="12", **extra):
+        return self.client.post(reverse("inactive_plan_start"), {"item_keys": list(keys), "first_payment": first, "plan_months": months, **extra})
+
+    def test_full_flow_on_status_screen(self):
+        inv = self.make_invoice("1500")
+        self.go_inactive()
+        self.assertContains(self.client.get(self.url), "Pay in installments")
+
+        # below 20%: rejected and nothing is left behind
+        self.start([f"payment:{inv.id}"], first="299.99")
+        self.start([f"payment:{inv.id}"], months="9")
+        self.start([f"payment:{inv.id}"], first="300", months="24", monthly_amount="49.99")
+        self.start([f"payment:{inv.id}"], first="NaN")
+        self.assertFalse(StudentFeeAccount.objects.exists())
+
+        self.start([f"payment:{inv.id}"])
+        payment = Payments.objects.get(code=inst.PLAN_PAYMENT_CODE)
+        resp = self.client.get(self.url)
+        self.assertContains(resp, f'value="payment:{payment.id}"')
+        self.assertNotContains(resp, f'value="payment:{inv.id}"')
+        self.assertContains(resp, "paypal-button-container")
+
+        # the original invoice cannot be paid on the side (e.g. from an old tab)
+        resp = self.client.post(reverse("inactive_create_paypal_order"), {"item_keys": [f"payment:{inv.id}"]}, content_type="application/json")
+        self.assertEqual(resp.status_code, 400)
+
+        self.confirm(payment)
+        resp = self.client.get(self.url)
+        self.assertContains(resp, "Your installment plan is active")
+        self.assertEqual(resp.context["iplan"]["remaining"], D("1200.00"))
+
+        self.client.post(reverse("inactive_plan_pay"), {"pay_option": "next"})
+        nxt = Payments.objects.get(code=inst.PLAN_PAYMENT_CODE, is_paid=False, deleted_at__isnull=True)
+        self.assertEqual(nxt.amount, D("100.00"))
+        self.assertContains(self.client.get(self.url), f'value="payment:{nxt.id}"')
+
+    def test_change_then_undo(self):
+        inv = self.make_invoice("1500")
+        self.go_inactive()
+        self.start([f"payment:{inv.id}"])
+        self.start(first="500", months="6")
+        self.assertEqual(InstallmentPlan.objects.get().plan_months, 6)
+        self.assertContains(self.client.get(self.url), "Change plan")
+        self.client.post(reverse("inactive_plan_undo"))
+        self.assertContains(self.client.get(self.url), f'value="payment:{inv.id}"')
+
+    def test_admin_built_fee_can_be_chosen_here(self):
+        InstallmentFlowTests.make_account(self)
+        self.go_inactive()
+        self.assertContains(self.client.get(self.url), "2400.00")
+        self.start(first="480")
+        self.assertEqual(Payments.objects.get(code=inst.PLAN_PAYMENT_CODE).amount, D("480.00"))
+        self.assertNotContains(self.client.get(self.url), "Cancel plan and pay")
+
+    def test_other_students_items_rejected(self):
+        inv = self.make_invoice("900")
+        Payments.objects.filter(id=inv.id).update(student=None)
+        self.go_inactive()
+        self.start([f"payment:{inv.id}"])
+        self.assertFalse(StudentFeeAccount.objects.exists())
+
+    def test_registration_fee_on_plan_is_not_demanded_in_full(self):
+        inv = self.make_invoice("1000", code=None, message="Registration")
+        self.student.course_applied.fees = 1000
+        self.student.course_applied.save()
+        self.go_inactive(is_paid=False)
+        self.start([f"payment:{inv.id}"], first="200")
+        count = Payments.objects.count()
+
+        def login():
+            return self.client.post(reverse("signin"), {"email": "jane@example.com", "password": "pw12345!"})
+        home = reverse("student_home")
+        self.assertRedirects(self.client.get(home), self.url, fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(reverse("registration_payment")), self.url, fetch_redirect_response=False)
+
+        self.assertRedirects(login(), self.url, fetch_redirect_response=False)
+
+        self.confirm(Payments.objects.get(code=inst.PLAN_PAYMENT_CODE))
+        self.assertRedirects(login(), self.url, fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(home), self.url, fetch_redirect_response=False)
+        self.student.active = True
+        self.student.save()
+        self.assertEqual(self.client.get(home).status_code, 200)
+        self.assertRedirects(self.client.get(self.url), home, fetch_redirect_response=False)
+        self.assertEqual(Payments.objects.count(), count)  # no duplicate full-fee invoice
+        self.student.refresh_from_db()
+        self.assertFalse(self.student.is_paid)

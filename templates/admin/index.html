@@ -4039,6 +4039,7 @@
 
         }
     </style>
+    {% include 'admin/_theme.html' %}
 </head>
 
 <body>
@@ -4118,10 +4119,13 @@
     </div>
 
     <!-- Main Content -->
-    <div class="main-content">
+    <div class="main-content" id="adminMain">
         <!-- Top Bar -->
         <div class="top-bar">
-            <div>
+            <div class="top-bar-left">
+                <button type="button" class="sidebar-toggle" id="sidebarToggle" onclick="toggleSidebar()" aria-controls="sidebar" aria-label="Show or hide the menu" title="Show or hide the menu">
+                    <i class="fas fa-bars"></i>
+                </button>
                 <a href="{% url 'admin_index' %}" class="back-btn" style="text-decoration: none;">
                     <i class="fas fa-arrow-left"></i> DASHBOARD
                 </a>
@@ -4343,73 +4347,58 @@
         </div>
         {% block content %}
         
-        <!-- Dashboard Top Toolbar -->
-        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3" style="padding-top: 10px;">
-            <h2 style="color: var(--dark-navy); font-weight: 700; margin: 0; font-size: 28px;">Admin Dashboard</h2>
+        <nav aria-label="Breadcrumb">
+            <ol class="adm-crumbs">
+                <li class="current" aria-current="page"><i class="fas fa-home"></i> Dashboard</li>
+            </ol>
+        </nav>
+
+        <div class="adm-head">
+            <div class="adm-avatar"><i class="fas fa-th-large"></i></div>
+            <div class="adm-head-txt">
+                <h1>Admin Dashboard</h1>
+                <div class="meta">Pending requests, recent activity and students at a glance</div>
+            </div>
             {% if request.user|has_permission:'manage-payments' %}
-            <a href="{% url 'payment_dashboard' %}" class="btn btn-primary d-flex align-items-center gap-2 shadow-sm" style="background: linear-gradient(135deg, var(--primary) 0%, #00b5b8 100%); border: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; color: white; transition: all 0.3s ease;">
-                <i class="fas fa-chart-pie"></i>
-                <span>Payment Dashboard</span>
-            </a>
+            <div class="actions">
+                <a href="{% url 'payment_dashboard' %}" class="btn btn-primary"><i class="fas fa-chart-pie"></i> Payment Dashboard</a>
+            </div>
             {% endif %}
         </div>
 
         {% if request.user|has_permission:'manage-applications' and unpaid_students_count > 0 %}
-        <div class="d-flex align-items-center justify-content-between mb-4 shadow-sm flex-wrap gap-3" role="alert" style="border: 1px solid #fee2e2; border-left: 4px solid var(--danger); background-color: #fef2f2; padding: 12px 18px; border-radius: 8px; font-family: inherit;">
-            <div class="d-flex align-items-center flex-grow-1">
-                <i class="fas fa-exclamation-circle text-danger me-3" style="font-size: 1.25rem; flex-shrink: 0;"></i>
-                <div>
-                    <h6 class="mb-0" style="font-weight: 700; color: #991b1b; font-family: inherit; font-size: 14.5px;">Unpaid Registration Requests</h6>
-                    <span style="font-size: 13px; color: #7f1d1d; display: block; margin-top: 2px; opacity: 0.9;">
-                        There are <strong>{{ unpaid_students_count }}</strong> student registration(s) pending payment. Unpaid applications are hidden from the main list.
-                    </span>
+        <div class="adm-card" role="alert" style="border-color:#fecaca; background:#fff7f7;">
+            <div class="adm-card-b" style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                <i class="fas fa-exclamation-circle text-danger" style="font-size:20px;"></i>
+                <div style="flex:1 1 320px;">
+                    <div style="font-weight:700; color:#991b1b; font-size:15px;">Unpaid Registration Requests</div>
+                    <div style="font-size:13px; color:#7f1d1d;">There are <strong>{{ unpaid_students_count }}</strong> student registration(s) pending payment. Unpaid applications are hidden from the main list.</div>
                 </div>
-            </div>
-            <div style="flex-shrink: 0;">
-                <a href="{% url 'application_list_view' %}?payment_status=unpaid" class="btn btn-sm text-white fw-bold px-3 py-2" style="background-color: var(--danger); border-radius: 6px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; border: none; transition: background-color 0.2s;" onmouseover="this.style.backgroundColor='#dc2626'" onmouseout="this.style.backgroundColor='var(--danger)'">
-                    <i class="fas fa-search" style="font-size: 12px;"></i> View Applications
-                </a>
+                <a href="{% url 'application_list_view' %}?payment_status=unpaid" class="btn btn-danger"><i class="fas fa-search"></i> View Applications</a>
             </div>
         </div>
         {% endif %}
 
         <!-- Pending Actions -->
         {% if request.user|has_permission:'manage-applications' or request.user|has_permission:'manage-subject-assignments' or request.user|has_permission:'manage-book-assignments' %}
-        <h4 style="margin-bottom: 20px; color: var(--dark-navy); font-weight: 600;">Pending Actions</h4>
-        <div class="stats-row">
+        <h2 class="adm-section">Pending Actions</h2>
+        <div class="adm-kpis">
             {% if request.user|has_permission:'manage-applications' %}
-            <a href="{% url 'application_list_view' %}" style="text-decoration: none; color: inherit;">
-                <div class="stat-card" style="border-left: 5px solid #FFC107;">
-                    <div class="stat-icon yellow">
-                        <i class="fas fa-user-plus"></i>
-                    </div>
-                    <div class="stat-value">{{ new_students_count|default:"0" }}</div>
-                    <div class="stat-label">New Applications</div>
-                </div>
+            <a href="{% url 'application_list_view' %}" class="adm-kpi">
+                <div><div class="l">New Applications</div><div class="v">{{ new_students_count|default:"0" }}</div></div>
+                <div class="stat-icon yellow"><i class="fas fa-user-plus"></i></div>
             </a>
             {% endif %}
-
             {% if request.user|has_permission:'manage-subject-assignments' %}
-            <a href="{% url 'student_subjects_list' %}?status=pending" style="text-decoration: none; color: inherit;">
-                <div class="stat-card" style="border-left: 5px solid #FFC107;">
-                    <div class="stat-icon yellow">
-                        <i class="fas fa-book-reader"></i>
-                    </div>
-                    <div class="stat-value">{{ pending_subjects_count|default:"0" }}</div>
-                    <div class="stat-label">Subject Requests</div>
-                </div>
+            <a href="{% url 'student_subjects_list' %}?status=pending" class="adm-kpi">
+                <div><div class="l">Subject Requests</div><div class="v">{{ pending_subjects_count|default:"0" }}</div></div>
+                <div class="stat-icon yellow"><i class="fas fa-book-reader"></i></div>
             </a>
             {% endif %}
-
             {% if request.user|has_permission:'manage-book-assignments' %}
-            <a href="{% url 'student_books_list' %}?status=pending" style="text-decoration: none; color: inherit;">
-                <div class="stat-card" style="border-left: 5px solid #FFC107;">
-                    <div class="stat-icon yellow">
-                        <i class="fas fa-book"></i>
-                    </div>
-                    <div class="stat-value">{{ pending_books_count|default:"0" }}</div>
-                    <div class="stat-label">Book Requests</div>
-                </div>
+            <a href="{% url 'student_books_list' %}?status=pending" class="adm-kpi">
+                <div><div class="l">Book Requests</div><div class="v">{{ pending_books_count|default:"0" }}</div></div>
+                <div class="stat-icon yellow"><i class="fas fa-book"></i></div>
             </a>
             {% endif %}
         </div>
@@ -4420,8 +4409,8 @@
             .dashboard-grid {
                 display: grid;
                 grid-template-columns: repeat(2, 1fr);
-                gap: 24px;
-                margin-bottom: 30px;
+                gap: 18px;
+                margin-bottom: 18px;
             }
 
             @media (max-width: 992px) {
@@ -4946,17 +4935,16 @@
 
         <!-- Recent Students Table -->
         {% if request.user|has_permission:'list-students' %}
-        <div class="data-table">
-            <div class="table-header">
-                <h5 class="card-title">Recent Students</h5>
-                <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
-                    <a href="{% url 'student_list' %}" class="btn btn-sm btn-primary"
-                        style="display: flex; align-items: center; gap: 8px; text-decoration: none;">
+        <div class="adm-card adm-scroll">
+            <div class="adm-card-h">
+                <h2><i class="fas fa-user-graduate"></i> Recent Students</h2>
+                <div>
+                    <a href="{% url 'student_list' %}" class="btn btn-sm btn-primary">
                         All Students <i class="fas fa-arrow-right"></i>
                     </a>
                 </div>
             </div>
-            <table id="studentsTable">
+            <table id="studentsTable" class="adm-table">
                 <thead>
                     <tr>
                         <th>No</th>
@@ -5006,7 +4994,7 @@
                     {% endfor %}
                 </tbody>
             </table>
-            <div class="pagination-custom">
+            <div class="adm-card-f">
                 <div class="page-info">Showing {{ students_start|default:"1" }} to {{ students_end|default:"5" }}</div>
                 <div class="page-nav">
                     <button class="page-btn">Previous</button>
@@ -5487,6 +5475,25 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+        // Keep row action menus from being clipped by scrollable table cards
+        bootstrap.Dropdown.Default.popperConfig = function (config) {
+            return Object.assign({}, config, { strategy: 'fixed' });
+        };
+
+        // DataTables: keep the S.No column running 1..n whatever the sort, search or page
+        if (window.jQuery) {
+            jQuery(document).on('draw.dt', function (e, settings) {
+                if (settings.oFeatures.bServerSide) return;  // server tables number their own rows
+                const api = new jQuery.fn.dataTable.Api(settings);
+                const header = settings.nTable.querySelector('thead th.sno');
+                if (!header) return;
+                const first = api.page.info().start + Number(header.dataset.start || 1);
+                api.column(header, { page: 'current' }).nodes().each(function (cell, i) {
+                    cell.textContent = first + i;
+                });
+            });
+        }
+
         // Toggle Submenu
         function toggleSubmenu(element) {
             const submenu = element.nextElementSibling;
@@ -5552,6 +5559,14 @@
                 notifDropdown.classList.remove('show');
             }
         });
+
+        // Show / hide the sidebar on desktop and remember the choice
+        function toggleSidebar() {
+            const collapsed = document.documentElement.classList.toggle('sidebar-collapsed');
+            try { localStorage.setItem('adminSidebarCollapsed', collapsed ? '1' : '0'); } catch (e) {}
+            // let DataTables and charts re-measure once the slide finishes
+            setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 320);
+        }
 
         // Mobile Menu Toggle
         function toggleMobileMenu() {

@@ -29,14 +29,28 @@
 </style>
 
 <div class="gallery-container user-card">
-    <div class="page-header" style="margin-bottom:12px;">
-        <h1>User Details</h1>
-        <div>
-            <a href="{% url 'users_list' %}" class="btn btn-outline-secondary" style="margin-right: 6px;">
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'users_list' %}">Users</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">User Details</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-users"></i></div>
+        <div class="adm-head-txt">
+            <h1>User Details</h1>
+            <div class="meta">{{ user.name }}</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'users_list' %}" class="btn btn-outline-secondary">
                 <i class="fas fa-arrow-left"></i> Back
             </a>
             {% if request.user|has_permission:'manage-users' %}
-            <a href="{% url 'users_edit' user.id %}" class="btn btn-primary" style="margin-right: 6px;">
+            <a href="{% url 'users_edit' user.id %}" class="btn btn-primary">
                 <i class="fas fa-edit"></i> Edit
             </a>
             <a href="{% url 'users_delete' user.id %}" class="btn btn-danger"
@@ -47,7 +61,9 @@
         </div>
     </div>
 
-    <div class="card" style="padding:22px; border-radius:12px;">
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Overview</h2></div>
+        <div class="adm-card-b">
         
         <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:20px;">
             <div>
@@ -124,6 +140,7 @@
 
         </div>
 
+    </div>
     </div>
 </div>
 

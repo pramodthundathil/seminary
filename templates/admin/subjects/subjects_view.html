@@ -132,6 +132,15 @@
 </style>
 
 <div class="gallery-container sv-wrap">
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'subjects_list' %}">Subjects</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">{{ subject.subject_name }}</li>
+        </ol>
+    </nav>
 
     <!-- ===== Hero ===== -->
     <div class="sv-hero">

@@ -7,42 +7,10 @@
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <style>
-    .applications-container {
-        padding: 24px;
-        background: #f8fafc;
-        min-height: calc(100vh - 64px);
-    }
 
-    .page-card {
-        background: #fff;
-        border-radius: 12px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        border: 1px solid #e2e8f0;
-        overflow: hidden;
-    }
 
-    .card-header {
-        background: #00CED1;
-        padding: 18px 24px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 1px solid rgba(0,0,0,0.05);
-    }
 
-    .card-header h2 {
-        color: #fff;
-        font-size: 1.25rem;
-        margin: 0;
-        font-weight: 700;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }
 
-    .table-section {
-        padding: 24px;
-    }
 
     /* DataTable Overrides */
     table.dataTable thead th {
@@ -116,18 +84,28 @@
 </style>
 
 <div class="applications-container">
-    <div class="page-card">
-        <div class="card-header">
-            <h2>
-                <i class="fas fa-church"></i>
-                Church Admin Applications
-            </h2>
-        </div>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Church Admin Applications</li>
+        </ol>
+    </nav>
 
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-church"></i></div>
+        <div class="adm-head-txt">
+            <h1>Church Admin Applications</h1>
+            <div class="meta">Review requests from students to become church admins</div>
+        </div>
+    </div>
+
+    <div class="adm-card">
         <div class="table-section">
             <table id="applicationsTable" class="display" style="width:100%">
                 <thead>
                     <tr>
+                        <th class="sno" data-orderable="false" data-searchable="false">S.No</th>
                         <th>Student</th>
                         <th>Church Branch</th>
                         <th>Package</th>
@@ -139,6 +117,7 @@
                 <tbody>
                     {% for app in applications %}
                     <tr>
+                        <td>{{ forloop.counter }}</td>
                         <td class="fw-bold">{{ app.student.first_name }} {{ app.student.last_name }}</td>
                         <td>{{ app.name_of_church }}</td>
                         <td>
@@ -203,7 +182,7 @@
     $(document).ready(function() {
         $('#applicationsTable').DataTable({
             responsive: true,
-            order: [[3, 'desc']],
+            order: [],  // newest first, as sent by the view
             pageLength: 10,
             dom: '<"d-flex justify-content-between mb-3"fl>rtip'
         });

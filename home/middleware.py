@@ -465,6 +465,7 @@ class InstallmentAccessMiddleware:
         "church_user_doubts_answers", "church_user_doubt_view", "church_ping_session",
         # sign-up / inactive-account flows have their own gate
         "signup_student", "student_application_success", "student_inactive", "inactive_upload_certificates",
+        "inactive_plan_start", "inactive_plan_pay", "inactive_plan_undo",
         "inactive_submit_zelle", "inactive_create_paypal_order", "inactive_capture_paypal_order",
         # an exam already in progress can still be saved and submitted; new exams cannot be started
         "autosave_exam", "submit_exam", "church_autosave_exam", "church_user_submit_exam",

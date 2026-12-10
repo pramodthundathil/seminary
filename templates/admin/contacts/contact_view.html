@@ -2,17 +2,31 @@
 {% block content %}
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'contact_list' %}">Contact Requests</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Request Details</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-envelope"></i></div>
+        <div class="adm-head-txt">
+            <h1>Contact Request Details</h1>
+            <div class="meta">{{ contact.name|default:"-" }}</div>
+        </div>
+        <div class="actions">
             <a href="{% url 'contact_list' %}" class="btn btn-secondary me-3">
                 <i class="fas fa-arrow-left"></i> Back
             </a>
-            Contact Request Details
-        </h1>
+        </div>
     </div>
 
     <div class="row justify-content-center">
-        <div class="col-lg-8">
+        <div class="col-12">
             <div class="card shadow-sm border-0">
                 <div class="card-header bg-white border-bottom py-3">
                     <div class="d-flex justify-content-between align-items-center">

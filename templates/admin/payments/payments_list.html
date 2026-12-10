@@ -4,9 +4,23 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
 <div class="gallery-container">
-    <div class="page-header">
-        <button type="submit" form="bulkDeleteForm" class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="return confirm(\'Are you sure you want to delete selected items?\')"><i class="fas fa-trash"></i> Delete Selected</button>
-        <h1>Payments</h1>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Payments</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-credit-card"></i></div>
+        <div class="adm-head-txt">
+            <h1>Payments</h1>
+            <div class="meta">All payment records and their status</div>
+        </div>
+        <div class="actions">
+            <button type="submit" form="bulkDeleteForm" class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="return confirm('Are you sure you want to delete selected items?')"><i class="fas fa-trash"></i> Delete Selected</button>
+        </div>
     </div>
 
     <div class="table-container">
@@ -16,7 +30,7 @@
             <thead>
                 <tr>
                     <th class="text-center" style="width: 40px;"><input type="checkbox" id="selectAll"></th>
-                    <th>ID</th>
+                    <th class="sno">S.No</th>
                     <th>Name</th>
                     <th>Person Group</th>
                     <th>Amount</th>
@@ -29,7 +43,7 @@
                 {% for p in payments %}
                 <tr>
                     <td class="text-center"><input type="checkbox" name="ids" class="bulk-checkbox" value="{{ p.id }}"></td>
-                    <td>{{ p.id }}</td>
+                    <td>{{ forloop.counter }}</td>
 
                     <td>
                         <div style="line-height:1.4;">
@@ -98,9 +112,10 @@
         $('#paymentsTable').DataTable({
             pageLength: 12,
             lengthMenu: [[12, 24, 48], [12, 24, 48]],
-            order: [[0, 'desc']],
+            order: [],  // newest first, as sent by the view
             columnDefs: [
-                { orderable: false, targets: [1, 6] },
+                { searchable: false, targets: [1] },  // S.No
+                { orderable: false, targets: [0, 1, 7] },
                 { width: '60px', targets: 0 },
                 { width: '260px', targets: 1 },
                 { width: '120px', targets: 2 },

@@ -4,17 +4,32 @@
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
 <div class="gallery-container">
-    <div class="page-header">
-        <h1>Church Admins</h1>
-        <a href="{% url 'church_admin_create' %}" class="btn btn-primary">
-            <i class="fas fa-plus"></i> Create New Admin
-        </a>
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Church Admins</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-church"></i></div>
+        <div class="adm-head-txt">
+            <h1>Church Admins</h1>
+            <div class="meta">Church administrators, their codes and user limits</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'church_admin_create' %}" class="btn btn-primary">
+                <i class="fas fa-plus"></i> Create New Admin
+            </a>
+        </div>
     </div>
 
     <div class="table-container">
         <table id="churchAdminTable" class="display" style="width:100%">
             <thead>
                 <tr>
+                    <th class="sno">S.No</th>
                     <th>Church Name</th>
                     <th>Pastor</th>
                     <th>Code</th>
@@ -26,6 +41,7 @@
             <tbody>
                 {% for admin in admins %}
                 <tr>
+                    <td>{{ forloop.counter }}</td>
                     <td>
                         <div style="font-weight: 600; color: var(--text-dark);">{{ admin.name_of_church }}</div>
                         <div style="font-size: 13px; color: var(--text-light);">{{ admin.church_address }}</div>
@@ -67,7 +83,7 @@
         $('#churchAdminTable').DataTable({
             pageLength: 12,
             lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
-            order: [[0, 'asc']],
+            order: [],  // newest first, as sent by the view
             language: {
                 search: "Search:",
                 lengthMenu: "Show _MENU_ admins",
@@ -78,8 +94,9 @@
                 emptyTable: "No admins available"
             },
             columnDefs: [
-                { orderable: false, targets: [5] }, // Actions column not sortable
-                { width: '80px', targets: 5 }
+                { searchable: false, targets: [0] },  // S.No
+                { orderable: false, targets: [0, 6] }, // S.No and Actions not sortable
+                { width: '80px', targets: 6 }
             ]
         });
     });
