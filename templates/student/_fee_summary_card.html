@@ -1,0 +1,22 @@
+<div class="fp-card">
+    <div class="fp-card-head"><span><i class="bi bi-receipt"></i> {{ account.title }}</span>
+        {% if plan_self_created and account.status == "finalized" and not pending_proof %}
+        <form method="post" action="{% url 'student_fee_plan_undo' %}" class="m-0" onsubmit="return confirm('Cancel this plan setup and put the items back on your balance?');">
+            {% csrf_token %}
+            <button type="submit" class="fp-link-btn">Change items</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="fp-card-body">
+        <table class="fp-lines w-100">
+            {% for line in fee_lines %}
+            <tr><td>{{ line.reason }}{% if line.kind == "charge" %} <span class="fp-help">(added {{ line.created_at|date:"M d, Y" }})</span>{% endif %}</td><td>${{ line.amount|floatformat:2 }}</td></tr>
+            {% endfor %}
+            <tr class="sub"><td>Original fee</td><td>${{ gross_fee|floatformat:2 }}</td></tr>
+            {% for line in reduction_lines %}
+            <tr class="fp-reduce"><td>{{ line.get_kind_display }}: {{ line.reason }}</td><td>&minus;${{ line.amount|floatformat:2 }}</td></tr>
+            {% endfor %}
+            <tr class="total"><td>Net amount payable</td><td>${{ account.net_amount|floatformat:2 }}</td></tr>
+        </table>
+    </div>
+</div>

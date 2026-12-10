@@ -1,0 +1,405 @@
+{% extends 'admin/index.html' %}
+{% block content %}
+<style>
+    /* Scoped styles: the admin theme's global .btn rules are not used on this page. */
+    .fpx { --navy:#1B2845; --teal:#0d9488; --teal-2:#0f766e; --cyan:#00CED1; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --soft:#f8fafc;
+           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif; color: var(--ink); padding: 8px 0 32px; }
+    .fpx * { box-sizing: border-box; }
+
+    /* breadcrumbs */
+    .fpx-crumbs { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:13px; color:var(--muted); margin-bottom:14px; padding:0; list-style:none; }
+    .fpx-crumbs a { color:var(--muted); text-decoration:none; font-weight:500; }
+    .fpx-crumbs a:hover { color:var(--teal); text-decoration:underline; }
+    .fpx-crumbs .sep { color:#cbd5e1; font-size:11px; }
+    .fpx-crumbs .current { color:var(--ink); font-weight:600; }
+
+    /* buttons */
+    .fpx-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:38px; padding:0 16px; border-radius:8px;
+               font-size:14px; font-weight:600; line-height:1; white-space:nowrap; text-decoration:none; cursor:pointer;
+               border:1px solid transparent; transition:background .15s, border-color .15s, color .15s, box-shadow .15s; flex:none; width:auto; }
+    .fpx-btn:focus-visible { outline:none; box-shadow:0 0 0 3px rgba(13,148,136,.25); }
+    .fpx-btn:disabled { opacity:.5; cursor:not-allowed; }
+    .fpx-btn-primary { background:var(--teal); color:#fff; }
+    .fpx-btn-primary:hover:not(:disabled) { background:var(--teal-2); color:#fff; }
+    .fpx-btn-success { background:#059669; color:#fff; height:44px; padding:0 22px; font-size:15px; }
+    .fpx-btn-success:hover:not(:disabled) { background:#047857; color:#fff; }
+    .fpx-btn-outline { background:#fff; color:#334155; border-color:#cbd5e1; }
+    .fpx-btn-outline:hover { background:var(--soft); border-color:#94a3b8; color:var(--ink); }
+    .fpx-btn-ghost-danger { background:transparent; color:#b91c1c; border-color:transparent; height:32px; padding:0 10px; font-size:13px; }
+    .fpx-btn-ghost-danger:hover { background:#fef2f2; color:#991b1b; }
+    .fpx-btn-sm { height:32px; padding:0 12px; font-size:13px; }
+    .fpx-btn-block { width:100%; }
+
+    /* header */
+    .fpx-head { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px 22px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:18px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+    .fpx-avatar { width:52px; height:52px; border-radius:50%; background:linear-gradient(135deg, var(--cyan), var(--teal)); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:18px; flex:none; }
+    .fpx-head h1 { font-size:20px; font-weight:700; margin:0; color:var(--navy); }
+    .fpx-head .meta { color:var(--muted); font-size:13px; margin-top:3px; }
+    .fpx-head .actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+
+    .fpx-pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; vertical-align:middle; }
+    .fpx-pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .fpx-pill.draft { background:#f1f5f9; color:#475569; } .fpx-pill.finalized { background:#dbeafe; color:#1d4ed8; }
+    .fpx-pill.active { background:#d1fae5; color:#047857; } .fpx-pill.completed { background:#e0e7ff; color:#4338ca; }
+    .fpx-pill.cancelled { background:#fee2e2; color:#b91c1c; } .fpx-pill.pending { background:#fef3c7; color:#b45309; }
+
+    /* KPIs */
+    .fpx-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:14px; margin-bottom:18px; }
+    .fpx-kpi { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+    .fpx-kpi .l { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+    .fpx-kpi .v { font-size:22px; font-weight:800; margin-top:4px; font-variant-numeric:tabular-nums; }
+    .fpx-kpi .s { font-size:12px; color:var(--muted); margin-top:2px; }
+    .fpx-kpi.alert { border-color:#fecaca; background:#fff7f7; }
+    .fpx-kpi.alert .v { color:#b91c1c; }
+
+    /* cards */
+    .fpx-grid { display:grid; grid-template-columns:minmax(0, 1.7fr) minmax(0, 1fr); gap:18px; align-items:start; }
+    @media (max-width: 1100px) { .fpx-grid { grid-template-columns:1fr; } }
+    .fpx-card { background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:0 1px 2px rgba(15,23,42,.04); margin-bottom:18px; overflow:hidden; }
+    .fpx-card-h { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 20px; border-bottom:1px solid var(--line); }
+    .fpx-card-h h2 { font-size:15px; font-weight:700; margin:0; color:var(--navy); display:flex; align-items:center; gap:8px; }
+    .fpx-card-h h2 i { color:var(--teal); font-size:14px; }
+    .fpx-card-h .hint { font-size:12px; color:var(--muted); }
+    .fpx-card-b { padding:16px 20px; }
+    .fpx-card-b.flush { padding:0; }
+
+    /* tables */
+    .fpx-table { width:100%; border-collapse:collapse; font-size:14px; }
+    .fpx-table th { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); background:var(--soft); padding:10px 20px; text-align:left; border-bottom:1px solid var(--line); }
+    .fpx-table td { padding:11px 20px; border-bottom:1px solid #f1f5f9; vertical-align:middle; }
+    .fpx-table tr:last-child td { border-bottom:none; }
+    .fpx-table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .fpx-table .sub { display:block; font-size:12px; color:var(--muted); margin-top:2px; }
+    .fpx-table tr.voided td { color:#94a3b8; }
+    .fpx-table tr.voided .reason, .fpx-table tr.voided .num { text-decoration:line-through; }
+    .fpx-table tr.overdue td { background:#fff7f7; }
+    .fpx-kind { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; background:#f1f5f9; color:#334155; }
+    .fpx-kind.discount, .fpx-kind.credit { background:#ecfdf5; color:#047857; }
+    .fpx-kind.charge { background:#fff7ed; color:#c2410c; }
+
+    .fpx-totals { border-top:1px solid var(--line); padding:12px 20px 16px; background:#fcfdfe; }
+    .fpx-totals .row-t { display:flex; justify-content:space-between; font-size:14px; padding:4px 0; color:#334155; font-variant-numeric:tabular-nums; }
+    .fpx-totals .row-t.reduce span:last-child { color:#047857; }
+    .fpx-totals .row-t.net { border-top:2px solid var(--navy); margin-top:8px; padding-top:10px; font-size:16px; font-weight:800; color:var(--navy); }
+    .fpx-totals .note { font-size:12px; color:var(--muted); text-align:right; margin-top:4px; }
+
+    /* forms */
+    .fpx-form { display:grid; grid-template-columns:170px 150px minmax(0, 1fr) auto; gap:12px; align-items:end; }
+    @media (max-width: 900px) { .fpx-form { grid-template-columns:1fr 1fr; } }
+    .fpx-field label { display:block; font-size:12px; font-weight:600; color:#334155; margin-bottom:6px; }
+    .fpx-input, .fpx-select { width:100%; height:38px; padding:0 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; background:#fff; color:var(--ink); }
+    .fpx-input:focus, .fpx-select:focus { outline:none; border-color:var(--teal); box-shadow:0 0 0 3px rgba(13,148,136,.15); }
+    .fpx-money { position:relative; }
+    .fpx-money span { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:14px; }
+    .fpx-money .fpx-input { padding-left:24px; }
+    .fpx-help { font-size:13px; color:var(--muted); margin:0 0 14px; }
+
+    .fpx-checklist { border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:14px; }
+    .fpx-check { display:flex; align-items:center; gap:12px; padding:11px 14px; border-bottom:1px solid #f1f5f9; cursor:pointer; margin:0; }
+    .fpx-check:last-child { border-bottom:none; }
+    .fpx-check:hover { background:var(--soft); }
+    .fpx-check input { width:16px; height:16px; accent-color:var(--teal); flex:none; }
+    .fpx-check .t { font-weight:600; font-size:14px; }
+    .fpx-check .c { font-size:12px; color:var(--muted); }
+    .fpx-check .a { margin-left:auto; font-weight:700; font-variant-numeric:tabular-nums; }
+
+    .fpx-finalize { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:18px 20px; background:linear-gradient(90deg, #ecfdf5, #f0fdfa); border:1px solid #a7f3d0; border-radius:14px; margin-bottom:12px; }
+    .fpx-finalize .txt { flex:1 1 320px; min-width:0; }
+    .fpx-finalize .txt strong { display:block; font-size:15px; color:#065f46; }
+    .fpx-finalize .txt span { font-size:13px; color:#047857; }
+
+    .fpx-empty { text-align:center; padding:26px 20px; color:var(--muted); font-size:14px; }
+    .fpx-empty i { display:block; font-size:26px; color:#cbd5e1; margin-bottom:8px; }
+
+    /* plan */
+    .fpx-progress { height:8px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin:6px 0 4px; }
+    .fpx-progress > div { height:100%; background:linear-gradient(90deg, var(--cyan), var(--teal)); }
+    .fpx-plan-meta { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+    .fpx-paid-tag { color:#047857; font-weight:700; font-size:12px; }
+
+    /* history */
+    .fpx-timeline { list-style:none; margin:0; padding:0; max-height:380px; overflow:auto; }
+    .fpx-timeline li { position:relative; padding:0 0 14px 20px; font-size:13px; }
+    .fpx-timeline li::before { content:""; position:absolute; left:4px; top:6px; width:8px; height:8px; border-radius:50%; background:var(--teal); }
+    .fpx-timeline li::after { content:""; position:absolute; left:7.5px; top:16px; bottom:0; width:1px; background:var(--line); }
+    .fpx-timeline li:last-child::after { display:none; }
+    .fpx-timeline .when { font-size:12px; color:var(--muted); }
+    .fpx-timeline .what { font-weight:700; color:var(--ink); }
+    .fpx-timeline .det { color:#475569; margin-top:2px; }
+
+    .fpx-accounts { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+    .fpx-accounts a { display:inline-flex; align-items:center; gap:8px; padding:6px 12px; border:1px solid var(--line); border-radius:999px; background:#fff; font-size:13px; color:#334155; text-decoration:none; }
+    .fpx-accounts a.on { border-color:var(--teal); box-shadow:0 0 0 2px rgba(13,148,136,.15); font-weight:600; }
+
+    /* schedule */
+    .fpx-sched-top { display:flex; align-items:center; gap:24px; flex-wrap:wrap; padding:14px 20px; border-bottom:1px solid var(--line); background:#fcfdfe; }
+    .fpx-sched-top .bar { flex:1; min-width:220px; }
+    .fpx-sched-top .m { font-size:12.5px; color:var(--muted); }
+    .fpx-sched-top .m b { color:var(--ink); }
+    .fpx-sched { overflow-x:auto; }
+    .fpx-sched .fpx-table td:first-child { white-space:nowrap; }
+    .fpx-sched .fpx-table thead th { position:sticky; top:0; z-index:1; }
+    .fpx-sched .fpx-table tr.next td { background:#f0fdfa; }
+    .fpx-sched .fpx-table tr.paid td { color:#64748b; }
+    .fpx-sched .fpx-table td.bal { font-weight:700; color:var(--ink); }
+    .fpx-st { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+    .fpx-st::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .fpx-st.paid { background:#ecfdf5; color:#047857; }
+    .fpx-st.overdue { background:#fef2f2; color:#b91c1c; }
+    .fpx-st.partial { background:#fff7ed; color:#c2410c; }
+    .fpx-st.next { background:#ccfbf1; color:#0f766e; }
+    .fpx-st.upcoming, .fpx-st.projected { background:#f1f5f9; color:#475569; }
+</style>
+
+<div class="fpx">
+    <nav aria-label="Breadcrumb">
+        <ol class="fpx-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'student_list' %}">Students</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'student_detail' student.id %}">{{ student.get_full_name }}</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Fee &amp; Installment Plan</li>
+        </ol>
+    </nav>
+
+    <div class="fpx-head">
+        <div class="fpx-avatar">{{ student.first_name|slice:":1"|upper }}{{ student.last_name|default:""|slice:":1"|upper }}</div>
+        <div>
+            <h1>{{ student.get_full_name }} {% if account %}<span class="fpx-pill {{ account.status }}">{{ account.get_status_display }}</span>{% endif %}</h1>
+            <div class="meta">
+                Fee &amp; Installment Plan{% if student.student_id %} · {{ student.student_id }}{% endif %}{% if student.email %} · {{ student.email }}{% endif %}
+            </div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'student_ledger' student.id %}" class="fpx-btn fpx-btn-outline"><i class="fas fa-wallet"></i> Ledger &amp; Balance</a>
+            <a href="{% url 'admin_fee_plan_list' %}" class="fpx-btn fpx-btn-outline"><i class="fas fa-list"></i> All Fee Plans</a>
+            <a href="{% url 'student_detail' student.id %}" class="fpx-btn fpx-btn-outline"><i class="fas fa-arrow-left"></i> Back to Student</a>
+        </div>
+    </div>
+
+    {% if accounts|length > 1 %}
+    <div class="fpx-accounts">
+        {% for a in accounts %}
+        <a href="?account={{ a.id }}" class="{% if a.id == account.id %}on{% endif %}">{{ a.title }} <span class="fpx-pill {{ a.status }}">{{ a.get_status_display }}</span></a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if not account or account.status == "completed" or account.status == "cancelled" %}
+    <div class="fpx-card">
+        <div class="fpx-card-h"><h2><i class="fas fa-plus-circle"></i> {% if not account %}Set up a fee account{% else %}Start a new fee account{% endif %}</h2></div>
+        <div class="fpx-card-b">
+            <p class="fpx-help">{% if not account %}This student has no fee account yet. Create a draft, add fees and discounts, then finalize it so the student can choose a 0% installment plan.{% else %}The last fee account is closed. You can start a new one.{% endif %}</p>
+            <form method="post" class="fpx-form" style="grid-template-columns:minmax(0, 360px) auto;">
+                {% csrf_token %}<input type="hidden" name="action" value="create">
+                <div class="fpx-field"><label for="newTitle">Account title</label><input id="newTitle" type="text" name="title" value="Program Fees" class="fpx-input" maxlength="250"></div>
+                <button class="fpx-btn fpx-btn-primary"><i class="fas fa-plus"></i> Create Draft</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if account %}
+    <div class="fpx-kpis">
+        <div class="fpx-kpi"><div class="l">Net amount</div><div class="v">${{ account.net_amount|floatformat:2 }}</div>{% if min_first %}<div class="s">Min. first payment ${{ min_first|floatformat:2 }}</div>{% endif %}</div>
+        <div class="fpx-kpi"><div class="l">Paid</div><div class="v" style="color:#047857">${{ row.paid|floatformat:2 }}</div></div>
+        <div class="fpx-kpi"><div class="l">Remaining</div><div class="v">${{ row.remaining|floatformat:2 }}</div></div>
+        <div class="fpx-kpi {% if row.restricted %}alert{% endif %}"><div class="l">Due now</div><div class="v">${{ row.due_now|floatformat:2 }}</div><div class="s">{% if row.restricted %}<strong style="color:#b91c1c">Portal access restricted</strong>{% elif row.next_due %}Next: ${{ row.next_due.remaining|floatformat:2 }} on {{ row.next_due.due_date|date:"M d" }}{% else %}Nothing overdue{% endif %}</div></div>
+        <div class="fpx-kpi"><div class="l">Final due date</div><div class="v" style="font-size:18px">{% if plan.final_due_date %}{{ plan.final_due_date|date:"M d, Y" }}{% else %}—{% endif %}</div>{% if plan %}<div class="s">{{ plan.get_plan_months_display }} plan</div>{% endif %}</div>
+    </div>
+
+    <div class="fpx-card">
+        <div class="fpx-card-h">
+            <h2><i class="fas fa-calendar-alt"></i> Payment schedule</h2>
+            <span class="hint">{% if plan %}<span class="fpx-pill {{ plan.status }}">{{ plan.get_status_display }}</span>{% endif %}</span>
+        </div>
+        {% if schedule %}
+        <div class="fpx-sched-top">
+            {% if schedule_projected %}
+            <div class="m"><i class="fas fa-info-circle"></i> Projected: the student chose a <b>{{ plan.plan_months }}-month</b> plan with a <b>${{ plan.first_payment_amount|floatformat:2 }}</b> first payment. Dates are fixed when that payment is confirmed.</div>
+            {% else %}
+            <div class="bar">
+                <div class="fpx-plan-meta"><span><b style="color:var(--ink)">${{ row.paid|floatformat:2 }}</b> paid of ${{ account.net_amount|floatformat:2 }}</span><span>{% widthratio row.paid account.net_amount 100 %}%</span></div>
+                <div class="fpx-progress"><div style="width:{% widthratio row.paid account.net_amount 100 %}%"></div></div>
+            </div>
+            <div class="m">{{ plan.get_plan_months_display }} plan · started <b>{{ plan.start_date|date:"M d, Y" }}</b> · ends <b>{{ plan.final_due_date|date:"M d, Y" }}</b></div>
+            {% endif %}
+        </div>
+        <div class="fpx-sched">
+            <table class="fpx-table">
+                <thead><tr><th style="width:120px">Installment</th><th>Due date</th><th class="num">Amount due</th><th class="num">Paid</th><th class="num">Balance after</th><th style="width:130px">Status</th></tr></thead>
+                <tbody>
+                {% for r in schedule %}
+                <tr class="{{ r.status }}">
+                    <td>{% if r.sequence == 0 %}First payment{% else %}{{ r.sequence }} of {{ schedule|length|add:"-1" }}{% endif %}</td>
+                    <td>{% if schedule_projected and r.sequence == 0 %}On confirmation{% else %}{{ r.due_date|date:"M d, Y" }}{% endif %}</td>
+                    <td class="num">${{ r.amount_due|floatformat:2 }}</td>
+                    <td class="num">{% if r.amount_paid > 0 %}${{ r.amount_paid|floatformat:2 }}{% else %}<span style="color:#cbd5e1">—</span>{% endif %}</td>
+                    <td class="num bal">${{ r.balance_after|floatformat:2 }}</td>
+                    <td><span class="fpx-st {{ r.status }}">{% if r.status == "paid" %}Paid{% elif r.status == "overdue" %}Overdue{% elif r.status == "partial" %}Partly paid{% elif r.status == "next" %}Next due{% elif r.status == "projected" %}Projected{% else %}Upcoming{% endif %}</span></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="fpx-empty">
+            <i class="fas fa-hourglass-half"></i>
+            {% if account.status == "finalized" %}Waiting for the student to choose a plan and make the first payment.
+            {% elif account.status == "draft" %}Finalize the fee to let the student choose a plan.
+            {% else %}No schedule for this account.{% endif %}
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="fpx-grid">
+        <div>
+            <div class="fpx-card">
+                <div class="fpx-card-h">
+                    <h2><i class="fas fa-file-invoice-dollar"></i> {{ account.title }}</h2>
+                    <span class="hint">{% if account.status == "draft" %}Draft · lines can be removed until you finalize{% else %}Finalized {{ account.finalized_at|date:"M d, Y" }}{% if account.finalized_by %} by {{ account.finalized_by.name }}{% endif %}{% endif %}</span>
+                </div>
+                <div class="fpx-card-b flush">
+                    {% if adjustments %}
+                    <table class="fpx-table">
+                        <thead><tr><th style="width:130px">Type</th><th>Description</th><th class="num">Amount</th><th style="width:150px">Added</th>{% if account.status == "draft" %}<th style="width:90px"></th>{% endif %}</tr></thead>
+                        <tbody>
+                        {% for a in adjustments %}
+                        <tr class="{% if a.voided_at %}voided{% endif %}">
+                            <td><span class="fpx-kind {{ a.kind }}">{{ a.get_kind_display }}</span></td>
+                            <td class="reason">{{ a.reason }}{% if a.voided_at %}<span class="sub">Removed {{ a.voided_at|date:"M d, Y" }}{% if a.voided_by %} by {{ a.voided_by.name }}{% endif %}</span>{% endif %}</td>
+                            <td class="num">{% if a.is_reduction %}&minus;{% endif %}${{ a.amount|floatformat:2 }}</td>
+                            <td>{{ a.created_at|date:"M d, Y" }}<span class="sub">{{ a.created_by.name|default:"" }}</span></td>
+                            {% if account.status == "draft" %}
+                            <td class="num">{% if not a.voided_at %}
+                                <form method="post" onsubmit="return confirm('Remove this line?')">{% csrf_token %}<input type="hidden" name="action" value="void_line"><input type="hidden" name="account_id" value="{{ account.id }}"><input type="hidden" name="adjustment_id" value="{{ a.id }}">
+                                    <button class="fpx-btn fpx-btn-ghost-danger" title="Remove line"><i class="fas fa-trash-alt"></i> Remove</button>
+                                </form>{% endif %}
+                            </td>
+                            {% endif %}
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div class="fpx-empty"><i class="fas fa-receipt"></i>No lines yet. Add the student's fees below, or bring in their unpaid invoices.</div>
+                    {% endif %}
+                    <div class="fpx-totals">
+                        <div class="row-t"><span>Original fee</span><span>${{ account.original_fee|floatformat:2 }}</span></div>
+                        {% if account.charges_total > 0 %}<div class="row-t"><span>Additional charges</span><span>${{ account.charges_total|floatformat:2 }}</span></div>{% endif %}
+                        <div class="row-t reduce"><span>Discounts</span><span>{% if account.discounts_total > 0 %}&minus;${{ account.discounts_total|floatformat:2 }}{% else %}$0.00{% endif %}</span></div>
+                        <div class="row-t reduce"><span>Credits</span><span>{% if account.credits_total > 0 %}&minus;${{ account.credits_total|floatformat:2 }}{% else %}$0.00{% endif %}</span></div>
+                        <div class="row-t net"><span>Net amount payable</span><span>${{ account.net_amount|floatformat:2 }}</span></div>
+                    </div>
+                </div>
+            </div>
+
+            {% if account.status in "draft finalized active" %}
+            <div class="fpx-card">
+                <div class="fpx-card-h"><h2><i class="fas fa-sliders-h"></i> {% if account.status == "draft" %}Add a fee line{% else %}Adjust the finalized fee{% endif %}</h2></div>
+                <div class="fpx-card-b">
+                    {% if account.status != "draft" %}<p class="fpx-help">Every change is logged.{% if account.status == "active" %} Unpaid installments are recalculated; payments already made are kept and the final due date never moves later.{% endif %}</p>{% endif %}
+                    <form method="post" class="fpx-form">
+                        {% csrf_token %}<input type="hidden" name="action" value="add_line"><input type="hidden" name="account_id" value="{{ account.id }}">
+                        <div class="fpx-field"><label for="lineKind">Type</label>
+                            <select id="lineKind" name="kind" class="fpx-select">
+                                {% for k, label in kind_choices %}{% if account.status == "draft" or k != "fee" %}<option value="{{ k }}">{{ label }}</option>{% endif %}{% endfor %}
+                            </select>
+                        </div>
+                        <div class="fpx-field"><label for="lineAmount">Amount</label><div class="fpx-money"><span>$</span><input id="lineAmount" type="number" step="0.01" min="0.01" name="amount" class="fpx-input" placeholder="0.00" required></div></div>
+                        <div class="fpx-field"><label for="lineReason">Description / reason</label><input id="lineReason" type="text" name="reason" maxlength="500" class="fpx-input" placeholder="e.g. Tuition 2027, Merit scholarship" required></div>
+                        <button class="fpx-btn fpx-btn-primary"><i class="fas fa-plus"></i> Add Line</button>
+                    </form>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if account.status == "draft" %}
+            <div class="fpx-card">
+                <div class="fpx-card-h"><h2><i class="fas fa-file-import"></i> Bring existing unpaid balances into this plan</h2></div>
+                <div class="fpx-card-b">
+                    {% if outstanding_items %}
+                    <form method="post">
+                        {% csrf_token %}<input type="hidden" name="action" value="include_invoices"><input type="hidden" name="account_id" value="{{ account.id }}">
+                        <div class="fpx-checklist">
+                            {% for it in outstanding_items %}
+                            <label class="fpx-check">
+                                <input type="checkbox" name="outstanding_keys" value="{{ it.key }}">
+                                <div><div class="t">{{ it.label }}</div><div class="c">{{ it.category }}</div></div>
+                                <div class="a">${{ it.amount|floatformat:2 }}</div>
+                            </label>
+                            {% endfor %}
+                        </div>
+                        <p class="fpx-help">Selected invoices become fee lines and are paid through the plan, not separately. They are marked paid when the plan is paid in full.</p>
+                        <button class="fpx-btn fpx-btn-outline"><i class="fas fa-arrow-down"></i> Add Selected to Plan</button>
+                    </form>
+                    {% else %}
+                    <div class="fpx-empty" style="padding:10px"><i class="fas fa-check-circle"></i>This student has no unpaid invoices.</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="fpx-finalize">
+                <div class="txt">
+                    <strong>Ready to finalize?</strong>
+                    <span>The student will see ${{ account.net_amount|floatformat:2 }} and can choose a 6, 12 or 24-month plan. Lines can't be removed afterwards.</span>
+                </div>
+                <form method="post" onsubmit="return confirm('Finalize this fee at ${{ account.net_amount|floatformat:2 }}? The student will see it and can choose a plan.')">
+                    {% csrf_token %}<input type="hidden" name="action" value="finalize"><input type="hidden" name="account_id" value="{{ account.id }}">
+                    <button class="fpx-btn fpx-btn-success" {% if account.net_amount <= 0 %}disabled{% endif %}><i class="fas fa-check-circle"></i> Finalize Fee</button>
+                </form>
+            </div>
+            {% endif %}
+
+            {% if account.status == "draft" or account.status == "finalized" %}
+            <form method="post" onsubmit="return confirm('Cancel this fee account? This cannot be undone.')" style="margin-bottom:18px;">
+                {% csrf_token %}<input type="hidden" name="action" value="cancel"><input type="hidden" name="account_id" value="{{ account.id }}">
+                <input type="hidden" name="reason" value="Cancelled by admin before any plan payment">
+                <button class="fpx-btn fpx-btn-ghost-danger"><i class="fas fa-ban"></i> Cancel this fee account</button>
+            </form>
+            {% endif %}
+        </div>
+
+        <div>
+            {% if plan_payments %}
+            <div class="fpx-card">
+                <div class="fpx-card-h"><h2><i class="fas fa-credit-card"></i> Plan payments</h2></div>
+                <div class="fpx-card-b flush">
+                    <table class="fpx-table">
+                        <tbody>
+                        {% for p in plan_payments %}
+                        <tr>
+                            <td><a href="{% url 'payments_view' p.id %}" style="font-weight:600;color:var(--teal);text-decoration:none">#{{ p.id }}</a><span class="sub">{{ p.created_at|date:"M d, Y" }}</span></td>
+                            <td class="num">${{ p.amount|floatformat:2 }}</td>
+                            <td class="num">{% if p.is_paid %}<span class="fpx-paid-tag"><i class="fas fa-check"></i> Confirmed</span>{% elif p.is_proof_pending %}<a href="{% url 'payments_view' p.id %}" class="fpx-btn fpx-btn-outline fpx-btn-sm">Verify {{ p.payment_method_label }}</a>{% else %}<span style="color:#94a3b8;font-size:12px">Not paid</span>{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="fpx-card">
+                <div class="fpx-card-h"><h2><i class="fas fa-history"></i> History</h2></div>
+                <div class="fpx-card-b">
+                    {% if logs %}
+                    <ul class="fpx-timeline">
+                        {% for log in logs %}
+                        <li>
+                            <div class="when">{{ log.created_at|date:"M d, Y · g:i A" }}{% if log.actor %} · {{ log.actor.name }}{% endif %}</div>
+                            <div class="what">{{ log.label }}</div>
+                            {% if log.details %}<div class="det">{{ log.details }}</div>{% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}<div class="fpx-empty" style="padding:8px 0">No history yet.</div>{% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

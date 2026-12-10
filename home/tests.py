@@ -1223,7 +1223,7 @@ class StudentPaymentLedgerTests(TestCase):
         self.assertEqual(summary["balance_due"], 9000.0)
         self.assertEqual(len(summary["payments"]), 1)
 
-        admin_res = self.client.get(reverse("student_detail", args=[self.student.id]))
+        admin_res = self.client.get(reverse("student_ledger", args=[self.student.id]))
         self.assertEqual(admin_res.status_code, 200)
         self.assertEqual(admin_res.context["total_fee_expected"], 9000.0)
         self.assertEqual(admin_res.context["balance_due"], 9000.0)
@@ -2483,7 +2483,7 @@ class ZellePaymentTests(TestCase):
 
         # Admin student detail ledger shows Zelle badge, reference & screenshot link
         self.client.force_login(self.admin_user)
-        admin_res = self.client.get(reverse("student_detail", args=[self.student.id]))
+        admin_res = self.client.get(reverse("student_ledger", args=[self.student.id]))
         self.assertEqual(admin_res.status_code, 200)
         self.assertContains(admin_res, "Zelle Verification Pending")
         self.assertContains(admin_res, "View Zelle Screenshot")
@@ -2612,7 +2612,7 @@ class ZellePaymentTests(TestCase):
         self.assertNotIn("Zelle Recipient ID", mail.outbox[0].body)
 
         self.client.force_login(self.admin_user)
-        admin_res = self.client.get(reverse("student_detail", args=[self.student.id]))
+        admin_res = self.client.get(reverse("student_ledger", args=[self.student.id]))
         self.assertContains(admin_res, "Apple Pay Verification Pending")
         self.assertContains(admin_res, "View Apple Pay Screenshot")
         self.assertContains(admin_res, 'name="payment_method"')

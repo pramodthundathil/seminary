@@ -181,6 +181,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'home.middleware.AccessAndErrorLoggingMiddleware',
     'home.middleware.PermissionAccessMiddleware',
+    'home.middleware.InstallmentAccessMiddleware',
     # 'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -208,6 +209,7 @@ TEMPLATES = [
                 'home.context_processors.settings_context',
                 'home.context_processors.role_context',
                 'home.context_processors.notifications_context', # Add notifications context
+                'home.context_processors.installment_context',
 
             ],
         },
@@ -441,3 +443,6 @@ if not SITE_URL.endswith("/"):
     SITE_URL = f"{SITE_URL}/"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", f"Trinity Theological Seminary <{EMAIL_HOST_USER}>")
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@mytts.org")
+
+# Installment plans: days before a due date to send the reminder email.
+INSTALLMENT_REMINDER_DAYS = int(os.environ.get("INSTALLMENT_REMINDER_DAYS", "5"))

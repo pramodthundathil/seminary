@@ -322,3 +322,24 @@ def notifications_context(request):
     
     return context
 
+
+
+def installment_context(request):
+    """'Payment Pending' banner data for student portal pages."""
+    path = getattr(request, "path", "") or ""
+    if not path.startswith(("/student/", "/church/user-dashboard/")):
+        return {}
+    user = getattr(request, "user", None)
+    if not user or not user.is_authenticated:
+        return {}
+    try:
+        from home.installments import billable_account, student_billing_status
+        student = Students.objects.filter(user=user).first()
+        if not student:
+            return {}
+        return {
+            "installment_status": student_billing_status(student),
+            "fee_plan_account": billable_account(student),
+        }
+    except Exception:
+        return {}

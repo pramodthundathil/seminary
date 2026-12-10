@@ -1,0 +1,38 @@
+{% extends "student/index.html" %}
+
+{% block title %}Payment Pending{% endblock %}
+{% block body_class %}no-right{% endblock %}
+
+{% block middle %}
+<div style="max-width: 640px; margin: 2rem auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif;">
+    <div style="background:#fff; border:1px solid #FECACA; border-radius:16px; box-shadow:0 4px 12px rgba(0,0,0,.06); overflow:hidden;">
+        <div style="background:linear-gradient(135deg,#EF4444 0%,#DC2626 100%); color:#fff; padding:22px 26px;">
+            <div style="font-size:.8rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; opacity:.9;">Installment Plan</div>
+            <h1 style="font-size:1.6rem; font-weight:800; margin:4px 0 0;"><i class="bi bi-exclamation-octagon-fill"></i> Payment Pending</h1>
+        </div>
+        <div style="padding:24px 26px; color:#1E293B;">
+            <p style="font-size:1.05rem;">
+                <strong>${{ billing.amount_due_now|floatformat:2 }}</strong> is due on your installment plan
+                {% if billing.overdue_since %}(due since {{ billing.overdue_since|date:"F d, Y" }}){% endif %}.
+            </p>
+            <p style="color:#475569;">
+                Access to courses, learning materials and exams is paused until all amounts currently due are paid.
+                It is restored automatically as soon as your payment is confirmed.
+            </p>
+            <a href="{% url 'student_fee_plan' %}" style="display:inline-block; background:linear-gradient(135deg,#00CED1 0%,#008B8B 100%); color:#fff; border-radius:999px; padding:11px 26px; font-weight:700; text-decoration:none;">
+                <i class="bi bi-credit-card-fill"></i> Pay now
+            </a>
+            <hr style="margin:24px 0; border-color:#E2E8F0;">
+            <div style="font-size:.9rem; color:#64748B;">
+                Still available:
+                <a href="{% url 'student_my_payments' %}">My Payments &amp; receipts</a> ·
+                <a href="{% url 'student_profile_view' %}">My Profile</a> ·
+                <a href="{% url 'student_doubts_answers' %}">Support</a>
+            </div>
+            <div style="font-size:.85rem; color:#94A3B8; margin-top:8px;">
+                Paid by Zelle, Venmo or Apple Pay? Access returns once the seminary verifies your screenshot.
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

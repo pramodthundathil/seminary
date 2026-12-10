@@ -23,3 +23,22 @@ def update_exam_score(sender, instance, **kwargs):
     # Update score
     student_exam.show_on_score = total_obj_marks + total_desc_marks
     student_exam.save()
+
+
+from .models import Payments
+
+
+@receiver(post_save, sender=Payments)
+def apply_installment_plan_payment(sender, instance, **kwargs):
+    """Apply a confirmed installment-plan payment, whichever flow confirmed it (PayPal, webhook, admin)."""
+    if kwargs.get('raw') or not instance.is_paid or not instance.fee_account_id:
+        return
+    from .installments import PLAN_PAYMENT_CODE, apply_confirmed_payment
+    if instance.code != PLAN_PAYMENT_CODE:
+        return
+    import logging
+    try:
+        apply_confirmed_payment(instance)
+    except Exception:
+        # Never break the payment flow itself; the payment stays recorded and can be re-applied.
+        logging.getLogger(__name__).exception("Failed to apply installment payment %s", instance.id)

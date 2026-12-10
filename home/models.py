@@ -969,6 +969,11 @@ class Payments(models.Model):
     student = models.ForeignKey('Students', on_delete=models.SET_NULL, null=True, blank=True, related_name='payments')
     church_admin = models.ForeignKey(ChurchAdmins, on_delete=models.SET_NULL, null=True, blank=True, related_name='student_payments')
     subjects_id = models.ForeignKey("Subjects", on_delete=models.SET_NULL,blank=True, null=True, related_name='subject_paid')  # Not a FK in SQL, kept as IntegerField
+    # Installment plans: a FEE_PLAN payment pays into this account; any other
+    # payment linked here is an older invoice whose amount was folded into the plan.
+    fee_account = models.ForeignKey(
+        "StudentFeeAccount", on_delete=models.SET_NULL, null=True, blank=True, related_name="linked_payments"
+    )
     updated_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True,blank=True, null=True)
     deleted_at = models.DateTimeField(blank=True, null=True)
@@ -1626,7 +1631,7 @@ class Students(models.Model):
         """Return the primary registration payment record, excluding admin/retest/ad-hoc payments."""
         return (
             self.payments.filter(subjects_id__isnull=True, deleted_at__isnull=True)
-            .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
+            .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY', 'FEE_PLAN'])
             .exclude(code__startswith='RETEST-')
             .order_by('created_at', 'id')
             .first()
@@ -1649,7 +1654,8 @@ class Students(models.Model):
     def get_discount(self):
         """Calculate the total discount applied to this student from payments messages"""
         discount = 0.0
-        payments = self.payments.filter(deleted_at__isnull=True)
+        # Invoices folded into an installment plan are counted through the plan instead.
+        payments = self.payments.filter(deleted_at__isnull=True, fee_account__isnull=True)
         for p in payments:
             if p.message and "Discount applied:" in p.message:
                 original_amount = self.get_payment_original_amount(p)
@@ -1680,6 +1686,16 @@ class Students(models.Model):
         course_fee = self.get_course_fee_at_registration()
         p_reg = self.get_registration_payment()
         accounted_payment_ids = set()
+
+        # Installment plans: folded invoices are replaced by the plan's net amount,
+        # and plan payments count as money paid (not as extra fees).
+        def _is_covered(pay):
+            return bool(pay.fee_account_id) and pay.code != 'FEE_PLAN'
+        plan_payment_ids = {p.id for p in payments if p.code == 'FEE_PLAN'}
+        covered_ids = {p.id for p in payments if _is_covered(p)}
+        accounted_payment_ids |= plan_payment_ids | covered_ids
+        if p_reg and p_reg.id in covered_ids:
+            course_fee = 0.0
         if p_reg:
             course_fee_val = float(self.course_applied.fees or 0) if self.course_applied else 0.0
             msg = p_reg.message or ""
@@ -1707,7 +1723,8 @@ class Students(models.Model):
             p_sub = subject_payments.get(ss.subject_id)
             if p_sub:
                 accounted_payment_ids.add(p_sub.id)
-                subject_fees_total += self.get_payment_original_amount(p_sub)
+                if p_sub.id not in covered_ids:
+                    subject_fees_total += self.get_payment_original_amount(p_sub)
             else:
                 subject_fees_total += float(ss.subject.fees or 0)
 
@@ -1716,13 +1733,14 @@ class Students(models.Model):
             p_ret = retest_payments.get(f"RETEST-{se.id}")
             if p_ret:
                 accounted_payment_ids.add(p_ret.id)
-                retest_fees_total += self.get_payment_original_amount(p_ret)
+                if p_ret.id not in covered_ids:
+                    retest_fees_total += self.get_payment_original_amount(p_ret)
             else:
                 retest_fees_total += float(se.retest_fee or 0)
 
         admin_fees_total = 0.0
         for p in payments:
-            if p.code == "ADMIN_FEE":
+            if p.code == "ADMIN_FEE" and p.id not in covered_ids:
                 accounted_payment_ids.add(p.id)
                 admin_fees_total += self.get_payment_original_amount(p)
 
@@ -1731,17 +1749,24 @@ class Students(models.Model):
             if p.id not in accounted_payment_ids:
                 other_fees_total += self.get_payment_original_amount(p)
 
-        total_fee_expected = course_fee + subject_fees_total + retest_fees_total + admin_fees_total + other_fees_total
+        installment_plan_total = 0.0
+        for acct in self.fee_accounts.filter(status__in=('finalized', 'active', 'completed')).prefetch_related('adjustments'):
+            installment_plan_total += float(acct.net_amount)
+
+        total_fee_expected = course_fee + subject_fees_total + retest_fees_total + admin_fees_total + other_fees_total + installment_plan_total
         discount = self.get_discount()
-        total_paid = sum(float(p.amount or 0) for p in payments if p.is_paid)
+        total_paid = sum(float(p.amount or 0) for p in payments if p.is_paid and p.id not in covered_ids)
         balance_due = max(0.0, total_fee_expected - discount - total_paid)
 
         # Build selectable outstanding items for admin adjustments/discounts
         outstanding_items = []
         for p in payments:
             amt = float(p.amount or 0)
-            if not p.is_paid and amt > 0:
-                if p.subjects_id:
+            if not p.is_paid and amt > 0 and p.id not in covered_ids:
+                if p.code == 'FEE_PLAN':
+                    category = "Installment Plan"
+                    label = f"Installment plan: {(p.message or 'Plan payment').split(' | ')[0][:50]}"
+                elif p.subjects_id:
                     category = "Subject Tuition"
                     label = f"Subject: {p.subjects_id.subject_name}"
                 elif p.code == "ADMIN_FEE":
@@ -1790,7 +1815,7 @@ class Students(models.Model):
                     'code': 'SUBJECT',
                 })
 
-        unpaid_payments = [p for p in payments if not p.is_paid]
+        unpaid_payments = [p for p in payments if not p.is_paid and p.id not in covered_ids]
         discounted_items = []
         for p in unpaid_payments:
             if p.message and "Discount applied:" in p.message:
@@ -1828,6 +1853,8 @@ class Students(models.Model):
             'retest_fees_total': retest_fees_total,
             'admin_fees_total': admin_fees_total,
             'other_fees_total': other_fees_total,
+            'installment_plan_total': installment_plan_total,
+            'covered_payment_ids': covered_ids,
             'total_fee_expected': total_fee_expected,
             'discount': discount,
             'total_paid': total_paid,
@@ -2315,3 +2342,234 @@ class YoutubeVideos(models.Model):
 
     def __str__(self):
         return str(self.file_path or "")
+
+# ==============================================================================
+# STUDENT FEE INSTALLMENT PLANS (0% interest)
+# ==============================================================================
+
+class StudentFeeAccount(models.Model):
+    """The fee an administrator sets and finalizes for one student, paid through an installment plan."""
+    STATUS_DRAFT = "draft"
+    STATUS_FINALIZED = "finalized"
+    STATUS_ACTIVE = "active"
+    STATUS_COMPLETED = "completed"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_CHOICES = (
+        (STATUS_DRAFT, "Draft"),
+        (STATUS_FINALIZED, "Finalized (awaiting first payment)"),
+        (STATUS_ACTIVE, "Active plan"),
+        (STATUS_COMPLETED, "Paid in full"),
+        (STATUS_CANCELLED, "Cancelled"),
+    )
+    OPEN_STATUSES = (STATUS_DRAFT, STATUS_FINALIZED, STATUS_ACTIVE)
+    BILLABLE_STATUSES = (STATUS_FINALIZED, STATUS_ACTIVE, STATUS_COMPLETED)
+
+    id = models.AutoField(primary_key=True)
+    student = models.ForeignKey(Students, on_delete=models.CASCADE, related_name="fee_accounts")
+    title = models.CharField(max_length=250, default="Program Fees")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT)
+    notes = models.TextField(blank=True, null=True)
+    created_by = models.ForeignKey(Users, on_delete=models.SET_NULL, null=True, blank=True, related_name="fee_accounts_created")
+    finalized_by = models.ForeignKey(Users, on_delete=models.SET_NULL, null=True, blank=True, related_name="fee_accounts_finalized")
+    finalized_at = models.DateTimeField(blank=True, null=True)
+    completed_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = True
+        db_table = "student_fee_accounts"
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.student} - {self.title} ({self.get_status_display()})"
+
+    def _active_adjustments(self):
+        return [a for a in self.adjustments.all() if a.voided_at is None]
+
+    def _sum(self, kind):
+        from decimal import Decimal
+        return sum((a.amount for a in self._active_adjustments() if a.kind == kind), Decimal("0.00"))
+
+    @property
+    def original_fee(self):
+        return self._sum(FeeAdjustment.KIND_FEE)
+
+    @property
+    def charges_total(self):
+        return self._sum(FeeAdjustment.KIND_CHARGE)
+
+    @property
+    def discounts_total(self):
+        return self._sum(FeeAdjustment.KIND_DISCOUNT)
+
+    @property
+    def credits_total(self):
+        return self._sum(FeeAdjustment.KIND_CREDIT)
+
+    @property
+    def net_amount(self):
+        from decimal import Decimal
+        net = self.original_fee + self.charges_total - self.discounts_total - self.credits_total
+        return max(Decimal("0.00"), net)
+
+    @property
+    def is_editable_draft(self):
+        return self.status == self.STATUS_DRAFT
+
+
+class FeeAdjustment(models.Model):
+    """One line of a fee account. Lines are never deleted: removing one voids it, so the history stays."""
+    KIND_FEE = "fee"
+    KIND_CHARGE = "charge"
+    KIND_DISCOUNT = "discount"
+    KIND_CREDIT = "credit"
+    KIND_CHOICES = (
+        (KIND_FEE, "Fee"),
+        (KIND_CHARGE, "Additional charge"),
+        (KIND_DISCOUNT, "Discount"),
+        (KIND_CREDIT, "Credit"),
+    )
+
+    id = models.AutoField(primary_key=True)
+    account = models.ForeignKey(StudentFeeAccount, on_delete=models.CASCADE, related_name="adjustments")
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    reason = models.CharField(max_length=500)
+    source_payment = models.ForeignKey(Payments, on_delete=models.SET_NULL, null=True, blank=True, related_name="fee_adjustments")
+    created_by = models.ForeignKey(Users, on_delete=models.SET_NULL, null=True, blank=True, related_name="fee_adjustments_created")
+    created_at = models.DateTimeField(auto_now_add=True)
+    voided_by = models.ForeignKey(Users, on_delete=models.SET_NULL, null=True, blank=True, related_name="fee_adjustments_voided")
+    voided_at = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        managed = True
+        db_table = "fee_adjustments"
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.amount} - {self.reason}"
+
+    @property
+    def is_reduction(self):
+        return self.kind in (self.KIND_DISCOUNT, self.KIND_CREDIT)
+
+
+class FeeAccountLog(models.Model):
+    """Audit trail of everything that happens to a fee account and its plan."""
+    id = models.AutoField(primary_key=True)
+    account = models.ForeignKey(StudentFeeAccount, on_delete=models.CASCADE, related_name="logs")
+    action = models.CharField(max_length=60)
+    details = models.TextField(blank=True, default="")
+    actor = models.ForeignKey(Users, on_delete=models.SET_NULL, null=True, blank=True, related_name="fee_account_logs")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = True
+        db_table = "fee_account_logs"
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.action} ({self.created_at:%Y-%m-%d})"
+
+    @property
+    def label(self):
+        return self.action.replace("_", " ").capitalize()
+
+
+class InstallmentPlan(models.Model):
+    """The 0% plan a student chose for a finalized fee account."""
+    STATUS_PENDING = "pending"
+    STATUS_ACTIVE = "active"
+    STATUS_COMPLETED = "completed"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_CHOICES = (
+        (STATUS_PENDING, "Awaiting first payment"),
+        (STATUS_ACTIVE, "Active"),
+        (STATUS_COMPLETED, "Paid in full"),
+        (STATUS_CANCELLED, "Cancelled"),
+    )
+    PLAN_MONTH_CHOICES = ((6, "6 months"), (12, "12 months"), (24, "Up to 24 months"))
+
+    id = models.AutoField(primary_key=True)
+    account = models.OneToOneField(StudentFeeAccount, on_delete=models.CASCADE, related_name="plan")
+    plan_months = models.PositiveSmallIntegerField(choices=PLAN_MONTH_CHOICES)
+    first_payment_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    monthly_amount = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    first_payment = models.ForeignKey(Payments, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    start_date = models.DateField(blank=True, null=True)
+    final_due_date = models.DateField(blank=True, null=True)
+    activated_at = models.DateTimeField(blank=True, null=True)
+    completed_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = True
+        db_table = "installment_plans"
+
+    def __str__(self):
+        return f"Plan {self.plan_months}m for {self.account.student} ({self.get_status_display()})"
+
+
+class Installment(models.Model):
+    """One scheduled amount. Sequence 0 is the first (upfront) payment."""
+    id = models.AutoField(primary_key=True)
+    plan = models.ForeignKey(InstallmentPlan, on_delete=models.CASCADE, related_name="installments")
+    sequence = models.PositiveSmallIntegerField()
+    due_date = models.DateField()
+    amount_due = models.DecimalField(max_digits=10, decimal_places=2)
+    amount_paid = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    paid_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = True
+        db_table = "installments"
+        ordering = ["due_date", "sequence"]
+        unique_together = (("plan", "sequence"),)
+
+    def __str__(self):
+        return f"#{self.sequence} due {self.due_date} ({self.amount_due})"
+
+    @property
+    def remaining(self):
+        from decimal import Decimal
+        return max(Decimal("0.00"), self.amount_due - self.amount_paid)
+
+    @property
+    def is_paid(self):
+        return self.amount_paid >= self.amount_due
+
+
+class PaymentAllocation(models.Model):
+    """How much of one confirmed payment went to one installment (oldest unpaid first)."""
+    id = models.AutoField(primary_key=True)
+    payment = models.ForeignKey(Payments, on_delete=models.CASCADE, related_name="installment_allocations")
+    installment = models.ForeignKey(Installment, on_delete=models.CASCADE, related_name="allocations")
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = True
+        db_table = "payment_allocations"
+        ordering = ["created_at", "id"]
+
+
+class InstallmentReminder(models.Model):
+    """One reminder email sent for one installment, so the daily job never sends it twice."""
+    KIND_UPCOMING = "upcoming"
+    KIND_DUE = "due"
+    KIND_CHOICES = ((KIND_UPCOMING, "Upcoming reminder"), (KIND_DUE, "Due-date notice"))
+
+    id = models.AutoField(primary_key=True)
+    installment = models.ForeignKey(Installment, on_delete=models.CASCADE, related_name="reminders")
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = True
+        db_table = "installment_reminders"
+        unique_together = (("installment", "kind"),)

@@ -3005,7 +3005,12 @@ def student_get(request, student_id):
         }, status=400)
 
 
-def student_detail(request, student_id):
+def student_ledger(request, student_id):
+    """Ledger & Balance for one student, on its own page."""
+    return student_detail(request, student_id, template_name='admin/students/ledger.html')
+
+
+def student_detail(request, student_id, template_name='admin/students/view.html'):
     """View to show full student details"""
     sync_retest_payments_in_db()
     from django.db.models import Sum
@@ -3088,6 +3093,8 @@ def student_detail(request, student_id):
         'pending_zelle_payments': pending_zelle_payments,
         'offline_method_choices': Payments.ADMIN_OFFLINE_METHOD_CHOICES,
         'outstanding_items': summary['outstanding_items'],
+        # Installment-plan payments are adjusted on the plan page, not discounted or topped up here.
+        'adjustable_items': [it for it in summary['outstanding_items'] if it.get('code') != 'FEE_PLAN'],
         'discounted_items': summary['discounted_items'],
         'course_fee': summary['course_fee'],
         'subject_fees_total': summary['subject_fees_total'],
@@ -3098,9 +3105,11 @@ def student_detail(request, student_id):
         'discount': summary['discount'],
         'total_paid': summary['total_paid'],
         'balance_due': summary['balance_due'],
+        'installment_plan_total': summary['installment_plan_total'],
+        'covered_payment_ids': summary['covered_payment_ids'],
         'cert_status': student.get_certificate_status(),
     }
-    return render(request, 'admin/students/view.html', context)
+    return render(request, template_name, context)
 
 
 @login_required
@@ -3405,7 +3414,7 @@ def _finalize_manual_payment_paid(payment, note=None, method=None):
             logger.error(f"Error updating student exam for retest payment mark paid: {e}")
 
     # If this was a general/registration payment, also update student status
-    elif not payment.subjects_id and payment.student and payment.code not in ('ADMIN_FEE', 'STUDENT_PAY'):
+    elif not payment.subjects_id and payment.student and payment.code not in ('ADMIN_FEE', 'STUDENT_PAY', 'FEE_PLAN'):
         student = payment.student
         if not student.is_paid:
             student.is_paid = True
@@ -3452,7 +3461,7 @@ def manual_mark_paid(request, student_id):
 
         if marked_count == 0:
             messages.error(request, "No valid unpaid payment items were found for the selection.")
-            return redirect('student_detail', student_id=student_id)
+            return redirect('student_ledger', student_id=student_id)
 
         post_summary = student.get_financial_summary()
         if not student.is_paid and post_summary["balance_due"] <= 0 and not post_summary["outstanding_items"]:
@@ -3460,7 +3469,7 @@ def manual_mark_paid(request, student_id):
             student.save()
 
         messages.success(request, f"Marked {marked_count} selected payment item(s) as PAID successfully.")
-        return redirect('student_detail', student_id=student_id)
+        return redirect('student_ledger', student_id=student_id)
 
     # Fallback: mark registration paid when no specific items were selected (e.g., $0 course or legacy flow)
     student.is_paid = True
@@ -3468,7 +3477,7 @@ def manual_mark_paid(request, student_id):
 
     payment = (
         Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
-        .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
+        .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY', 'FEE_PLAN'])
         .exclude(code__startswith='RETEST-')
         .first()
     )
@@ -3489,7 +3498,7 @@ def manual_mark_paid(request, student_id):
         _finalize_manual_payment_paid(payment, note=payment_note, method=payment_method)
 
     messages.success(request, "Student registration marked as PAID successfully.")
-    return redirect('student_detail', student_id=student_id)
+    return redirect('student_ledger', student_id=student_id)
 
 
 @login_required
@@ -3501,7 +3510,7 @@ def manual_mark_payment_paid(request, payment_id):
 
     messages.success(request, "Transaction marked as PAID successfully.")
     if payment.student:
-        return redirect('student_detail', student_id=payment.student.id)
+        return redirect('student_ledger', student_id=payment.student.id)
     return redirect('payments_view', id=payment.id)
 
 
@@ -3524,11 +3533,11 @@ def manual_apply_discount(request, student_id):
 
     if not discount_reason:
         messages.error(request, "Please provide a reason for the discount.")
-        return redirect('student_detail', student_id=student_id)
+        return redirect('student_ledger', student_id=student_id)
 
     if not selected_items:
         messages.error(request, "Please select at least one outstanding payment item to apply the discount.")
-        return redirect('student_detail', student_id=student_id)
+        return redirect('student_ledger', student_id=student_id)
 
     discount_amount = None
     discount_percent = None
@@ -3537,18 +3546,18 @@ def manual_apply_discount(request, student_id):
             discount_amount = Decimal(discount_amount_raw).quantize(Decimal('0.01'))
             if discount_amount <= 0:
                 messages.error(request, "Discount amount must be greater than zero.")
-                return redirect('student_detail', student_id=student_id)
+                return redirect('student_ledger', student_id=student_id)
         elif discount_percent_raw:
             discount_percent = Decimal(discount_percent_raw)
             if discount_percent <= 0 or discount_percent > 100:
                 messages.error(request, "Discount percentage must be between 0 and 100.")
-                return redirect('student_detail', student_id=student_id)
+                return redirect('student_ledger', student_id=student_id)
         else:
             messages.error(request, "Please enter either a discount amount or percentage.")
-            return redirect('student_detail', student_id=student_id)
+            return redirect('student_ledger', student_id=student_id)
     except (InvalidOperation, ValueError):
         messages.error(request, "Please enter a valid numeric discount value.")
-        return redirect('student_detail', student_id=student_id)
+        return redirect('student_ledger', student_id=student_id)
 
     target_payments = []
     seen_ids = set()
@@ -3560,7 +3569,7 @@ def manual_apply_discount(request, student_id):
 
     if not target_payments:
         messages.error(request, "No valid unpaid payment items were found for the selection.")
-        return redirect('student_detail', student_id=student_id)
+        return redirect('student_ledger', student_id=student_id)
 
     remaining_fixed = discount_amount
     total_discounted = Decimal('0.00')
@@ -3602,7 +3611,7 @@ def manual_apply_discount(request, student_id):
 
     if updated_count == 0:
         messages.error(request, "Could not apply discount to the selected payment items.")
-        return redirect('student_detail', student_id=student_id)
+        return redirect('student_ledger', student_id=student_id)
 
     from home.logging_utils import log_payment_event
     log_payment_event(
@@ -3617,7 +3626,7 @@ def manual_apply_discount(request, student_id):
         request,
         f"Discount of ${total_discounted:.2f} applied across {updated_count} item(s). Reason: {discount_reason}",
     )
-    return redirect('student_detail', student_id=student_id)
+    return redirect('student_ledger', student_id=student_id)
 
 
 @login_required
@@ -3633,12 +3642,12 @@ def manual_revert_discount(request, student_id, payment_id):
 
     if payment.is_paid:
         messages.error(request, "Cannot revert discount on an already paid transaction.")
-        return redirect('student_detail', student_id=student_id)
+        return redirect('student_ledger', student_id=student_id)
 
     msg = payment.message or ""
     if "Discount applied:" not in msg:
         messages.info(request, "No active discount found on this payment item.")
-        return redirect('student_detail', student_id=student_id)
+        return redirect('student_ledger', student_id=student_id)
 
     original_amount = Decimal(str(round(student.get_payment_original_amount(payment), 2)))
     current_amount = Decimal(str(round(float(payment.amount or 0), 2)))
@@ -3666,7 +3675,7 @@ def manual_revert_discount(request, student_id, payment_id):
         request,
         f"Discount of ${reverted_discount:.2f} reverted. Payable amount restored to ${original_amount:.2f}.",
     )
-    return redirect('student_detail', student_id=student_id)
+    return redirect('student_ledger', student_id=student_id)
 
 
 @login_required
@@ -3689,7 +3698,7 @@ def manual_delete_payment(request, student_id, payment_id):
             reason="Already paid",
         )
         messages.error(request, "Paid transactions cannot be deleted. Only unpaid amounts can be deleted.")
-        return redirect('student_detail', student_id=student_id)
+        return redirect('student_ledger', student_id=student_id)
 
     deleted_amount = str(payment.amount or "0.00")
     deleted_code = payment.code or "N/A"
@@ -3714,7 +3723,7 @@ def manual_delete_payment(request, student_id, payment_id):
         amount=deleted_amount,
     )
     messages.success(request, f"Unpaid transaction (#{payment.id}, ${float(deleted_amount):.2f}) deleted successfully.")
-    return redirect('student_detail', student_id=student_id)
+    return redirect('student_ledger', student_id=student_id)
 
 
 @require_http_methods(["POST"])
@@ -11495,22 +11504,22 @@ def admin_add_student_fee(request, student_id):
 
         if not amount_raw or not reason:
             messages.error(request, "Amount and reason are required.")
-            return redirect('student_detail', student_id=student_id)
+            return redirect('student_ledger', student_id=student_id)
 
         try:
             added_amount = Decimal(amount_raw).quantize(Decimal('0.01'))
             if added_amount <= 0:
                 messages.error(request, "Amount must be greater than zero.")
-                return redirect('student_detail', student_id=student_id)
+                return redirect('student_ledger', student_id=student_id)
         except (InvalidOperation, ValueError):
             messages.error(request, "Please enter a valid numeric amount.")
-            return redirect('student_detail', student_id=student_id)
+            return redirect('student_ledger', student_id=student_id)
 
         if add_mode == 'existing':
             payment = _resolve_or_create_outstanding_payment(student, target_payment_key)
             if not payment:
                 messages.error(request, "Please select a valid unpaid payment to add this amount to.")
-                return redirect('student_detail', student_id=student_id)
+                return redirect('student_ledger', student_id=student_id)
 
             current_amount = Decimal(str(round(float(payment.amount or 0), 2)))
             payment.amount = current_amount + added_amount
@@ -11597,4 +11606,4 @@ def admin_add_student_fee(request, student_id):
 
         messages.success(request, success_msg)
 
-    return redirect('student_detail', student_id=student_id)
+    return redirect('student_ledger', student_id=student_id)

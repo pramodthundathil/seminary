@@ -587,6 +587,8 @@
                     <div class="user-dropdown dropdown" id="userDropdown">
                         <a href="{% url role|default:'student'|add:'_profile_view' %}"><i class="bi bi-person"></i> My Profile</a>
                         <a href="{% url role|default:'student'|add:'_change_password' %}"><i class="bi bi-key"></i> Change Password</a>
+                        <a href="{% url 'student_my_payments' %}"><i class="bi bi-wallet2"></i> My Payments</a>
+                        <a href="{% url 'student_fee_plan' %}"><i class="bi bi-calendar2-check"></i> Installment Plan</a>
                         <div class="divider"></div>
                         <a href="{% url 'signout' %}" style="color: var(--danger)"><i class="bi bi-box-arrow-right"></i>
                             Logout</a>
@@ -599,6 +601,25 @@
     <!-- Main Container -->
     <div class="container">
         <!-- Top Profile Banner -->
+        {% with page=request.resolver_match.url_name %}
+        {% if page != "student_fee_plan" and page != "student_confirm_payment" and page != "student_payment_pending" %}
+        {% if installment_status and installment_status.restricted %}
+        <div style="grid-column:1 / -1; align-self:start; background:#FEF2F2; border:1px solid #FECACA; color:#991B1B; border-radius:12px; padding:12px 18px; margin-bottom:16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <i class="bi bi-exclamation-octagon-fill" style="font-size:1.2rem;"></i>
+            <div style="flex:1; min-width:220px;">
+                <strong>Payment Pending:</strong> ${{ installment_status.amount_due_now|floatformat:2 }} is due on your installment plan. Course access is paused until it is paid.
+            </div>
+            <a href="{% url 'student_fee_plan' %}" style="background:#DC2626; color:#fff; border-radius:999px; padding:6px 16px; font-weight:700; text-decoration:none; font-size:.85rem;">Pay now</a>
+        </div>
+        {% elif fee_plan_account and fee_plan_account.status == "finalized" and page != "student_my_payments" %}
+        <div style="grid-column:1 / -1; align-self:start; background:#EFF6FF; border:1px solid #BFDBFE; color:#1E40AF; border-radius:12px; padding:12px 18px; margin-bottom:16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <i class="bi bi-calendar2-check" style="font-size:1.2rem;"></i>
+            <div style="flex:1; min-width:220px;">Your fees are ready. Choose a 0% interest installment plan.</div>
+            <a href="{% url 'student_fee_plan' %}" style="background:#2563EB; color:#fff; border-radius:999px; padding:6px 16px; font-weight:700; text-decoration:none; font-size:.85rem;">View plan options</a>
+        </div>
+        {% endif %}
+        {% endif %}
+        {% endwith %}
         {% block profile_banner %}{% endblock %}
 
 

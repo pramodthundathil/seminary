@@ -1363,3 +1363,124 @@ Trinity Theological Seminary
         logger.error("Failed to send student approval email to %s: %s", recipient_email, exc, exc_info=True)
         return False
 
+
+
+# ==============================================================================
+# INSTALLMENT PLAN EMAILS
+# ==============================================================================
+
+def _student_email(student):
+    return (getattr(student, "email", None) or (student.user.email if getattr(student, "user", None) else None) or "").strip()
+
+
+def _send_student_email(to_email, subject, text_content, html_content):
+    try:
+        send_mail(
+            subject=subject,
+            message=text_content,
+            from_email=get_from_email(),
+            recipient_list=[to_email],
+            html_message=html_content,
+            fail_silently=False,
+        )
+        return True
+    except Exception as exc:
+        logger.error("Failed to send '%s' to %s: %s", subject, to_email, exc, exc_info=True)
+        return False
+
+
+def send_installment_reminder_email(installment, kind, today=None):
+    """Reminder before a due date ('upcoming') or notice on/after it ('due')."""
+    student = installment.plan.account.student
+    to_email = _student_email(student)
+    if not to_email:
+        logger.warning("Installment reminder skipped: no email for student %s", student.id)
+        return False
+    amount = f"${installment.remaining:,.2f}"
+    due = installment.due_date.strftime("%B %d, %Y")
+    pay_url = build_site_url("/student/fee-plan/")
+    name = student.get_full_name()
+
+    if kind == "due":
+        subject = f"Payment Pending: {amount} installment was due {due}"
+        title = "Your Installment Is Due"
+        lead = (
+            f"<p>Dear <strong>{escape(name)}</strong>,</p>"
+            f"<p>Your installment of <strong>{escape(amount)}</strong> was due on <strong>{escape(due)}</strong> and is still unpaid. "
+            "Access to courses, learning materials and exams is paused until all amounts due are paid. "
+            "Billing, payments, receipts and support remain available.</p>"
+        )
+        theme = "amber"
+    else:
+        subject = f"Reminder: {amount} installment due {due}"
+        title = "Upcoming Installment Reminder"
+        lead = (
+            f"<p>Dear <strong>{escape(name)}</strong>,</p>"
+            f"<p>This is a friendly reminder that your next installment of <strong>{escape(amount)}</strong> "
+            f"is due on <strong>{escape(due)}</strong>. Paying on time keeps your course access uninterrupted.</p>"
+        )
+        theme = "blue"
+
+    html = render_themed_email_html(
+        category_label="Installment Plan",
+        title=title,
+        lead_paragraph=lead,
+        highlight_box={"title": "Amount Due", "items": [("Amount", amount), ("Due date", due)], "theme": theme},
+        action_button={"label": "Pay in the Student Portal", "url": pay_url, "color": "gradient"},
+        footer_note="Payments made after this email was sent may take a moment to show. Questions? Contact billing@mytts.org.",
+    )
+    text = (
+        f"Dear {name},\n\n{title}\nAmount due: {amount}\nDue date: {due}\n\n"
+        f"Pay in the student portal: {pay_url}\n\nTrinity Theological Seminary"
+    )
+    return _send_student_email(to_email, subject, text, html)
+
+
+def send_plan_activated_email(plan):
+    """Confirmation of the plan with its full schedule, sent when the first payment is confirmed."""
+    student = plan.account.student
+    to_email = _student_email(student)
+    if not to_email:
+        return False
+    rows = [(f"Installment {i.sequence}", f"${i.amount_due:,.2f} due {i.due_date:%b %d, %Y}")
+            for i in plan.installments.filter(sequence__gt=0).order_by("due_date", "sequence")]
+    details = [
+        ("Net fee", f"${plan.account.net_amount:,.2f}"),
+        ("First payment", f"${plan.first_payment_amount:,.2f}"),
+        ("Final payoff date", plan.final_due_date.strftime("%b %d, %Y") if plan.final_due_date else "N/A"),
+    ] + rows
+    lead = (
+        f"<p>Dear <strong>{escape(student.get_full_name())}</strong>,</p>"
+        "<p>Your first payment is confirmed and your 0% interest installment plan is now active. "
+        "Your schedule is below. You will receive a reminder before each due date, and you can pay early or pay off the balance at any time.</p>"
+    )
+    html = render_themed_email_html(
+        category_label="Installment Plan",
+        title="Your Installment Plan Is Active",
+        lead_paragraph=lead,
+        details=details,
+        action_button={"label": "View My Plan", "url": build_site_url("/student/fee-plan/"), "color": "gradient"},
+    )
+    text = "Your installment plan is active.\n\n" + "\n".join(f"{k}: {v}" for k, v in details)
+    return _send_student_email(to_email, "Your installment plan is active - Trinity Theological Seminary", text, html)
+
+
+def send_access_restored_email(student):
+    to_email = _student_email(student)
+    if not to_email:
+        return False
+    lead = (
+        f"<p>Dear <strong>{escape(student.get_full_name())}</strong>,</p>"
+        "<p>Thank you. All amounts currently due on your installment plan are paid, and your access to courses, "
+        "learning materials and exams has been restored.</p>"
+    )
+    html = render_themed_email_html(
+        category_label="Installment Plan",
+        title="Course Access Restored",
+        lead_paragraph=lead,
+        action_button={"label": "Go to My Dashboard", "url": build_site_url("/student/"), "color": "gradient"},
+    )
+    return _send_student_email(
+        to_email, "Course access restored - Trinity Theological Seminary",
+        "All amounts due are paid and your course access has been restored.", html,
+    )

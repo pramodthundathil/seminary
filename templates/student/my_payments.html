@@ -5,403 +5,327 @@
 
 {% block middle %}
 <style>
-    :root {
-        --secondary: #64748B;
-        --success: #10B981;
-        --danger: #EF4444;
-        --border: #E2E8F0;
+    .mp { font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif; color:#0f172a; }
+    .mp-crumbs { display:flex; align-items:center; gap:6px; list-style:none; margin:0 0 12px; padding:0; font-size:13px; }
+    .mp-crumbs a { color:#64748b; text-decoration:none; }
+    .mp-crumbs a:hover { color:#0d9488; }
+    .mp-crumbs .sep { color:#cbd5e1; font-size:10px; }
+    .mp-crumbs .current { color:#0f172a; font-weight:600; }
+    .mp-titlebar { display:flex; align-items:center; gap:14px; margin-bottom:20px; flex-wrap:wrap; }
+    .mp-icon { width:44px; height:44px; border-radius:10px; background:#f0fdfa; border:1px solid #ccfbf1; color:#0d9488; display:flex; align-items:center; justify-content:center; font-size:20px; flex:none; }
+    .mp-title { font-size:22px; font-weight:700; margin:0; color:#0f172a; }
+    .mp-sub { font-size:14px; color:#64748b; margin:2px 0 0; }
+    .mp-actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+    .mp-btn { display:inline-flex; align-items:center; gap:7px; height:38px; padding:0 16px; border-radius:8px; font-weight:600; font-size:14px; text-decoration:none; border:1px solid #cbd5e1; background:#fff; color:#334155; white-space:nowrap; }
+    .mp-btn:hover { background:#f8fafc; color:#0f172a; }
+    .mp-btn.primary { background:#0d9488; border-color:#0d9488; color:#fff; }
+    .mp-btn.primary:hover { background:#0f766e; color:#fff; }
+    .mp-btn.sm { height:30px; padding:0 12px; font-size:13px; }
 
-        --bg-gray: #F8FAFC;
-        --text-dark: #1E293B;
-        --text-light: #64748B;
-        --primary-cyan: #00CED1;
-        --light-cyan: #E0F7F7;
-        --dark-navy: #1B2845;
-        --gradient-primary: linear-gradient(135deg, #00CED1 0%, #008B8B 100%);
-        --gradient-success: linear-gradient(135deg, #10B981 0%, #059669 100%);
-        --gradient-danger: linear-gradient(135deg, #EF4444 0%, #DC2626 100%);
-        --gradient-info: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
-        --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-    }
+    .mp-kpis { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-bottom:22px; }
+    .mp-kpi { background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:14px 16px; }
+    .mp-kpi .l { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#64748b; }
+    .mp-kpi .v { font-size:22px; font-weight:800; margin-top:4px; font-variant-numeric:tabular-nums; color:#0f172a; }
+    .mp-kpi .s { font-size:12.5px; color:#64748b; margin-top:4px; line-height:1.5; }
+    .mp-kpi .v.good { color:#047857; }
+    .mp-kpi .v.bad { color:#b91c1c; }
+    .mp-bar { height:5px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-top:9px; }
+    .mp-bar > div { height:100%; background:#0d9488; }
+    @media (max-width: 992px) { .mp-kpis { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+    @media (max-width: 520px) { .mp-kpis { grid-template-columns:1fr; } }
 
-    .ledger-container {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif;
-    }
+    .mp-card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; overflow:hidden; margin-bottom:24px; }
+    .mp-card-h { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid #eef2f6; }
+    .mp-card-h h3 { display:flex; align-items:center; gap:10px; font-size:15.5px; font-weight:700; margin:0; color:#0f172a; }
+    .mp-card-h h3 i { color:#64748b; }
+    .mp-card-h .count { font-size:12.5px; color:#64748b; }
+    .mp-table { width:100%; border-collapse:collapse; font-size:13.5px; }
+    .mp-table th { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#64748b; background:#f8fafc; padding:10px 16px; text-align:left; border-bottom:1px solid #e2e8f0; white-space:nowrap; }
+    .mp-table td { padding:13px 16px; border-bottom:1px solid #f1f5f9; vertical-align:top; }
+    .mp-table tr:last-child td { border-bottom:0; }
+    .mp-table tr:hover td { background:#fcfdfe; }
+    .mp-table th:first-child, .mp-table td:first-child { padding-left:20px; }
+    .mp-table th:last-child, .mp-table td:last-child { padding-right:20px; }
+    .mp-table .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; font-weight:700; }
+    .mp-date { white-space:nowrap; color:#334155; }
+    .mp-date small { display:block; color:#94a3b8; font-size:12px; }
+    .mp-desc { font-weight:600; color:#0f172a; }
+    .mp-desc small { display:block; font-weight:400; color:#64748b; font-size:12.5px; margin-top:2px; overflow-wrap:anywhere; }
+    .mp-code { display:inline-block; margin-top:5px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11px; color:#475569; background:#f1f5f9; border-radius:4px; padding:1px 6px; }
+    .mp-method { color:#334155; white-space:nowrap; }
+    .mp-method small { display:block; color:#64748b; font-size:12px; }
+    .mp-method a { font-size:12.5px; font-weight:600; color:#0d9488; text-decoration:none; }
+    .mp-chip { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+    .mp-chip::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .mp-chip.paid { background:#ecfdf5; color:#047857; }
+    .mp-chip.unpaid { background:#fff7ed; color:#c2410c; }
+    .mp-chip.pending { background:#eff6ff; color:#1d4ed8; }
+    .mp-chip.plan { background:#f1f5f9; color:#475569; }
+    .mp-link { font-size:13px; font-weight:600; color:#0d9488; text-decoration:none; white-space:nowrap; }
+    .mp-link:hover { text-decoration:underline; }
+    .mp-muted { color:#94a3b8; font-size:12.5px; white-space:nowrap; }
+    .mp-empty { text-align:center; padding:40px 20px; color:#64748b; }
+    .mp-empty i { display:block; font-size:30px; color:#cbd5e1; margin-bottom:8px; }
+    .mp-foot { font-size:12.5px; color:#64748b; margin:-10px 0 20px; }
 
-    .page-header {
-        background: white;
-        padding: 1.5rem;
-        border-radius: 12px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        margin-bottom: 1.5rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border: 1px solid var(--border);
-    }
-
-    .page-header h1 {
-        font-size: 1.5rem;
-        font-weight: 700;
-        color: var(--text-dark);
-        margin: 0;
-    }
-
-    /* STAT CARDS */
-    .stat-card-premium {
-        position: relative;
-        padding: 24px;
-        border-radius: 16px;
-        color: white;
-        box-shadow: var(--shadow);
-        overflow: hidden;
-        transition: transform 0.2s, box-shadow 0.2s;
-        height: 100%;
-    }
-
-    .stat-card-premium:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 10px 20px rgba(0,0,0,0.12);
-    }
-
-    .stat-card-premium h6 {
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        margin-bottom: 8px;
-        opacity: 0.9;
-    }
-
-    .stat-card-premium h2 {
-        font-size: 2rem;
-        font-weight: 800;
-        margin-bottom: 12px;
-    }
-
-    .stat-card-premium .details {
-        font-size: 0.82rem;
-        opacity: 0.9;
-        font-weight: 500;
-    }
-
-    .stat-card-premium i.bg-icon {
-        position: absolute;
-        right: -10px;
-        bottom: -10px;
-        font-size: 6rem;
-        opacity: 0.12;
-        pointer-events: none;
-    }
-
-    /* SECTION CARD */
-    .section-card {
-        background: white;
-        border-radius: 16px;
-        box-shadow: var(--shadow);
-        border: 1px solid var(--border);
-        overflow: hidden;
-        margin-bottom: 2rem;
-    }
-
-    .section-header {
-        background: linear-gradient(to right, var(--light-cyan), var(--bg-gray));
-        padding: 18px 24px;
-        border-bottom: 1px solid var(--border);
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-
-    .section-title {
-        font-size: 1.05rem;
-        font-weight: 700;
-        color: var(--dark-navy);
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-
-    /* PREMIUM TABLE */
-    .premium-table {
-        width: 100%;
-        border-collapse: collapse;
-    }
-
-    .premium-table th {
-        background: #F8FAFC;
-        padding: 16px 20px;
-        font-size: 0.8rem;
-        font-weight: 700;
-        color: var(--text-dark);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        text-align: left;
-        border-bottom: 2px solid var(--border);
-    }
-
-    .premium-table td {
-        padding: 16px 20px;
-        font-size: 0.92rem;
-        color: #334155;
-        border-bottom: 1px solid var(--border);
-        vertical-align: middle;
-    }
-
-    .premium-table tr:last-child td {
-        border-bottom: none;
-    }
-
-    .premium-table tbody tr:hover {
-        background-color: var(--light-cyan);
-    }
-
-    /* BADGES */
-    .pill-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 6px 14px;
-        border-radius: 50px;
-        font-size: 0.78rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        border: 1px solid transparent;
-    }
-
-    .pill-badge-success {
-        background-color: #ecfdf5;
-        color: #065f46;
-        border-color: #a7f3d0;
-    }
-
-    .pill-badge-warning {
-        background-color: #fffbeb;
-        color: #92400e;
-        border-color: #fde68a;
-    }
-
-    .empty-state {
-        padding: 48px;
-        text-align: center;
-        color: var(--text-light);
-    }
-
-    .empty-state i {
-        font-size: 3.5rem;
-        color: var(--text-light);
-        opacity: 0.5;
-        margin-bottom: 16px;
-    }
-
-    .empty-state p {
-        font-size: 1rem;
-        margin: 0;
-        font-weight: 500;
-    }
-
-    @media (max-width: 768px) {
-        .premium-table {
-            display: block;
-            overflow-x: auto;
-        }
-    }
+    /* Installment plan card */
+    .ip-card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; margin-bottom:24px; overflow:hidden; }
+    .ip-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid #eef2f6; }
+    .ip-title { display:flex; align-items:center; gap:10px; font-weight:700; color:#0f172a; font-size:15.5px; margin:0; }
+    .ip-title i { color:#0d9488; font-size:17px; }
+    .ip-tag { font-size:11.5px; font-weight:700; color:#0f766e; background:#f0fdfa; border:1px solid #ccfbf1; border-radius:999px; padding:3px 10px; white-space:nowrap; }
+    .ip-body { padding:18px 20px; }
+    .ip-rules { display:flex; flex-wrap:wrap; gap:8px 22px; margin:0 0 16px; padding:0; list-style:none; font-size:13px; color:#475569; }
+    .ip-rules li { display:flex; align-items:center; gap:6px; }
+    .ip-rules i { color:#94a3b8; }
+    .ip-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:20px; }
+    .ip-label { font-size:11.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#64748b; margin-bottom:8px; display:flex; justify-content:space-between; }
+    .ip-label a { text-transform:none; letter-spacing:0; color:#0d9488; font-weight:600; cursor:pointer; text-decoration:none; }
+    .ip-items { border:1px solid #e2e8f0; border-radius:10px; max-height:260px; overflow:auto; }
+    .ip-item { display:flex; align-items:center; gap:12px; padding:11px 14px; border-bottom:1px solid #f1f5f9; cursor:pointer; margin:0; }
+    .ip-item:last-child { border-bottom:0; }
+    .ip-item:hover { background:#f8fafc; }
+    .ip-item input { width:16px; height:16px; accent-color:#0d9488; flex-shrink:0; }
+    .ip-item .nm { flex:1; min-width:0; font-size:13.5px; color:#0f172a; font-weight:600; }
+    .ip-item .nm small { display:block; font-weight:500; color:#64748b; font-size:12px; }
+    .ip-item .am { font-size:13.5px; font-weight:700; color:#0f172a; white-space:nowrap; }
+    .ip-sum { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; }
+    .ip-row { display:flex; justify-content:space-between; font-size:13.5px; color:#475569; padding:4px 0; }
+    .ip-row b { color:#0f172a; }
+    .ip-row.total { font-size:15px; padding-bottom:8px; margin-bottom:4px; border-bottom:1px solid #e2e8f0; }
+    .ip-row.total b { font-size:17px; }
+    .ip-est { margin:12px 0 14px; display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+    .ip-est div { background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:8px 6px; text-align:center; }
+    .ip-est span { display:block; font-size:11.5px; color:#64748b; }
+    .ip-est strong { font-size:13.5px; color:#0f172a; }
+    .ip-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:42px; padding:0 18px; border-radius:8px; border:1px solid #0d9488; background:#0d9488; color:#fff; font-weight:700; font-size:14px; text-decoration:none; cursor:pointer; }
+    .ip-btn:hover { background:#0f766e; color:#fff; }
+    .ip-btn:disabled { opacity:.5; cursor:not-allowed; }
+    .ip-btn.block { width:100%; }
+    .ip-btn.ghost { background:#fff; color:#334155; border-color:#cbd5e1; }
+    .ip-btn.ghost:hover { background:#f8fafc; color:#0f172a; }
+    .ip-note { font-size:12px; color:#64748b; margin:10px 0 0; }
+    .ip-inline { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+    .ip-inline p { margin:0; font-size:14px; color:#334155; }
+    .ip-inline .acts { display:flex; gap:8px; flex-wrap:wrap; }
+    .ip-inline .acts form { margin:0; }
+    .ip-alert { color:#b91c1c; font-weight:700; }
+    @media (max-width: 860px) { .ip-grid { grid-template-columns:1fr; } }
 </style>
 
-<div class="ledger-container">
-    <div class="exam-header">
-        <div class="exam-header-content">
-            <div class="exam-header-icon"><i class="bi bi-wallet2"></i></div>
-            <div class="exam-header-text">
-                <h2>My Payments & Ledger</h2>
-                <p>Track your tuition payments, view invoices, and manage ledger transactions.</p>
-            </div>
+<div class="mp">
+    <nav aria-label="Breadcrumb">
+        <ol class="mp-crumbs">
+            <li><a href="{% url 'student_home' %}"><i class="bi bi-house-door"></i> Home</a></li>
+            <li class="sep"><i class="bi bi-chevron-right"></i></li>
+            <li class="current" aria-current="page">My Payments</li>
+        </ol>
+    </nav>
+
+    <div class="mp-titlebar">
+        <div class="mp-icon"><i class="bi bi-wallet2"></i></div>
+        <div>
+            <h1 class="mp-title">My Payments</h1>
+            <p class="mp-sub">Your fees, payments and receipts in one place.</p>
+        </div>
+        <div class="mp-actions">
+            {% if plan_account %}<a href="{% url 'student_fee_plan' %}" class="mp-btn"><i class="bi bi-calendar2-check"></i> Installment plan</a>{% endif %}
+            {% if balance_due > 0 %}<a href="{% url 'student_payment_input' %}" class="mp-btn primary"><i class="bi bi-credit-card"></i> Pay balance</a>{% endif %}
         </div>
     </div>
 
-    <!-- Metrics Cards Row -->
-    <div class="row g-4 mb-4">
-        <!-- Total Tuition Expected -->
-        <div class="col-md-6 col-lg-3">
-            <div class="stat-card-premium" style="background: var(--gradient-info);">
-                <h6>Total Tuition Expected</h6>
-                <h2>${{ total_fee_expected|floatformat:2 }}</h2>
-                <div class="details">
-                    Program: ${{ course_fee|floatformat:2 }}<br>
-                    Add-ons: ${{ subject_fees_total|floatformat:2 }}
-                    {% if retest_fees_total > 0 %}<br>Exams/Retests: ${{ retest_fees_total|floatformat:2 }}{% endif %}
-                    {% if admin_fees_total > 0 %}<br>Admin Fees: ${{ admin_fees_total|floatformat:2 }}{% endif %}
-                    {% if other_fees_total > 0 %}<br>Direct/Other: ${{ other_fees_total|floatformat:2 }}{% endif %}
-                </div>
-                <i class="bi bi-file-earmark-ruled bg-icon"></i>
-            </div>
+    <div class="mp-kpis">
+        <div class="mp-kpi">
+            <div class="l">Total fees</div>
+            <div class="v">${{ total_fee_expected|floatformat:2 }}</div>
+            <div class="s">{% for label, amt in fee_breakdown %}{{ label }} ${{ amt|floatformat:2 }}{% if not forloop.last %} · {% endif %}{% empty %}No fees yet{% endfor %}</div>
         </div>
-
-        <!-- Scholarship / Discount -->
-        <div class="col-md-6 col-lg-3">
-            <div class="stat-card-premium" style="background: var(--gradient-primary);">
-                <h6>Scholarship / Discount</h6>
-                <h2>${{ discount|floatformat:2 }}</h2>
-                <div class="details">
-                    {% if discount > 0 %}
-                    Applied tuition adjustment
-                    {% else %}
-                    No adjustments applied
-                    {% endif %}
-                </div>
-                <i class="bi bi-gift bg-icon"></i>
-            </div>
+        <div class="mp-kpi">
+            <div class="l">Scholarships &amp; discounts</div>
+            <div class="v">${{ discount|floatformat:2 }}</div>
+            <div class="s">{% if discount > 0 %}Applied to your fees{% else %}None applied{% endif %}</div>
         </div>
-
-        <!-- Total Tuition Paid -->
-        <div class="col-md-6 col-lg-3">
-            <div class="stat-card-premium" style="background: var(--gradient-success);">
-                <h6>Total Tuition Paid</h6>
-                <h2>${{ total_paid|floatformat:2 }}</h2>
-                <div class="details">
-                    Log of cleared payments
-                </div>
-                <i class="bi bi-check2-all bg-icon"></i>
-            </div>
+        <div class="mp-kpi">
+            <div class="l">Paid</div>
+            <div class="v good">${{ total_paid|floatformat:2 }}</div>
+            <div class="mp-bar"><div style="width:{{ paid_pct }}%"></div></div>
+            <div class="s">{{ paid_pct }}% of what you owe</div>
         </div>
-
-        <!-- Outstanding Balance -->
-        <div class="col-md-6 col-lg-3">
-            <div class="stat-card-premium" style="background: {% if balance_due > 0 %}var(--gradient-danger){% else %}var(--gradient-success){% endif %};">
-                <h6>Outstanding Balance</h6>
-                <h2>${{ balance_due|floatformat:2 }}</h2>
-                <div class="details">
-                    {% if balance_due > 0 %}
-                    Remaining payable amount
-                    <div class="mt-2">
-                        <a href="{% url 'student_payment_input' %}" class="btn btn-sm btn-light text-danger font-weight-bold px-3 py-1 shadow-sm d-inline-flex align-items-center gap-1" style="border-radius: 20px; font-size: 0.78rem; text-decoration: none;">
-                            <i class="bi bi-credit-card-fill"></i> Pay Balance
-                        </a>
-                    </div>
-                    {% else %}
-                    All balances cleared!
-                    {% endif %}
-                </div>
-                <i class="bi bi-hourglass-split bg-icon"></i>
-            </div>
+        <div class="mp-kpi">
+            <div class="l">Outstanding balance</div>
+            <div class="v {% if balance_due > 0 %}bad{% else %}good{% endif %}">${{ balance_due|floatformat:2 }}</div>
+            <div class="s">{% if balance_due > 0 %}Remaining to pay{% else %}All paid up{% endif %}</div>
         </div>
     </div>
 
-    <!-- Transaction History Card -->
-    <div class="section-card">
-        <div class="section-header">
-            <div class="section-title"><i class="bi bi-receipt"></i> Tuition & Enrollment Transaction Log</div>
+    <!-- Installment plan -->
+    {% if plan_account %}
+    <div class="ip-card">
+        <div class="ip-head">
+            <h3 class="ip-title"><i class="bi bi-calendar2-check"></i> Installment Plan</h3>
+            <span class="ip-tag">0% interest</span>
         </div>
-        <div class="section-content">
-            {% if payments %}
-            <div class="table-responsive">
-                <table class="premium-table">
-                    <thead>
-                        <tr>
-                            <th>Transaction Ref</th>
-                            <th>Payment Category</th>
-                            <th>Method &amp; Proof</th>
-                            <th>Amount</th>
-                            <th>Collection State</th>
-                            <th>Timestamp</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for p in payments %}
-                        <tr>
-                            <td>
-                                <span class="badge bg-light text-dark border font-weight-bold px-2 py-1" style="font-size: 0.8rem;">
-                                    {{ p.code|default:"N/A" }}
-                                </span>
-                            </td>
-                            <td>
-                                <span class="font-weight-bold text-dark d-block">{{ p.name }}</span>
-                                <span class="text-muted small">
-                                    {% if p.subjects_id %}
-                                    Subject Tuition: <strong>{{ p.subjects_id.subject_name }}</strong>{% if p.message %}<br><span class="text-muted">{{ p.message }}</span>{% endif %}
-                                    {% elif p.code and "RETEST" in p.code %}
-                                    Retest Exam: <strong>{{ p.message }}</strong>
-                                    {% elif p.code == "ADMIN_FEE" %}
-                                    Additional / Admin Fee: <strong>{{ p.message|default:"Additional Fee" }}</strong>
-                                    {% elif p.code == "STUDENT_PAY" %}
-                                    Online / Direct Payment{% if p.message %}: <strong>{{ p.message }}</strong>{% endif %}
-                                    {% else %}
-                                    General Program Registration Fees{% if p.message %}<br><span class="text-muted">{{ p.message }}</span>{% endif %}
-                                    {% endif %}
-                                </span>
-                            </td>
-                            <td>
-                                {% if p.uses_manual_proof %}
-                                    <span class="badge px-2 py-1 mb-1 d-inline-block" style="background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; font-size: 0.75rem;">
-                                        {{ p.payment_method_label }}
-                                    </span>
-                                    {% if p.zelle_reference %}
-                                    <div class="small text-muted">Ref: {{ p.zelle_reference }}</div>
-                                    {% endif %}
-                                    {% if p.get_zelle_screenshot_url %}
-                                    <div>
-                                        <a href="{{ p.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="small fw-bold text-primary text-decoration-underline">
-                                            View Screenshot
-                                        </a>
-                                    </div>
-                                    {% endif %}
-                                {% elif p.payment_method == "paypal" or "Paid via PayPal" in p.message|default:"" %}
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1" style="font-size: 0.75rem;">PayPal</span>
-                                {% else %}
-                                    <span class="text-muted small">{{ p.payment_method_label }}</span>
-                                {% endif %}
-                            </td>
-                            <td>
-                                <strong class="text-dark">${{ p.amount|floatformat:2 }}</strong>
-                            </td>
-                            <td>
-                                {% if p.is_paid %}
-                                <span class="pill-badge pill-badge-success">
-                                    <i class="bi bi-check-circle-fill"></i> Cleared
-                                </span>
-                                {% elif p.is_proof_pending %}
-                                <span class="pill-badge" style="background: #f5f3ff; color: #6d28d9;">
-                                    <i class="bi bi-hourglass-split"></i> {{ p.payment_method_label }} Verification Pending
-                                </span>
-                                {% else %}
-                                <span class="pill-badge pill-badge-warning">
-                                    <i class="bi bi-exclamation-triangle-fill"></i> Unpaid Invoice
-                                </span>
-                                {% endif %}
-                            </td>
-                            <td>
-                                <span class="text-muted small">{{ p.created_at|default:"N/A" }}</span>
-                            </td>
-                            <td>
-                                {% if not p.is_paid %}
-                                    {% if p.amount > 0 %}
-                                    <a href="{% url 'student_repay_invoice' p.id %}" class="btn btn-sm text-white font-weight-bold px-3 py-1 d-inline-flex align-items-center gap-1 shadow-sm" style="background: var(--gradient-primary); border-radius: 20px; font-size: 0.8rem; border: none; text-decoration: none;">
-                                        <i class="bi bi-arrow-repeat"></i> Pay Again
-                                    </a>
-                                    {% else %}
-                                    <span class="text-success small d-inline-flex align-items-center gap-1">
-                                        <i class="bi bi-tag-fill"></i> Covered / Waived
-                                    </span>
-                                    {% endif %}
-                                {% else %}
-                                <span class="text-muted small d-inline-flex align-items-center gap-1">
-                                    <i class="bi bi-check-circle-fill text-success"></i> Paid
-                                </span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+        <div class="ip-body ip-inline">
+            {% if plan_account.status == "draft" %}
+                <p>The seminary office is preparing an installment plan for you. You'll be able to choose your plan once it's ready.</p>
+            {% elif plan_account.status == "finalized" %}
+                <p><strong>${{ plan_account.net_amount|floatformat:2 }}</strong> is ready to pay in installments. Choose your first payment and plan length to start.</p>
+                <div class="acts">
+                    {% if plan_self_created %}
+                    <form method="post" action="{% url 'student_fee_plan_undo' %}" onsubmit="return confirm('Cancel this plan setup and put the items back on your balance?');">
+                        {% csrf_token %}
+                        <button type="submit" class="ip-btn ghost">Change items</button>
+                    </form>
+                    {% endif %}
+                    <a href="{% url 'student_fee_plan' %}" class="ip-btn">Continue setup <i class="bi bi-arrow-right"></i></a>
+                </div>
             {% else %}
-            <div class="empty-state">
-                <i class="bi bi-receipt-cutoff"></i>
-                <p>No transaction history or logs found for your profile.</p>
-            </div>
+                <p>
+                    {% if plan_billing.restricted %}
+                        <span class="ip-alert">${{ plan_billing.amount_due_now|floatformat:2 }} is overdue.</span> Pay it to restore course access.
+                    {% elif plan_billing.next_installment %}
+                        Your plan is active. Next installment: <strong>${{ plan_billing.next_installment.remaining|floatformat:2 }}</strong> due {{ plan_billing.next_installment.due_date|date:"M d, Y" }}.
+                    {% else %}
+                        Your plan is active.
+                    {% endif %}
+                </p>
+                <div class="acts"><a href="{% url 'student_fee_plan' %}" class="ip-btn">{% if plan_billing.restricted %}Pay now{% else %}View plan{% endif %} <i class="bi bi-arrow-right"></i></a></div>
             {% endif %}
         </div>
     </div>
+    {% elif plan_convertible_items %}
+    <form method="post" action="{% url 'student_fee_plan_create' %}" class="ip-card" id="ipForm">
+        {% csrf_token %}
+        <div class="ip-head">
+            <h3 class="ip-title"><i class="bi bi-calendar2-check"></i> Pay in monthly installments</h3>
+            <span class="ip-tag">0% interest</span>
+        </div>
+        <div class="ip-body">
+            <ul class="ip-rules">
+                <li><i class="bi bi-check2-circle"></i> Pay at least {{ plan_first_rate_pct }}% now</li>
+                <li><i class="bi bi-check2-circle"></i> Spread the rest over {% for m in plan_months_options %}{{ m }}{% if not forloop.last %}{% if forloop.revcounter == 2 %} or {% else %}, {% endif %}{% endif %}{% endfor %} months</li>
+                <li><i class="bi bi-check2-circle"></i> Reminder before each due date</li>
+                <li><i class="bi bi-exclamation-circle"></i> Course access pauses if a payment is missed</li>
+            </ul>
+            <div class="ip-grid">
+                <div>
+                    <div class="ip-label"><span>Unpaid items</span><a id="ipToggle">Clear all</a></div>
+                    <div class="ip-items">
+                        {% for item in plan_convertible_items %}
+                        <label class="ip-item">
+                            <input type="checkbox" name="item_keys" value="{{ item.key }}" data-amount="{{ item.amount|stringformat:'.2f' }}" checked>
+                            <span class="nm">{{ item.label }}<small>{{ item.category }}</small></span>
+                            <span class="am">${{ item.amount|floatformat:2 }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="ip-sum">
+                    <div class="ip-row total"><span>Plan total</span><b id="ipTotal">$0.00</b></div>
+                    <div class="ip-row"><span>Minimum first payment ({{ plan_first_rate_pct }}%)</span><b id="ipFirst">$0.00</b></div>
+                    <div class="ip-est">
+                        {% for m in plan_months_options %}
+                        <div><span>{{ m }} months</span><strong data-months="{{ m }}">$0.00</strong></div>
+                        {% endfor %}
+                    </div>
+                    <button type="submit" class="ip-btn block" id="ipSubmit">Continue to plan options <i class="bi bi-arrow-right"></i></button>
+                    <p class="ip-note">Approximate monthly amounts after the minimum first payment. You choose the exact first payment and plan length on the next page.</p>
+                </div>
+            </div>
+        </div>
+    </form>
+    <script>
+    (function () {
+        var form = document.getElementById('ipForm');
+        if (!form) return;
+        var boxes = form.querySelectorAll('input[name="item_keys"]');
+        var toggle = document.getElementById('ipToggle');
+        var rate = {{ plan_first_rate_pct }};
+        function fmt(c) { return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+        function update() {
+            var total = 0, any = false;
+            boxes.forEach(function (b) { if (b.checked) { any = true; total += Math.round(parseFloat(b.dataset.amount) * 100); } });
+            var first = Math.ceil(total * rate / 100);
+            var rest = total - first;
+            document.getElementById('ipTotal').textContent = fmt(total);
+            document.getElementById('ipFirst').textContent = fmt(first);
+            form.querySelectorAll('[data-months]').forEach(function (el) {
+                el.textContent = fmt(Math.ceil(rest / parseInt(el.dataset.months, 10))) + '/mo';
+            });
+            document.getElementById('ipSubmit').disabled = !any || total <= 0;
+            var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });
+            toggle.textContent = all ? 'Clear all' : 'Select all';
+        }
+        boxes.forEach(function (b) { b.addEventListener('change', update); });
+        toggle.addEventListener('click', function () {
+            var all = Array.prototype.every.call(boxes, function (b) { return b.checked; });
+            boxes.forEach(function (b) { b.checked = !all; });
+            update();
+        });
+        update();
+    })();
+    </script>
+    {% endif %}
+
+    <!-- Transactions -->
+    <div class="mp-card">
+        <div class="mp-card-h">
+            <h3><i class="bi bi-receipt"></i> Transactions</h3>
+            <span class="count">{{ payments|length }} record{{ payments|length|pluralize }}</span>
+        </div>
+        {% if payments %}
+        <div class="table-responsive">
+            <table class="mp-table">
+                <thead><tr><th>Date</th><th>Description</th><th>Method</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                {% for p in payments %}
+                <tr>
+                    <td class="mp-date">{{ p.created_at|date:"M d, Y" }}<small>{{ p.created_at|date:"g:i A" }}</small></td>
+                    <td class="mp-desc">
+                        {% if p.code == "FEE_PLAN" %}Installment plan payment
+                        {% elif p.subjects_id %}Subject tuition: {{ p.subjects_id.subject_name }}
+                        {% elif p.code and "RETEST" in p.code %}Retest exam fee
+                        {% elif p.code == "ADMIN_FEE" %}Additional fee
+                        {% elif p.code == "STUDENT_PAY" %}Online payment
+                        {% else %}Program registration fee{% endif %}
+                        {% if p.message %}<small>{{ p.message }}</small>{% endif %}
+                        {% if p.code %}<span class="mp-code">{{ p.code }}</span>{% endif %}
+                    </td>
+                    <td class="mp-method">
+                        {% if p.uses_manual_proof %}
+                            {{ p.payment_method_label }}
+                            {% if p.zelle_reference %}<small>Ref {{ p.zelle_reference }}</small>{% endif %}
+                            {% if p.get_zelle_screenshot_url %}<a href="{{ p.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer"><i class="bi bi-image"></i> View screenshot</a>{% endif %}
+                        {% elif p.payment_method == "paypal" or "Paid via PayPal" in p.message|default:"" %}
+                            <i class="bi bi-paypal"></i> PayPal
+                        {% elif p.is_paid %}
+                            {{ p.payment_method_label }}
+                        {% else %}<span class="mp-muted">—</span>{% endif %}
+                    </td>
+                    <td class="num">${{ p.amount|floatformat:2 }}</td>
+                    <td>
+                        {% if p.id in covered_payment_ids %}<span class="mp-chip plan">In installment plan</span>
+                        {% elif p.is_paid %}<span class="mp-chip paid">Paid</span>
+                        {% elif p.is_proof_pending %}<span class="mp-chip pending">{{ p.payment_method_label }} verification pending</span>
+                        {% elif p.amount <= 0 %}<span class="mp-chip plan">Waived</span>
+                        {% else %}<span class="mp-chip unpaid">Unpaid</span>{% endif %}
+                    </td>
+                    <td style="text-align:right">
+                        {% if p.id in covered_payment_ids or p.code == "FEE_PLAN" and not p.is_paid %}
+                            <a href="{% url 'student_fee_plan' %}" class="mp-link">View plan</a>
+                        {% elif not p.is_paid and p.amount > 0 and not p.is_proof_pending %}
+                            <a href="{% url 'student_repay_invoice' p.id %}" class="mp-btn primary sm">Pay now</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="mp-empty"><i class="bi bi-receipt-cutoff"></i>No payments yet.</div>
+        {% endif %}
+    </div>
+    <p class="mp-foot">Receipts are emailed to you when each payment is confirmed. Questions about a charge? Contact the seminary office.</p>
 </div>
 {% endblock %}

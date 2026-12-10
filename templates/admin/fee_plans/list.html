@@ -1,0 +1,72 @@
+{% extends 'admin/index.html' %}
+{% block content %}
+<style>
+    .fpl .card-x { background:#fff; border:1px solid #E2E8F0; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,.04); margin-bottom:20px; }
+    .fpl .card-x .hd { padding:14px 20px; border-bottom:1px solid #E2E8F0; font-weight:700; color:#1B2845; }
+    .fpl table { width:100%; font-size:14px; }
+    .fpl th { font-size:12px; text-transform:uppercase; color:#64748B; letter-spacing:.04em; padding:10px; border-bottom:2px solid #E2E8F0; background:#F8FAFC; }
+    .fpl td { padding:10px; border-bottom:1px solid #F1F5F9; }
+    .fpl .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .fpl .badge-s { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+    .fpl .s-draft { background:#F1F5F9; color:#475569; } .fpl .s-finalized { background:#DBEAFE; color:#1E40AF; }
+    .fpl .s-active { background:#D1FAE5; color:#065F46; } .fpl .s-completed { background:#E0E7FF; color:#3730A3; }
+    .fpl .s-cancelled { background:#FEE2E2; color:#991B1B; }
+</style>
+<div class="fpl" style="padding-top:10px;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h2 style="color:#1B2845; font-weight:700; margin:0; font-size:24px;">Student Fee Plans</h2>
+            <div class="text-muted">0% installment plans. To set up a plan, open a student and choose “Fee &amp; Installment Plan”.</div>
+        </div>
+        <form method="get" class="d-flex gap-2 align-items-center">
+            <select name="status" class="form-select form-select-sm" style="width:auto">
+                <option value="">All statuses</option>
+                {% for k, label in status_choices %}<option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="overdue" value="1" id="ov" {% if overdue_only %}checked{% endif %}><label for="ov" class="form-check-label small">Overdue only</label></div>
+            <button class="btn btn-sm btn-primary">Filter</button>
+        </form>
+    </div>
+
+    {% if pending_proofs %}
+    <div class="card-x">
+        <div class="hd">Plan payments awaiting verification ({{ pending_proofs|length }})</div>
+        <table>
+            <thead><tr><th>Student</th><th>Method</th><th class="num">Amount</th><th>Submitted</th><th></th></tr></thead>
+            <tbody>
+            {% for p in pending_proofs %}
+            <tr><td>{{ p.name }}</td><td>{{ p.payment_method_label }}</td><td class="num">${{ p.amount|floatformat:2 }}</td><td>{{ p.zelle_submitted_at|date:"M d, Y H:i" }}</td><td><a href="{% url 'payments_view' p.id %}">Review</a></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    <div class="card-x">
+        <div class="hd">{{ rows|length }} account(s){% if overdue_count %} · <span class="text-danger">{{ overdue_count }} with access restricted</span>{% endif %}</div>
+        <div class="table-responsive">
+        <table>
+            <thead><tr><th>Student</th><th>Account</th><th>Status</th><th>Plan</th><th class="num">Net</th><th class="num">Paid</th><th class="num">Remaining</th><th class="num">Due now</th><th>Next due</th><th></th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+            <tr {% if r.restricted %}style="background:#FEF2F2"{% endif %}>
+                <td>{{ r.account.student.get_full_name }}<div class="small text-muted">{{ r.account.student.student_id|default:"" }}</div></td>
+                <td>{{ r.account.title }}</td>
+                <td><span class="badge-s s-{{ r.account.status }}">{{ r.account.get_status_display }}</span></td>
+                <td>{% if r.plan %}{{ r.plan.plan_months }} mo{% if r.plan.final_due_date %}<div class="small text-muted">ends {{ r.plan.final_due_date|date:"M d, Y" }}</div>{% endif %}{% else %}—{% endif %}</td>
+                <td class="num">${{ r.account.net_amount|floatformat:2 }}</td>
+                <td class="num">${{ r.paid|floatformat:2 }}</td>
+                <td class="num">${{ r.remaining|floatformat:2 }}</td>
+                <td class="num {% if r.restricted %}text-danger fw-bold{% endif %}">${{ r.due_now|floatformat:2 }}</td>
+                <td>{% if r.next_due %}{{ r.next_due.due_date|date:"M d, Y" }}<div class="small text-muted">${{ r.next_due.remaining|floatformat:2 }}</div>{% else %}—{% endif %}</td>
+                <td><a href="{% url 'admin_student_fee_plan' r.account.student.id %}?account={{ r.account.id }}">Open</a></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="10" class="text-muted">No fee plans yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

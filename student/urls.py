@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import fee_plan_views
 
 urlpatterns = [
     # Student Dashboard
@@ -43,6 +44,14 @@ urlpatterns = [
     path("payment-input/", views.student_payment_input, name="student_payment_input"),
     path("my-payments/", views.student_my_payments, name="student_my_payments"),
     path("repay-invoice/<int:payment_id>/", views.student_repay_invoice, name="student_repay_invoice"),
+
+    # Installment plans (0% interest)
+    path("fee-plan/", fee_plan_views.student_fee_plan, name="student_fee_plan"),
+    path("fee-plan/start/", fee_plan_views.student_fee_plan_start, name="student_fee_plan_start"),
+    path("fee-plan/pay/", fee_plan_views.student_fee_plan_pay, name="student_fee_plan_pay"),
+    path("fee-plan/create/", fee_plan_views.student_fee_plan_create, name="student_fee_plan_create"),
+    path("fee-plan/undo/", fee_plan_views.student_fee_plan_undo, name="student_fee_plan_undo"),
+    path("payment-pending/", fee_plan_views.student_payment_pending, name="student_payment_pending"),
 
     path("confirm-payment/", views.student_confirm_payment, name="student_confirm_payment"),
     path("confirm-payment/zelle/", views.confirm_payment_zelle, name="confirm_payment_zelle"),

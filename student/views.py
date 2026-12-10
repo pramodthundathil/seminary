@@ -2517,10 +2517,44 @@ def student_my_payments(request):
         'discount': summary['discount'],
         'total_paid': summary['total_paid'],
         'balance_due': summary['balance_due'],
+        'installment_plan_total': summary['installment_plan_total'],
+        'covered_payment_ids': summary['covered_payment_ids'],
         'notifications': list(notifications),
         'instructor_name': instructor_name,
     }
+    paid = float(summary['total_paid'] or 0)
+    owed = paid + max(float(summary['balance_due'] or 0), 0.0)
+    context['fee_breakdown'] = [
+        (label, summary[key]) for label, key in (
+            ("Program", 'course_fee'), ("Subjects", 'subject_fees_total'), ("Retests", 'retest_fees_total'),
+            ("Additional", 'admin_fees_total'), ("Other", 'other_fees_total'), ("Installment plan", 'installment_plan_total'),
+        ) if float(summary.get(key) or 0) > 0
+    ]
+    context['paid_pct'] = min(100, int(round(paid * 100 / owed))) if owed > 0 else 100
+    context.update(_my_payments_plan_context(student, summary))
     return render(request, "student/my_payments.html", context)
+
+
+def _my_payments_plan_context(student, summary):
+    """Installment-plan card on My Payments: set up a plan, continue one, or see the active one."""
+    from home import installments as inst
+    try:
+        open_account = inst.student_open_account(student)
+        ctx = {
+            'plan_account': open_account,
+            'plan_self_created': inst.is_student_created(open_account),
+            'plan_convertible_items': [],
+            'plan_months_options': inst.PLAN_MONTHS,
+            'plan_first_rate_pct': int(inst.FIRST_PAYMENT_RATE * 100),
+        }
+        if open_account is None:
+            ctx['plan_convertible_items'] = inst.student_convertible_items(student, summary)
+        elif open_account.status == 'active':
+            ctx['plan_billing'] = inst.student_billing_status(student)
+        return ctx
+    except Exception:
+        logger.exception("Installment card failed for student %s", student.id)
+        return {}
 
 @login_required
 @student_or_church_user

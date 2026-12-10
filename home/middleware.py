@@ -66,6 +66,7 @@ class PermissionAccessMiddleware:
                         'student_update': 'edit-students',
                         'student_delete': 'delete-students',
                         'student_detail': 'list-students',
+                        'student_ledger': 'list-students',
                         'admin_upload_student_certificates': 'edit-students',
                         'student_toggle_active': 'edit-students',
                         'student_toggle_approval': 'edit-students',
@@ -441,3 +442,69 @@ class AccessAndErrorLoggingMiddleware:
                 exc_info=True,
             )
         return None
+
+
+class InstallmentAccessMiddleware:
+    """
+    Restrict protected student content while any installment amount is due and unpaid.
+    Applies to direct links too. Sign-in, billing, payments, receipts, profile and support stay open.
+    """
+    PROTECTED_PREFIXES = ("/student/", "/church/user-dashboard/")
+    ALLOWED_URL_NAMES = {
+        # billing, payments, receipts
+        "student_my_payments", "student_payment_input", "student_confirm_payment", "confirm_payment_zelle",
+        "student_repay_invoice", "save_payment_temp", "create_paypal_order", "capture_paypal_order",
+        "capture_retest_payment", "process_direct_payment", "make_payment", "payment_success", "payment_failed",
+        "student_fee_plan", "student_fee_plan_start", "student_fee_plan_pay", "student_payment_pending",
+        "student_fee_plan_create", "student_fee_plan_undo",
+        "church_user_payment_input",
+        # account and support
+        "student_profile_view", "student_change_password", "student_support_create", "student_doubts_answers",
+        "student_doubt_view", "ping_session", "check_email_availability",
+        "church_user_profile_view", "church_user_change_password", "church_user_support_create",
+        "church_user_doubts_answers", "church_user_doubt_view", "church_ping_session",
+        # sign-up / inactive-account flows have their own gate
+        "signup_student", "student_application_success", "student_inactive", "inactive_upload_certificates",
+        "inactive_submit_zelle", "inactive_create_paypal_order", "inactive_capture_paypal_order",
+        # an exam already in progress can still be saved and submitted; new exams cannot be started
+        "autosave_exam", "submit_exam", "church_autosave_exam", "church_user_submit_exam",
+    }
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        if not request.path.startswith(self.PROTECTED_PREFIXES):
+            return None
+        user = getattr(request, "user", None)
+        if not user or not user.is_authenticated:
+            return None
+        match = getattr(request, "resolver_match", None)
+        if match and match.url_name in self.ALLOWED_URL_NAMES:
+            return None
+        try:
+            from home.models import Students
+            from home.installments import is_access_restricted
+            student = Students.objects.filter(user=user).first()
+            if not student or not is_access_restricted(student):
+                return None
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Installment access check failed")
+            return None
+
+        wants_json = (
+            request.headers.get("x-requested-with") == "XMLHttpRequest"
+            or "application/json" in request.headers.get("accept", "")
+            or request.content_type == "application/json"
+        )
+        if wants_json:
+            from django.http import JsonResponse
+            return JsonResponse(
+                {"status": "error", "message": "Payment Pending: access is paused until the amount due is paid."},
+                status=403,
+            )
+        return redirect("student_payment_pending")

@@ -549,7 +549,7 @@ def signin(request):
                         # Look for existing unpaid registration payment
                         payment = (
                             Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
-                            .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
+                            .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY', 'FEE_PLAN'])
                             .exclude(code__startswith='RETEST-')
                             .first()
                         )
@@ -1349,7 +1349,7 @@ def registration_payment(request):
         if student and not student.is_paid:
             payment = (
                 Payments.objects.filter(student=student, is_paid=False, subjects_id__isnull=True, deleted_at__isnull=True)
-                .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY'])
+                .exclude(code__in=['ADMIN_FEE', 'STUDENT_PAY', 'FEE_PLAN'])
                 .exclude(code__startswith='RETEST-')
                 .first()
             )

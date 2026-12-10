@@ -1,0 +1,381 @@
+{% extends "student/index.html" %}
+
+{% block title %}My Installment Plan{% endblock %}
+{% block body_class %}no-right{% endblock %}
+
+{% block middle %}
+<style>
+    .fp-wrap { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif; color: #0f172a; }
+    .fp-wrap * { box-sizing: border-box; }
+    .fp-crumbs { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:13px; color:#64748b; margin:0 0 12px; padding:0; list-style:none; }
+    .fp-crumbs a { color:#64748b; text-decoration:none; font-weight:500; }
+    .fp-crumbs a:hover { color:#0d9488; text-decoration:underline; }
+    .fp-crumbs .sep { color:#cbd5e1; font-size:10px; }
+    .fp-crumbs .current { color:#0f172a; font-weight:600; }
+    .fp-titlebar { display:flex; align-items:center; gap:14px; margin-bottom:20px; }
+    .fp-titlebar .ic { width:44px; height:44px; border-radius:12px; background:#f0fdfa; color:#0d9488; border:1px solid #ccfbf1; display:flex; align-items:center; justify-content:center; font-size:20px; flex:none; }
+    .fp-title { font-size: 22px; font-weight: 800; margin: 0; color:#1B2845; }
+    .fp-sub { color: #64748b; margin: 2px 0 0; font-size:14px; }
+
+    .fp-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 18px; overflow: hidden; }
+    .fp-card-head { padding: 14px 20px; border-bottom: 1px solid #e2e8f0; font-weight: 700; font-size:15px; color: #1B2845; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .fp-card-head i { color:#64748b; }
+    .fp-card-body { padding: 18px 20px; }
+
+    .fp-lines td { padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size:14px; vertical-align:top; }
+    .fp-lines td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-left:12px; }
+    .fp-lines tr.sub td { color:#475569; font-weight:600; }
+    .fp-lines tr.total td { border-bottom: none; border-top: 2px solid #1B2845; font-weight: 800; font-size: 16px; padding-top: 12px; color:#1B2845; }
+    .fp-reduce td { color: #047857; }
+
+    .fp-step { display:flex; align-items:center; gap:10px; font-weight:700; font-size:15px; color:#1B2845; margin:0 0 6px; }
+    .fp-step .n { width:24px; height:24px; border-radius:50%; background:#1B2845; color:#fff; font-size:12px; display:inline-flex; align-items:center; justify-content:center; flex:none; }
+    .fp-section { padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid #f1f5f9; }
+    .fp-section:last-of-type { border-bottom:none; }
+
+    .fp-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 10px 0 6px; }
+    .fp-plan { border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px 14px 14px 40px; cursor: pointer; transition: border-color .15s, box-shadow .15s; position: relative; margin:0; }
+    .fp-plan::before { content:""; position:absolute; left:14px; top:17px; width:16px; height:16px; border-radius:50%; border:2px solid #cbd5e1; background:#fff; }
+    .fp-plan:hover { border-color: #94a3b8; }
+    .fp-plan input { position: absolute; opacity: 0; pointer-events:none; }
+    .fp-plan.selected { border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13,148,136,.12); }
+    .fp-plan.selected::before { border-color:#0d9488; background: radial-gradient(circle, #0d9488 0 4px, #fff 5px); }
+    .fp-plan .name { font-weight: 700; font-size:14px; }
+    .fp-plan .amt { font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .fp-plan .note { font-size: 12px; color: #64748b; margin-top:2px; }
+
+    .fp-input { max-width: 240px; }
+    .fp-input .input-group-text { background:#f8fafc; border-color:#cbd5e1; color:#64748b; }
+    .fp-input .form-control { border-color:#cbd5e1; height:40px; font-weight:600; }
+    .fp-input .form-control:focus { border-color:#0d9488; box-shadow:0 0 0 3px rgba(13,148,136,.15); }
+    .fp-help { font-size: 13px; color: #64748b; }
+    .fp-link { font-size:13px; font-weight:600; color:#0d9488; text-decoration:none; }
+    .fp-link:hover { text-decoration:underline; color:#0f766e; }
+    .fp-error { color: #b91c1c; font-size: 13px; font-weight: 600; min-height: 1.2em; }
+
+    .fp-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .fp-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #64748b; padding: 9px 12px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+    .fp-table td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; font-variant-numeric: tabular-nums; }
+    .fp-table tr:last-child td { border-bottom:none; }
+    .fp-table td.num, .fp-table th.num { text-align: right; }
+    .fp-table-wrap { border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; }
+
+    .fp-pill { display: inline-flex; align-items:center; gap:5px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .fp-pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .fp-pill.paid { background: #ecfdf5; color: #047857; }
+    .fp-pill.due { background: #fef2f2; color: #b91c1c; }
+    .fp-pill.partial { background: #fff7ed; color: #c2410c; }
+    .fp-pill.upcoming { background: #f1f5f9; color: #475569; }
+
+    .fp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .fp-stat { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; }
+    .fp-stat .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #64748b; font-weight: 700; }
+    .fp-stat.alert { border-color:#fecaca; background:#fef2f2; }
+    .fp-stat.alert .val { color:#b91c1c; }
+    .fp-stat .fp-help { margin-top:2px; font-size:12.5px; }
+    .fp-bar { height:5px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-top:8px; }
+    .fp-bar > div { height:100%; background:#0d9488; }
+    .fp-sched { overflow-x:auto; }
+    .fp-sched .fp-table td:first-child { white-space:nowrap; }
+    .fp-sched .fp-table thead th { position:sticky; top:0; z-index:1; }
+    .fp-sched .fp-table th:first-child, .fp-sched .fp-table td:first-child { padding-left:20px; }
+    .fp-sched .fp-table th:last-child, .fp-sched .fp-table td:last-child { padding-right:20px; }
+    .fp-sched tr.next td { background:#f0fdfa; }
+    .fp-sched tr.paid td { color:#64748b; }
+    .fp-sched td.bal { font-weight:700; color:#0f172a; }
+    .fp-pill.next { background:#ccfbf1; color:#0f766e; }
+    .fp-stat .val { font-size: 21px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+    .fp-alert { border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; display: flex; gap: 10px; align-items: flex-start; font-size:14px; }
+    .fp-alert.danger { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+    .fp-alert.info { background: #f8fafc; border: 1px solid #e2e8f0; color: #334155; }
+    .fp-alert.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+
+    .fp-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:44px; padding:0 22px; background:#0d9488; color:#fff; border:1px solid transparent; border-radius:8px; font-weight:700; font-size:15px; cursor:pointer; transition:background .15s; }
+    .fp-btn:hover:not(:disabled) { background:#0f766e; color:#fff; }
+    .fp-btn:disabled { opacity: .45; cursor:not-allowed; }
+
+    .fp-payopt { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 8px; cursor: pointer; font-size:14px; transition:border-color .15s; }
+    .fp-payopt:hover { border-color:#94a3b8; }
+    .fp-payopt:has(input[type=radio]:checked) { border-color:#0d9488; box-shadow:0 0 0 3px rgba(13,148,136,.12); }
+    .fp-payopt input[type=radio] { accent-color:#0d9488; width:16px; height:16px; }
+    .fp-payopt .amt { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .fp-foot { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+    .fp-link-btn { background:none; border:0; padding:0; color:#0d9488; font-weight:600; font-size:13px; cursor:pointer; }
+    .fp-link-btn:hover { text-decoration:underline; }
+</style>
+
+<div class="fp-wrap">
+    <nav aria-label="Breadcrumb">
+        <ol class="fp-crumbs">
+            <li><a href="{% url 'student_home' %}"><i class="bi bi-house-door"></i> Home</a></li>
+            <li class="sep"><i class="bi bi-chevron-right"></i></li>
+            <li><a href="{% url 'student_my_payments' %}">My Payments</a></li>
+            <li class="sep"><i class="bi bi-chevron-right"></i></li>
+            <li class="current" aria-current="page">Installment Plan</li>
+        </ol>
+    </nav>
+    <div class="fp-titlebar">
+        <div class="ic"><i class="bi bi-calendar2-check"></i></div>
+        <div>
+            <h1 class="fp-title">My Installment Plan</h1>
+            <p class="fp-sub">Pay your fees in monthly installments at 0% interest.</p>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+        <div class="fp-alert {% if message.tags == 'error' %}danger{% elif message.tags == 'success' %}ok{% else %}info{% endif %}">
+            <i class="bi bi-info-circle-fill"></i><div>{{ message }}</div>
+        </div>
+        {% endfor %}
+    {% endif %}
+
+    {% if not account %}
+        <div class="fp-card"><div class="fp-card-body">
+            <p class="mb-1"><strong>You don't have an installment plan yet.</strong></p>
+            <p class="fp-help mb-3">Choose the unpaid items you want to spread over 6, 12 or 24 months on My Payments. You pay at least 20% now, at 0% interest.</p>
+            <a href="{% url 'student_my_payments' %}" class="fp-btn" style="width:auto;padding:0 18px;text-decoration:none;">Set up a plan on My Payments</a>
+        </div></div>
+    {% else %}
+
+    {% if pending_proof %}
+    <div class="fp-alert info">
+        <i class="bi bi-hourglass-split"></i>
+        <div>Your {{ pending_proof.payment_method_label }} payment of <strong>${{ pending_proof.amount|floatformat:2 }}</strong> is awaiting verification by the seminary. It will be applied as soon as it is confirmed.</div>
+    </div>
+    {% endif %}
+
+    {% if billing and billing.restricted %}
+    <div class="fp-alert danger">
+        <i class="bi bi-exclamation-octagon-fill"></i>
+        <div><strong>Payment Pending.</strong> ${{ billing.amount_due_now|floatformat:2 }} was due on {{ billing.overdue_since|date:"M d, Y" }}. Course access is paused until all amounts due are paid.</div>
+    </div>
+    {% endif %}
+
+    {% if account.status == "finalized" %}
+    <div class="row g-3">
+        <div class="col-lg-5">
+            {% include "student/_fee_summary_card.html" %}
+        </div>
+
+        <div class="col-lg-7">
+        {% if account.status == "finalized" %}
+            {% if pending_proof %}
+                <div class="fp-card"><div class="fp-card-body">
+                    <p class="mb-0">Your plan will start once your first payment is verified.</p>
+                </div></div>
+            {% else %}
+            <form method="post" action="{% url 'student_fee_plan_start' %}" id="planForm" class="fp-card">
+                {% csrf_token %}
+                <div class="fp-card-head"><span><i class="bi bi-sliders"></i> Choose your plan</span></div>
+                <div class="fp-card-body">
+                    <div class="fp-section">
+                    <label class="fp-step" for="firstPayment"><span class="n">1</span> First payment</label>
+                    <div class="fp-help mb-1">At least 20% of the net amount: <strong>${{ minimum_first_payment|floatformat:2 }}</strong>. You can pay more, or pay in full.</div>
+                    <div class="input-group fp-input mb-1">
+                        <span class="input-group-text">$</span>
+                        <input type="number" step="0.01" min="{{ minimum_first_payment|stringformat:'s' }}" max="{{ net_amount|stringformat:'s' }}" class="form-control" id="firstPayment" name="first_payment" value="{% if plan_choice and plan_choice.status == 'pending' %}{{ plan_choice.first_payment_amount|stringformat:'s' }}{% else %}{{ minimum_first_payment|stringformat:'s' }}{% endif %}" required>
+                    </div>
+                    <div><a href="#" id="payFull" class="fp-link">Pay the full ${{ net_amount|floatformat:2 }} now instead</a></div>
+                    </div>
+
+                    <div id="planSection" class="fp-section">
+                        <div class="fp-step"><span class="n">2</span> Monthly plan for the remaining <span id="balanceLabel"></span></div>
+                        <div class="fp-plans">
+                            <label class="fp-plan" data-months="6"><input type="radio" name="plan_months" value="6"><div class="name">6 months</div><div class="amt" id="amt6"></div><div class="note">6 equal payments</div></label>
+                            <label class="fp-plan" data-months="12"><input type="radio" name="plan_months" value="12"><div class="name">12 months</div><div class="amt" id="amt12"></div><div class="note">12 equal payments</div></label>
+                            <label class="fp-plan" data-months="24"><input type="radio" name="plan_months" value="24"><div class="name">Up to 24 months</div><div class="amt" id="amt24"></div><div class="note">You choose the monthly amount</div></label>
+                        </div>
+                        <div id="monthlyBox" class="mt-2" style="display:none">
+                            <label class="fw-bold" for="monthlyAmount" style="font-size:14px">Monthly amount</label>
+                            <div class="fp-help mb-1">Minimum allowed: <strong id="minMonthly"></strong>. A higher amount clears the balance sooner.</div>
+                            <div class="input-group fp-input"><span class="input-group-text">$</span><input type="number" step="0.01" class="form-control" id="monthlyAmount" name="monthly_amount"></div>
+                        </div>
+                    </div>
+                    <div class="fp-error mt-2" id="planError"></div>
+
+                    <div class="fp-section">
+                        <div class="fp-step"><span class="n">3</span> Review your schedule</div>
+                        <div class="fp-help mb-2">Dates assume your first payment is confirmed today. Installment 1 is due one month after your first payment is confirmed.</div>
+                        <div class="fp-table-wrap"><table class="fp-table">
+                            <thead><tr><th>#</th><th>Due date</th><th class="num">Amount</th><th class="num">Balance after</th></tr></thead>
+                            <tbody id="scheduleBody"></tbody>
+                        </table></div>
+                        <div class="mt-2 fp-help" id="payoffLine"></div>
+                    </div>
+
+                    <div class="fp-foot">
+                        <button type="submit" class="fp-btn" id="submitBtn"><i class="bi bi-lock-fill"></i> Continue to payment</button>
+                        <span class="fp-help">You pay the first payment now. The schedule starts only after it is confirmed.</span>
+                    </div>
+                </div>
+            </form>
+            {% endif %}
+
+        {% endif %}
+        </div>
+    </div>
+    {% elif plan %}
+    <div class="fp-stats">
+        <div class="fp-stat"><div class="lbl">Paid so far</div><div class="val" style="color:#047857">${{ paid_total|floatformat:2 }}</div><div class="fp-bar"><div style="width:{% widthratio paid_total account.net_amount 100 %}%"></div></div></div>
+        <div class="fp-stat"><div class="lbl">Remaining balance</div><div class="val">${{ remaining|floatformat:2 }}</div><div class="fp-help">of ${{ account.net_amount|floatformat:2 }}</div></div>
+        <div class="fp-stat {% if billing.restricted %}alert{% endif %}"><div class="lbl">{% if billing.restricted %}Overdue now{% else %}Next payment{% endif %}</div>
+            {% if billing.restricted %}<div class="val">${{ billing.amount_due_now|floatformat:2 }}</div><div class="fp-help">since {{ billing.overdue_since|date:"M d, Y" }}</div>
+            {% elif next_due %}<div class="val">${{ next_due.remaining|floatformat:2 }}</div><div class="fp-help">due {{ next_due.due_date|date:"M d, Y" }}</div>
+            {% else %}<div class="val">—</div>{% endif %}
+        </div>
+        <div class="fp-stat"><div class="lbl">Final payoff date</div><div class="val" style="font-size:18px">{{ plan.final_due_date|date:"M d, Y" }}</div><div class="fp-help">{{ plan.get_plan_months_display }} plan</div></div>
+    </div>
+
+    {% if plan.status == "completed" %}
+    <div class="fp-alert ok"><i class="bi bi-check-circle-fill"></i><div><strong>Paid in full.</strong> Thank you! There are no further installments.</div></div>
+    {% endif %}
+
+    <div class="fp-card">
+        <div class="fp-card-head"><span><i class="bi bi-calendar3"></i> Payment schedule</span><span class="fp-help">Started {{ plan.start_date|date:"M d, Y" }} · ends {{ plan.final_due_date|date:"M d, Y" }}</span></div>
+        <div class="fp-sched">
+            <table class="fp-table">
+                <thead><tr><th>Installment</th><th>Due date</th><th class="num">Amount due</th><th class="num">Paid</th><th class="num">Balance after</th><th>Status</th></tr></thead>
+                <tbody>
+                {% for r in schedule %}
+                <tr class="{{ r.status }}">
+                    <td>{% if r.sequence == 0 %}First payment{% else %}{{ r.sequence }} of {{ schedule|length|add:"-1" }}{% endif %}</td>
+                    <td>{{ r.due_date|date:"M d, Y" }}</td>
+                    <td class="num">${{ r.amount_due|floatformat:2 }}</td>
+                    <td class="num">{% if r.amount_paid > 0 %}${{ r.amount_paid|floatformat:2 }}{% else %}<span style="color:#cbd5e1">—</span>{% endif %}</td>
+                    <td class="num bal">${{ r.balance_after|floatformat:2 }}</td>
+                    <td>
+                        {% if r.status == "paid" %}<span class="fp-pill paid">Paid</span>
+                        {% elif r.status == "overdue" %}<span class="fp-pill due">Payment Pending</span>
+                        {% elif r.status == "partial" %}<span class="fp-pill partial">Partly paid</span>
+                        {% elif r.status == "next" %}<span class="fp-pill next">Next due</span>
+                        {% else %}<span class="fp-pill upcoming">Upcoming</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-7">
+        {% if plan.status != "completed" and not pending_proof %}
+            <form method="post" action="{% url 'student_fee_plan_pay' %}" class="fp-card">
+                {% csrf_token %}
+                <div class="fp-card-head"><span><i class="bi bi-credit-card"></i> Make a payment</span></div>
+                <div class="fp-card-body">
+                    {% if billing.amount_due_now > 0 %}
+                    <label class="fp-payopt"><input type="radio" name="pay_option" value="due_now" checked> Amount due now <span class="amt">${{ billing.amount_due_now|floatformat:2 }}</span></label>
+                    {% endif %}
+                    {% if next_due %}
+                    <label class="fp-payopt"><input type="radio" name="pay_option" value="next" {% if billing.amount_due_now <= 0 %}checked{% endif %}> {% if billing.amount_due_now > 0 %}Amount due now + next installment{% else %}Next installment (due {{ next_due.due_date|date:"M d" }}){% endif %} <span class="amt">${{ next_option_amount|floatformat:2 }}</span></label>
+                    {% endif %}
+                    <label class="fp-payopt"><input type="radio" name="pay_option" value="payoff" {% if billing.amount_due_now <= 0 and not next_due %}checked{% endif %}> Pay off the full balance <span class="amt">${{ remaining|floatformat:2 }}</span></label>
+                    <label class="fp-payopt"><input type="radio" name="pay_option" value="custom"> Other amount
+                        <span class="amt"><span class="input-group input-group-sm" style="width:140px"><span class="input-group-text">$</span><input type="number" step="0.01" min="0.01" max="{{ remaining|stringformat:'s' }}" name="custom_amount" class="form-control" onfocus="this.closest('label').querySelector('input[type=radio]').checked=true"></span></span>
+                    </label>
+                    <div class="fp-help mb-3">Payments go to the oldest amount due first. Extra payments reduce later installments.</div>
+                    <button type="submit" class="fp-btn"><i class="bi bi-lock-fill"></i> Continue to payment</button>
+                </div>
+            </form>
+        {% elif pending_proof %}
+            <div class="fp-card"><div class="fp-card-body"><p class="mb-0">Your last payment is awaiting verification. You can make another payment once it's confirmed.</p></div></div>
+        {% endif %}
+        </div>
+        <div class="col-lg-5">
+            {% include "student/_fee_summary_card.html" %}
+        </div>
+    </div>
+    {% endif %}
+    <p class="fp-help">Receipts for every payment are emailed to you and listed on <a href="{% url 'student_my_payments' %}">My Payments</a>.</p>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if account and account.status == "finalized" and not pending_proof %}
+<script>
+(function () {
+    // Mirrors home/installments.py; the server re-checks everything before checkout.
+    const NET = Math.round(parseFloat("{{ net_amount|stringformat:'s' }}") * 100);
+    const TODAY = "{{ today|date:'Y-m-d' }}".split("-").map(Number);
+    const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const $ = (id) => document.getElementById(id);
+    const first = $("firstPayment"), monthly = $("monthlyAmount"), err = $("planError");
+    const minFirst = Math.floor((NET * 2 + 9) / 10);  // 20%, rounded up to the cent
+    const fmt = (c) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const cents = (v) => Math.round(parseFloat(v || "0") * 100);
+
+    function addMonths(n) {
+        const idx = TODAY[1] - 1 + n, y = TODAY[0] + Math.floor(idx / 12), m = idx % 12;
+        const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+        return MONTHS[m] + " " + Math.min(TODAY[2], last) + ", " + y;
+    }
+    function equalSplit(total, n) {
+        let base = Math.floor((2 * total + n) / (2 * n));
+        let last = total - base * (n - 1);
+        if (last <= 0) { base = Math.floor(total / n); last = total - base * (n - 1); }
+        return Array(n - 1).fill(base).concat([last]).filter((a) => a > 0);
+    }
+    function minMonthly(bal) { return Math.floor((bal + 23) / 24); }
+    function schedule(bal, months, m) {
+        if (bal <= 0) return [];
+        if (months !== 24) return equalSplit(bal, months);
+        m = Math.min(Math.max(m, minMonthly(bal)), bal);
+        const count = Math.ceil(bal / m);
+        return Array(count - 1).fill(m).concat([bal - m * (count - 1)]);
+    }
+    function selectedMonths() {
+        const r = document.querySelector('input[name="plan_months"]:checked');
+        return r ? parseInt(r.value, 10) : null;
+    }
+    function render() {
+        const f = cents(first.value), bal = NET - f;
+        err.textContent = "";
+        let ok = true;
+        if (f < minFirst) { err.textContent = "The first payment must be at least " + fmt(minFirst) + "."; ok = false; }
+        if (f > NET) { err.textContent = "The first payment cannot be more than " + fmt(NET) + "."; ok = false; }
+        $("planSection").style.display = bal > 0 ? "" : "none";
+        $("balanceLabel").textContent = fmt(Math.max(bal, 0));
+        const b = Math.max(bal, 0);
+        $("amt6").textContent = b ? fmt(equalSplit(b, 6)[0]) + "/mo" : "";
+        $("amt12").textContent = b ? fmt(equalSplit(b, 12)[0]) + "/mo" : "";
+        $("amt24").textContent = b ? "from " + fmt(minMonthly(b)) + "/mo" : "";
+        $("minMonthly").textContent = fmt(minMonthly(b));
+        document.querySelectorAll(".fp-plan").forEach((el) => el.classList.toggle("selected", el.querySelector("input").checked));
+        const months = selectedMonths();
+        $("monthlyBox").style.display = months === 24 ? "" : "none";
+        if (months === 24) {
+            monthly.min = (minMonthly(b) / 100).toFixed(2);
+            if (!monthly.value) monthly.value = (minMonthly(b) / 100).toFixed(2);
+            if (cents(monthly.value) < minMonthly(b)) { err.textContent = "The monthly amount must be at least " + fmt(minMonthly(b)) + "."; ok = false; }
+        }
+        if (b > 0 && !months) ok = false;
+
+        const rows = [`<tr><td>First payment</td><td>Today</td><td class="num">${fmt(Math.max(f, 0))}</td><td class="num">${fmt(b)}</td></tr>`];
+        let running = b, lastDate = "today";
+        if (ok && b > 0) {
+            schedule(b, months, cents(monthly.value)).forEach((amt, i) => {
+                running -= amt; lastDate = addMonths(i + 1);
+                rows.push(`<tr><td>${i + 1}</td><td>${lastDate}</td><td class="num">${fmt(amt)}</td><td class="num">${fmt(running)}</td></tr>`);
+            });
+        }
+        $("scheduleBody").innerHTML = rows.join("");
+        $("payoffLine").textContent = ok ? (b > 0 ? "Final payoff date: " + lastDate : "You are paying in full today.") : "";
+        $("submitBtn").disabled = !ok;
+    }
+    first.addEventListener("input", render);
+    monthly.addEventListener("input", render);
+    document.querySelectorAll('input[name="plan_months"]').forEach((r) => r.addEventListener("change", render));
+    $("payFull").addEventListener("click", (e) => { e.preventDefault(); first.value = (NET / 100).toFixed(2); render(); });
+    {% if plan_choice and plan_choice.status == "pending" %}
+    const prev = document.querySelector('input[name="plan_months"][value="{{ plan_choice.plan_months }}"]'); if (prev) prev.checked = true;
+    {% if plan_choice.monthly_amount %}monthly.value = "{{ plan_choice.monthly_amount|stringformat:'s' }}";{% endif %}
+    {% endif %}
+    render();
+})();
+</script>
+{% endif %}
+{% endblock %}

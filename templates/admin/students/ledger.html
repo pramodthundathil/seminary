@@ -1,0 +1,49 @@
+{% extends 'admin/index.html' %}
+{% block content %}
+<style>
+    .lgp { padding: 8px 0 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif; }
+    .lgp-crumbs { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:13px; color:#64748b; margin:0 0 14px; padding:0; list-style:none; }
+    .lgp-crumbs a { color:#64748b; text-decoration:none; font-weight:500; }
+    .lgp-crumbs a:hover { color:#0d9488; text-decoration:underline; }
+    .lgp-crumbs .sep { color:#cbd5e1; font-size:11px; }
+    .lgp-crumbs .current { color:#0f172a; font-weight:600; }
+    .lgp-head { background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:16px 20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:18px; }
+    .lgp-avatar { width:46px; height:46px; border-radius:50%; background:#e2e8f0; color:#334155; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:16px; flex:none; }
+    .lgp-head h1 { font-size:19px; font-weight:700; margin:0; color:#1B2845; }
+    .lgp-head .meta { color:#64748b; font-size:13px; margin-top:2px; }
+    .lgp-head .actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+    .lgp-btn { display:inline-flex; align-items:center; gap:7px; height:36px; padding:0 14px; border-radius:8px; font-size:13.5px; font-weight:600; white-space:nowrap; text-decoration:none;
+               background:#fff; color:#334155; border:1px solid #cbd5e1; transition:background .15s, border-color .15s; flex:none; }
+    .lgp-btn:hover { background:#f8fafc; border-color:#94a3b8; color:#0f172a; }
+</style>
+
+<div class="lgp">
+    <nav aria-label="Breadcrumb">
+        <ol class="lgp-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'student_list' %}">Students</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li><a href="{% url 'student_detail' student.id %}">{{ student.get_full_name }}</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Ledger &amp; Balance</li>
+        </ol>
+    </nav>
+
+    <div class="lgp-head">
+        <div class="lgp-avatar">{{ student.first_name|slice:":1"|upper }}{{ student.last_name|default:""|slice:":1"|upper }}</div>
+        <div>
+            <h1>Ledger &amp; Balance</h1>
+            <div class="meta">{{ student.get_full_name }}{% if student.student_id %} · {{ student.student_id }}{% endif %}{% if student.email %} · {{ student.email }}{% endif %}</div>
+        </div>
+        <div class="actions">
+            <a href="{% url 'admin_student_fee_plan' student.id %}" class="lgp-btn"><i class="fas fa-calendar-check"></i> Fee &amp; Installment Plan</a>
+            <a href="{% url 'student_detail' student.id %}" class="lgp-btn"><i class="fas fa-arrow-left"></i> Back to Student</a>
+        </div>
+    </div>
+
+    {% include 'admin/students/_ledger_section.html' %}
+</div>
+
+{% include 'admin/students/_ledger_scripts.html' %}
+{% endblock %}

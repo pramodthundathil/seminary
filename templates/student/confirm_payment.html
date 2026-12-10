@@ -1,297 +1,113 @@
 {% extends "student/index.html" %}
 
-{% block title %}Confirm Payment{% endblock %}
-{% block body_class %}{% endblock %}
+{% block title %}Checkout{% endblock %}
+{% block body_class %}no-right{% endblock %}
 
 {% block middle %}
-
 <style>
-    :root {
-        --primary: #00CED1;
-        --primary-dark: #1B2845;
-        --secondary: #64748B;
-        --success: #10B981;
-        --danger: #EF4444;
-        --border: #666666;
+    .co { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif; color:#0f172a; }
+    .co * { box-sizing:border-box; }
+    .co-back { display:inline-flex; align-items:center; gap:6px; font-size:14px; font-weight:600; color:#475569; text-decoration:none; margin-bottom:14px; }
+    .co-back:hover { color:#0d9488; }
+    .co-title { display:flex; align-items:center; gap:14px; margin-bottom:22px; }
+    .co-title .ic { width:46px; height:46px; border-radius:12px; background:linear-gradient(135deg,#00CED1,#0d9488); color:#fff; display:flex; align-items:center; justify-content:center; font-size:22px; flex:none; }
+    .co-title h1 { font-size:24px; font-weight:800; margin:0; color:#1B2845; }
+    .co-title p { margin:2px 0 0; color:#64748b; font-size:14px; }
 
-        --bg-gray: #F8FAFC;
-        --text-dark: #1E293B;
-        --text-light: #64748B;
-        --primary-cyan: #00CED1;
-        --light-cyan: #E0F7F7;
-        --dark-navy: #1B2845;
-        --purple-gradient-start: #A78BFA;
-        --purple-gradient-end: #C084FC;
-        --green-card: #90EE90;
-        --blue-button: #4169E1;
-        --text-gray: #666666;
-        --sidebar-width: 250px;
-        --gray-50: #f9fafb;
-        --gray-100: #f3f4f6;
-        --gray-200: #e5e7eb;
-        --gray-300: #d1d5db;
-        --gray-600: #4b5563;
-        --gray-700: #374151;
-        --gray-900: #111827;
-    }
+    .co-grid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px; align-items:start; }
+    @media (max-width: 992px) { .co-grid { grid-template-columns:1fr; } .co-summary { order:-1; position:static !important; } }
 
-    * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-    }
+    .co-summary { position:sticky; top:90px; background:#fff; border:1px solid #e2e8f0; border-radius:16px; box-shadow:0 4px 14px rgba(15,23,42,.06); overflow:hidden; }
+    .co-summary .top { background:linear-gradient(135deg,#1B2845 0%,#0f3b4c 100%); color:#fff; padding:20px 22px; }
+    .co-summary .top .lbl { font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; opacity:.75; }
+    .co-summary .top .amt { font-size:34px; font-weight:800; margin-top:4px; line-height:1.1; font-variant-numeric:tabular-nums; }
+    .co-summary .top .amt small { font-size:15px; font-weight:600; opacity:.8; margin-left:4px; }
+    .co-summary .top .desc { font-size:13px; opacity:.85; margin-top:8px; line-height:1.45; }
+    .co-summary dl { margin:0; padding:8px 22px 4px; }
+    .co-summary .row-s { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid #f1f5f9; font-size:14px; }
+    .co-summary .row-s:last-child { border-bottom:none; }
+    .co-summary dt { color:#64748b; font-weight:500; flex:none; }
+    .co-summary dd { margin:0; color:#0f172a; font-weight:600; text-align:right; word-break:break-word; min-width:0; }
+    .co-summary .foot { padding:14px 22px 20px; border-top:1px solid #e2e8f0; background:#f8fafc; }
+    .co-secure { display:flex; align-items:center; gap:10px; font-size:12.5px; color:#475569; }
+    .co-secure i { color:#059669; font-size:16px; }
+    .co-btn-back { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:42px; margin-top:12px; border:1px solid #cbd5e1; border-radius:10px; background:#fff; color:#334155; font-size:14px; font-weight:600; text-decoration:none; cursor:pointer; transition:background .15s, border-color .15s; }
+    .co-btn-back:hover { background:#f1f5f9; border-color:#94a3b8; color:#0f172a; }
 
-    .container-confirm {
-        max-width: 720px;
-        margin: 0 auto;
-        background: white;
-        border-radius: 8px;
-        overflow: hidden;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    }
-
-    .header-confirm {
-        background: linear-gradient(135deg, var(--success) 0%, #0d9488 100%);
-        padding: 18px 24px;
-        color: white;
-    }
-
-    .header-confirm h1 {
-        font-size: 18px;
-        font-weight: 600;
-        letter-spacing: 0.3px;
-    }
-
-    .content-confirm {
-        padding: 24px;
-    }
-
-    .detail-row {
-        display: grid;
-        grid-template-columns: 160px 1fr;
-        padding: 12px 0;
-        border-bottom: 1px solid var(--gray-200);
-        gap: 20px;
-    }
-
-    .detail-row:last-child {
-        border-bottom: none;
-    }
-
-    .detail-label {
-        font-size: 14px;
-        color: var(--text-light);
-        font-weight: 500;
-    }
-
-    .detail-value {
-        font-size: 14px;
-        color: var(--text-dark);
-        word-break: break-word;
-    }
-
-    .amount-row .detail-value {
-        font-weight: 600;
-        font-size: 15px;
-    }
-
-    /* Make right block move BELOW middle on mobile */
-    @media (max-width: 768px) {
-        .right-column {
-            width: 100% !important;
-            order: 3;
-            margin-top: 20px;
-        }
-
-        .detail-row {
-            grid-template-columns: 1fr;
-            gap: 4px;
-        }
-    }
+    .co-methods-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+    .co-methods-head h2 { font-size:17px; font-weight:700; margin:0; color:#1B2845; }
+    .co-methods-head span { font-size:13px; color:#64748b; }
+    .co-paypal-box { min-height:52px; }
 </style>
 
-<div class="container-confirm">
-    <div class="exam-header">
-        <div class="exam-header-content">
-            <div class="exam-header-icon"><i class="bi bi-credit-card-2-front"></i></div>
-            <div class="exam-header-text">
-                <h2>Confirm Payment</h2>
-                <p>Verify your tuition payment transaction details.</p>
-            </div>
+<div class="co">
+    <a href="{% url 'student_my_payments' %}" class="co-back"><i class="bi bi-arrow-left"></i> Back to My Payments</a>
+
+    <div class="co-title">
+        <div class="ic"><i class="bi bi-shield-lock"></i></div>
+        <div>
+            <h1>Secure Checkout</h1>
+            <p>Review your payment and choose how you would like to pay.</p>
         </div>
     </div>
 
-    <div class="content-confirm">
+    <div class="co-grid">
+        <div class="co-methods">
+            <div class="co-methods-head">
+                <h2>Choose a payment method</h2>
+                <span>Pick one of the two options below</span>
+            </div>
 
-        <div class="detail-row">
-            <div class="detail-label">Payer Name</div>
-            <div class="detail-value">{{ payment.name }}</div>
+            <!-- Option 1: PayPal (instant) -->
+            <section class="tts-pay-section tts-pay-instant" aria-label="Pay instantly with PayPal or card">
+                {% include 'partials/_instant_pay_header.html' %}
+                <div id="paypal-button-wrapper" class="co-paypal-box">
+                    {% if paypal_configured %}
+                    <div id="paypal-button-container"></div>
+                    <div id="paypalFallbackBanner" class="alert alert-warning mt-2 small d-none" role="alert">
+                        Unable to load PayPal. Please refresh the page, check your connection, or pay by QR code / pay link below.
+                    </div>
+                    {% else %}
+                    <div class="alert alert-warning small mb-0" role="alert">
+                        Online PayPal checkout is currently unavailable. You can pay by QR code / pay link (Zelle, Apple Pay, Venmo) below or contact admissions.
+                    </div>
+                    {% endif %}
+                </div>
+            </section>
+
+            {% url 'confirm_payment_zelle' as confirm_zelle_url %}
+            {% include 'partials/_zelle_payment_box.html' with zelle_form_action=confirm_zelle_url zelle_amount_display=payment.amount|floatformat:2 zelle_existing_screenshot_url=payment_record.get_zelle_screenshot_url zelle_amount_id='zelleConfirmAmount' zelle_form_id='zelleConfirmForm' zelle_file_input_id='zelleConfirmScreenshot' zelle_ref_input_id='zelleConfirmRef' %}
         </div>
 
-        <div class="detail-row">
-            <div class="detail-label">Email Address</div>
-            <div class="detail-value">{{ payment.email }}</div>
-        </div>
-
-        <div class="detail-row">
-            <div class="detail-label">Phone Number</div>
-            <div class="detail-value">{{ payment.phone }}</div>
-        </div>
-
-        <div class="detail-row">
-            <div class="detail-label">Student</div>
-            <div class="detail-value">{{ payment.student_name }}</div>
-        </div>
-
-        <div class="detail-row amount-row">
-            <div class="detail-label">Amount</div>
-            <div class="detail-value">{{ payment.amount }} USD</div>
-        </div>
-
-        <div class="detail-row">
-            <div class="detail-label">Message</div>
-            <div class="detail-value">{{ payment.message }}</div>
-        </div>
-
-
+        <aside class="co-summary" aria-label="Payment summary">
+            <div class="top">
+                <div class="lbl">Amount due</div>
+                <div class="amt">${{ payment.amount|floatformat:2 }}<small>USD</small></div>
+                {% if payment.message %}<div class="desc">{{ payment.message }}</div>{% endif %}
+            </div>
+            <dl>
+                <div class="row-s"><dt>Student</dt><dd>{{ payment.student_name|default:payment.name }}</dd></div>
+                <div class="row-s"><dt>Payer</dt><dd>{{ payment.name }}</dd></div>
+                {% if payment.email %}<div class="row-s"><dt>Email</dt><dd>{{ payment.email }}</dd></div>{% endif %}
+                {% if payment.phone %}<div class="row-s"><dt>Phone</dt><dd>{{ payment.phone }}</dd></div>{% endif %}
+                {% if payment_record %}<div class="row-s"><dt>Reference</dt><dd>#{{ payment_record.id }}</dd></div>{% endif %}
+            </dl>
+            <div class="foot">
+                <div class="co-secure"><i class="bi bi-lock-fill"></i><span>Payments are encrypted and processed securely. A receipt is emailed once your payment is confirmed.</span></div>
+                <button type="button" class="co-btn-back" onclick="goBack()"><i class="bi bi-arrow-left"></i> Back to My Payments</button>
+            </div>
+        </aside>
     </div>
 </div>
 
 <!-- Loading Overlay -->
-<div id="loadingOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(27, 40, 69, 0.85); z-index: 9999; justify-content: center; align-items: center; flex-direction: column; backdrop-filter: blur(4px); transition: all 0.3s ease;">
+<div id="loadingOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(27, 40, 69, 0.85); z-index: 9999; justify-content: center; align-items: center; flex-direction: column; backdrop-filter: blur(4px);">
     <style>
-        .spinner {
-            width: 50px;
-            height: 50px;
-            border: 5px solid rgba(255, 255, 255, 0.1);
-            border-top: 5px solid #00CED1;
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-            box-shadow: 0 0 15px rgba(0, 206, 209, 0.5);
-        }
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
+        .spinner { width: 50px; height: 50px; border: 5px solid rgba(255, 255, 255, 0.1); border-top: 5px solid #00CED1; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     </style>
     <div class="spinner"></div>
-    <p style="margin-top: 20px; font-family: inherit; font-size: 16px; color: white; font-weight: 500; letter-spacing: 0.5px;">Processing payment, please wait...</p>
-</div>
-
-{% endblock %}
-
-
-
-{% block right %}
-
-<style>
-    .payment-card {
-        background: white;
-        padding: 24px;
-        border: 1px solid var(--gray-200);
-        border-radius: 12px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
-    }
-
-    .payment-info-title {
-        font-size: 15px;
-        font-weight: 700;
-        color: var(--text-dark);
-        margin-bottom: 6px;
-    }
-
-    .payment-info-text {
-        font-size: 13px;
-        color: var(--text-light);
-        margin-bottom: 18px;
-    }
-
-    .btn-direct-pay {
-        width: 100%;
-        padding: 14px 20px;
-        background: linear-gradient(135deg, #10B981 0%, #059669 100%);
-        color: white;
-        font-size: 15px;
-        font-weight: 700;
-        border: none;
-        border-radius: 8px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
-        transition: transform 0.15s ease, box-shadow 0.15s ease;
-    }
-
-    .btn-direct-pay:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 6px 16px rgba(16, 185, 129, 0.35);
-        color: white;
-    }
-
-    .btn-secondary {
-        width: 100%;
-        padding: 10px 16px;
-        background: white;
-        border: 1px solid var(--gray-300);
-        border-radius: 6px;
-        font-size: 13px;
-        color: var(--text-dark);
-        cursor: pointer;
-        margin-top: 10px;
-    }
-
-    .security-note {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        background: var(--light-cyan);
-        padding: 10px;
-        border-radius: 6px;
-        margin-top: 16px;
-        font-size: 12px;
-        color: var(--dark-navy);
-        font-weight: 500;
-    }
-</style>
-
-<div class="payment-card">
-
-    <div class="payment-info-title">Complete Payment &mdash; ${{ payment.amount|floatformat:2 }} USD</div>
-    <div class="payment-info-text">
-        Choose one of the two options below.
-    </div>
-
-    <!-- Option 1: PayPal (instant) -->
-    <section class="tts-pay-section tts-pay-instant" aria-label="Pay instantly with PayPal or card">
-    {% include 'partials/_instant_pay_header.html' %}
-    <div id="paypal-button-wrapper" style="min-height: 50px;">
-        {% if paypal_configured %}
-        <div id="paypal-button-container"></div>
-        <div id="paypalFallbackBanner" class="alert alert-warning mt-2 small d-none" role="alert">
-            Unable to load PayPal SDK. Please refresh the page, check your connection, or pay by QR code / pay link below.
-        </div>
-        {% else %}
-        <div class="alert alert-warning small mb-0" role="alert">
-            Online PayPal checkout is currently unavailable. You can pay by QR code / pay link (Zelle, Apple Pay, Venmo) below or contact admissions.
-        </div>
-        {% endif %}
-    </div>
-    </section>
-
-    {% url 'confirm_payment_zelle' as confirm_zelle_url %}
-    {% include 'partials/_zelle_payment_box.html' with zelle_form_action=confirm_zelle_url zelle_amount_display=payment.amount|floatformat:2 zelle_existing_screenshot_url=payment_record.get_zelle_screenshot_url zelle_amount_id='zelleConfirmAmount' zelle_form_id='zelleConfirmForm' zelle_file_input_id='zelleConfirmScreenshot' zelle_ref_input_id='zelleConfirmRef' %}
-
-    <button class="btn-secondary" onclick="goBack()">
-        ⬅ Back to My Payments
-    </button>
-
-    <div class="security-note">
-        🔒 Secured with 256-bit SSL Encryption
-    </div>
-
+    <p style="margin-top: 20px; font-size: 16px; color: white; font-weight: 500;">Processing payment, please wait...</p>
 </div>
 
 {% if paypal_configured %}

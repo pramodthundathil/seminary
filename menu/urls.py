@@ -1,5 +1,6 @@
 from django.urls import path, include
 from . import views
+from . import fee_plan_views
 
 
 
@@ -114,6 +115,7 @@ urlpatterns = [
     
     # Student Detail & Actions
     path('students/view/<int:student_id>/', views.student_detail, name='student_detail'),
+    path('students/view/<int:student_id>/ledger/', views.student_ledger, name='student_ledger'),
     path('students/view/<int:student_id>/score-card/', views.admin_student_score_card, name='admin_student_score_card'),
     path('students/view/<int:student_id>/add-fee/', views.admin_add_student_fee, name='admin_add_student_fee'),
     path('students/view/<int:student_id>/upload-certificates/', views.admin_upload_student_certificates, name='admin_upload_student_certificates'),
@@ -125,6 +127,8 @@ urlpatterns = [
     path('students/update/<int:student_id>/', views.student_update, name='student_update'),
     path('admin/students/delete/<int:student_id>/', views.student_delete, name='student_delete'),
     path('students/manual-mark-paid/<int:student_id>/', views.manual_mark_paid, name='manual_mark_paid'),
+    path('students/<int:student_id>/fee-plan/', fee_plan_views.admin_student_fee_plan, name='admin_student_fee_plan'),
+    path('fee-plans/', fee_plan_views.admin_fee_plan_list, name='admin_fee_plan_list'),
     path('payments/manual-mark-paid/<int:payment_id>/', views.manual_mark_payment_paid, name='manual_mark_payment_paid'),
     path('students/manual-apply-discount/<int:student_id>/', views.manual_apply_discount, name='manual_apply_discount'),
     path('students/manual-revert-discount/<int:student_id>/<int:payment_id>/', views.manual_revert_discount, name='manual_revert_discount'),

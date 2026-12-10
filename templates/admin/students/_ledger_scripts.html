@@ -1,0 +1,84 @@
+<script>
+    function toggleAddFeeMode() {
+        const selectedMode = document.querySelector('input[name="add_mode"]:checked')?.value || 'new';
+        const group = document.getElementById('existingPaymentSelectGroup');
+        const select = document.getElementById('targetPaymentSelect');
+        if (!group || !select) return;
+        if (selectedMode === 'existing') {
+            group.classList.remove('d-none');
+            select.required = true;
+        } else {
+            group.classList.add('d-none');
+            select.required = false;
+            select.value = '';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const selectAll = document.getElementById('selectAllDiscountItems');
+        const itemBoxes = document.querySelectorAll('.discount-item-checkbox');
+        if (selectAll && itemBoxes.length) {
+            selectAll.addEventListener('change', function() {
+                itemBoxes.forEach(cb => { cb.checked = selectAll.checked; });
+            });
+            itemBoxes.forEach(cb => {
+                cb.addEventListener('change', function() {
+                    selectAll.checked = Array.from(itemBoxes).every(box => box.checked);
+                });
+            });
+        }
+
+        const discAmt = document.getElementById('discountAmountInput');
+        const discPct = document.getElementById('discountPercentInput');
+        if (discAmt && discPct) {
+            discAmt.addEventListener('input', function() {
+                if (this.value) discPct.value = '';
+            });
+            discPct.addEventListener('input', function() {
+                if (this.value) discAmt.value = '';
+            });
+        }
+
+        const discountForm = document.getElementById('applyDiscountForm');
+        if (discountForm) {
+            discountForm.addEventListener('submit', function(e) {
+                const anyChecked = Array.from(document.querySelectorAll('.discount-item-checkbox')).some(cb => cb.checked);
+                if (!anyChecked) {
+                    e.preventDefault();
+                    alert('Please select at least one outstanding payment item.');
+                    return;
+                }
+                const amtVal = discAmt ? parseFloat(discAmt.value) : 0;
+                const pctVal = discPct ? parseFloat(discPct.value) : 0;
+                if (!(amtVal > 0) && !(pctVal > 0)) {
+                    e.preventDefault();
+                    alert('Please enter either a Discount Value ($) or a Discount (%).');
+                }
+            });
+        }
+
+        const selectAllOffline = document.getElementById('selectAllOfflineItems');
+        const offlineBoxes = document.querySelectorAll('.offline-item-checkbox');
+        if (selectAllOffline && offlineBoxes.length) {
+            selectAllOffline.addEventListener('change', function() {
+                offlineBoxes.forEach(cb => { cb.checked = selectAllOffline.checked; });
+            });
+            offlineBoxes.forEach(cb => {
+                cb.addEventListener('change', function() {
+                    selectAllOffline.checked = Array.from(offlineBoxes).every(box => box.checked);
+                });
+            });
+        }
+
+        const offlineForm = document.getElementById('offlinePaymentForm');
+        if (offlineForm && offlineBoxes.length) {
+            offlineForm.addEventListener('submit', function(e) {
+                const anyChecked = Array.from(offlineBoxes).some(cb => cb.checked);
+                if (!anyChecked) {
+                    e.preventDefault();
+                    alert('Please select at least one payment item to mark as paid.');
+                }
+            });
+        }
+    });
+</script>

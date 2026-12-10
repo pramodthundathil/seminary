@@ -1,0 +1,337 @@
+<style>
+    /* Ledger page: neutral palette; colour only where it carries meaning (paid, due, pending). */
+    .lg { --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --soft:#f8fafc; --teal:#0d9488; --teal-2:#0f766e;
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif; color:var(--ink); }
+    .lg * { box-sizing:border-box; }
+    .lg h3.lg-h { font-size:15px; font-weight:700; color:#1B2845; margin:0; display:flex; align-items:center; gap:8px; }
+    .lg h3.lg-h i { color:var(--muted); font-size:14px; }
+
+    /* KPI cards */
+    .lg-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:14px; margin-bottom:22px; }
+    .lg-kpi { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+    .lg-kpi .l { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); display:flex; align-items:center; gap:6px; }
+    .lg-kpi .v { font-size:22px; font-weight:800; margin-top:4px; font-variant-numeric:tabular-nums; line-height:1.2; }
+    .lg-kpi .s { font-size:12px; color:var(--muted); margin-top:4px; line-height:1.5; }
+    .lg-kpi .v.good { color:#047857; } .lg-kpi .v.bad { color:#b91c1c; }
+    .lg-bar { height:6px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-top:8px; }
+    .lg-bar > div { height:100%; background:var(--teal); }
+
+    /* panels */
+    .lg-panel { background:#fff; border:1px solid var(--line); border-radius:12px; margin-bottom:22px; overflow:hidden; }
+    .lg-panel-h { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line); }
+    .lg-panel-h .hint { font-size:12px; color:var(--muted); }
+
+    .lg-notice { display:flex; flex-direction:column; gap:8px; padding:14px 18px; background:#fffbeb; border:1px solid #fde68a; border-radius:12px; margin-bottom:22px; font-size:13px; color:#78350f; }
+    .lg-notice .row-n { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:#fff; border:1px solid #fde68a; border-radius:8px; padding:8px 12px; }
+
+    /* table */
+    .lg-table { width:100%; border-collapse:collapse; font-size:13.5px; }
+    .lg-table th { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); background:var(--soft); padding:10px 14px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+    .lg-table td { padding:12px 14px; border-bottom:1px solid #f1f5f9; vertical-align:top; }
+    .lg-table tr:last-child td { border-bottom:none; }
+    .lg-table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:700; }
+    .lg-table .cat { font-weight:600; }
+    .lg-table .msg { display:block; font-size:12px; color:var(--muted); margin-top:2px; max-width:420px; }
+    .lg-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:11.5px; color:#475569; background:#f1f5f9; border-radius:5px; padding:2px 6px; white-space:nowrap; }
+    .lg-date { font-size:12.5px; color:#475569; white-space:nowrap; }
+    .lg-method { font-size:12.5px; color:#334155; white-space:nowrap; }
+    .lg-method .ref { display:block; font-size:11.5px; color:var(--muted); white-space:normal; }
+    .lg-link { font-size:12px; font-weight:600; color:var(--teal); text-decoration:none; white-space:nowrap; }
+    .lg-link:hover { color:var(--teal-2); text-decoration:underline; }
+
+    .lg-chip { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+    .lg-chip::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .lg-chip.paid { background:#ecfdf5; color:#047857; }
+    .lg-chip.unpaid { background:#fff7ed; color:#c2410c; }
+    .lg-chip.pending { background:#eff6ff; color:#1d4ed8; }
+    .lg-chip.plan { background:#f1f5f9; color:#475569; }
+
+    .lg-actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+    .lg-actions form { margin:0; }
+
+    /* buttons (own classes: the admin theme's .btn rules stretch small buttons) */
+    .lg-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:36px; padding:0 14px; border-radius:8px; font-size:13.5px; font-weight:600;
+              line-height:1; white-space:nowrap; cursor:pointer; text-decoration:none; border:1px solid transparent; transition:background .15s, border-color .15s, color .15s; flex:none; width:auto; }
+    .lg-btn-primary { background:var(--teal); color:#fff; } .lg-btn-primary:hover { background:var(--teal-2); color:#fff; }
+    .lg-btn-outline { background:#fff; color:#334155; border-color:#cbd5e1; } .lg-btn-outline:hover { background:var(--soft); border-color:#94a3b8; color:var(--ink); }
+    .lg-btn-xs { height:28px; padding:0 10px; font-size:12px; border-radius:6px; }
+    .lg-btn-danger-ghost { background:transparent; color:#b91c1c; border-color:transparent; } .lg-btn-danger-ghost:hover { background:#fef2f2; color:#991b1b; }
+    .lg-btn-block { width:100%; height:40px; }
+
+    /* action cards */
+    .lg-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:18px; align-items:start; }
+    .lg-card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; }
+    .lg-card p.desc { font-size:13px; color:var(--muted); margin:6px 0 14px; line-height:1.5; }
+    .lg-field { margin-bottom:12px; }
+    .lg-field > label, .lg-field .lbl { display:block; font-size:12px; font-weight:600; color:#334155; margin-bottom:6px; }
+    .lg-field .req { color:#b91c1c; }
+    .lg-input, .lg-select { width:100%; height:38px; padding:0 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:13.5px; background:#fff; color:var(--ink); }
+    .lg-input:focus, .lg-select:focus { outline:none; border-color:var(--teal); box-shadow:0 0 0 3px rgba(13,148,136,.15); }
+    .lg-two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .lg-picks { border:1px solid var(--line); border-radius:8px; max-height:180px; overflow:auto; }
+    .lg-pick { display:flex; align-items:center; gap:10px; padding:9px 12px; border-bottom:1px solid #f1f5f9; cursor:pointer; margin:0; font-size:13px; }
+    .lg-pick:last-child { border-bottom:none; }
+    .lg-pick:hover { background:var(--soft); }
+    .lg-pick input { width:15px; height:15px; accent-color:var(--teal); flex:none; margin:0; }
+    .lg-pick .t { font-weight:600; line-height:1.35; }
+    .lg-pick .c { display:block; font-size:11.5px; color:var(--muted); font-weight:400; }
+    .lg-pick .a { margin-left:auto; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .lg-selall { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); font-weight:500; margin:0; cursor:pointer; }
+    .lg-selall input { accent-color:var(--teal); margin:0; }
+    .lg-radio { display:flex; align-items:flex-start; gap:8px; font-size:13px; padding:6px 0; margin:0; cursor:pointer; }
+    .lg-radio input { margin-top:3px; accent-color:var(--teal); }
+    .lg-empty { font-size:13px; color:var(--muted); background:var(--soft); border:1px dashed var(--line); border-radius:8px; padding:14px; text-align:center; }
+</style>
+
+<div class="lg">
+    <!-- Summary -->
+    <div class="lg-kpis">
+        <div class="lg-kpi">
+            <div class="l">Total fees</div>
+            <div class="v">${{ total_fee_expected|floatformat:2 }}</div>
+            <div class="s">
+                {% if course_fee > 0 %}Program ${{ course_fee|floatformat:2 }} · {% endif %}{% if subject_fees_total > 0 %}Subjects ${{ subject_fees_total|floatformat:2 }} · {% endif %}{% if retest_fees_total > 0 %}Retests ${{ retest_fees_total|floatformat:2 }} · {% endif %}{% if admin_fees_total > 0 %}Admin ${{ admin_fees_total|floatformat:2 }} · {% endif %}{% if other_fees_total > 0 %}Other ${{ other_fees_total|floatformat:2 }} · {% endif %}{% if installment_plan_total > 0 %}Installment plan ${{ installment_plan_total|floatformat:2 }}{% endif %}
+            </div>
+        </div>
+        <div class="lg-kpi">
+            <div class="l">Discounts</div>
+            <div class="v">${{ discount|floatformat:2 }}</div>
+            <div class="s">{% if discount > 0 %}Scholarships and fee overrides{% else %}No discounts applied{% endif %}</div>
+        </div>
+        <div class="lg-kpi">
+            <div class="l">Collected</div>
+            <div class="v good">${{ total_paid|floatformat:2 }}</div>
+            {% if total_fee_expected > 0 %}
+            <div class="lg-bar"><div style="width: {% widthratio total_paid total_fee_expected 100 %}%"></div></div>
+            <div class="s">{% widthratio total_paid total_fee_expected 100 %}% of total fees</div>
+            {% else %}<div class="s">No fees registered</div>{% endif %}
+        </div>
+        <div class="lg-kpi">
+            <div class="l">Outstanding balance</div>
+            <div class="v {% if balance_due > 0 %}bad{% else %}good{% endif %}">${{ balance_due|floatformat:2 }}</div>
+            <div class="s">{% if balance_due > 0 %}Awaiting payment{% else %}Account fully paid{% endif %}</div>
+        </div>
+    </div>
+
+    {% if pending_zelle_payments %}
+    <div class="lg-notice" role="alert">
+        <strong><i class="fas fa-hourglass-half me-1"></i> {{ pending_zelle_payments|length }} payment screenshot{{ pending_zelle_payments|length|pluralize }} awaiting verification</strong>
+        {% for zp in pending_zelle_payments %}
+        <div class="row-n">
+            <span>#{{ zp.id }} · {{ zp.payment_method_label }} · <strong>${{ zp.amount|floatformat:2 }}</strong>{% if zp.zelle_reference %} · Ref {{ zp.zelle_reference }}{% endif %}{% if zp.zelle_submitted_at %} · {{ zp.zelle_submitted_at|date:"M d, Y H:i" }}{% endif %}</span>
+            <a href="{{ zp.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="lg-btn lg-btn-outline lg-btn-xs"><i class="fas fa-image"></i> View {{ zp.payment_method_label }} Screenshot</a>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Transactions -->
+    <div class="lg-panel">
+        <div class="lg-panel-h">
+            <h3 class="lg-h"><i class="fas fa-receipt"></i> Transactions</h3>
+            <span class="hint">{{ payments|length }} record{{ payments|length|pluralize }}</span>
+        </div>
+        {% if payments %}
+        <div class="table-responsive">
+            <table class="lg-table">
+                <thead>
+                    <tr><th>Date</th><th>Reference</th><th>Description</th><th>Method</th><th class="num">Amount</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                    {% for p in payments %}
+                    <tr>
+                        <td><span class="lg-date">{{ p.created_at|date:"M d, Y" }}<br>{{ p.created_at|date:"g:i A" }}</span></td>
+                        <td><span class="lg-code">{{ p.code|default:"N/A" }}</span></td>
+                        <td>
+                            <span class="cat">
+                                {% if p.code == "FEE_PLAN" %}Installment plan payment
+                                {% elif p.subjects_id %}Subject tuition: {{ p.subjects_id.subject_name }}
+                                {% elif p.code and "RETEST" in p.code %}Retest exam fee
+                                {% elif p.code == "ADMIN_FEE" %}Additional fee
+                                {% elif p.code == "STUDENT_PAY" %}Online / direct payment
+                                {% else %}Program registration fee{% endif %}
+                            </span>
+                            {% if p.message %}<span class="msg">{{ p.message }}</span>{% endif %}
+                            {% if p.name %}<span class="msg">Payer: {{ p.name }}</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if p.uses_manual_proof %}
+                                <span class="lg-method">{{ p.payment_method_label }}
+                                    {% if p.zelle_reference %}<span class="ref">Ref {{ p.zelle_reference }}</span>{% endif %}
+                                </span>
+                                {% if p.get_zelle_screenshot_url %}<a href="{{ p.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="lg-link"><i class="fas fa-image"></i> Screenshot</a>{% endif %}
+                            {% elif p.payment_method == "paypal" or "Paid via PayPal" in p.message|default:"" %}
+                                <span class="lg-method"><i class="fab fa-paypal"></i> PayPal</span>
+                            {% else %}
+                                <span class="lg-method" style="color:#94a3b8">{{ p.payment_method_label }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="num">${{ p.amount|floatformat:2 }}</td>
+                        <td>
+                            {% if p.id in covered_payment_ids %}
+                                <span class="lg-chip plan">In installment plan</span>
+                                <div class="lg-actions"><a href="{% url 'admin_student_fee_plan' student.id %}" class="lg-link">View plan</a></div>
+                            {% elif p.is_paid %}
+                                <span class="lg-chip paid">Paid</span>
+                            {% else %}
+                                {% if p.is_proof_pending %}<span class="lg-chip pending">{{ p.payment_method_label }} Verification Pending</span>
+                                {% else %}<span class="lg-chip unpaid">Unpaid</span>{% endif %}
+                                <div class="lg-actions">
+                                    <form action="{% url 'manual_mark_payment_paid' p.id %}" method="POST" onsubmit="return confirm('Mark this transaction of ${{ p.amount|floatformat:2 }} as paid?')">
+                                        {% csrf_token %}
+                                        <button type="submit" class="lg-btn lg-btn-outline lg-btn-xs"><i class="fas fa-check"></i> Mark paid</button>
+                                    </form>
+                                    {% if p.message and "Discount applied:" in p.message %}
+                                    <form action="{% url 'manual_revert_discount' student.id p.id %}" method="POST" onsubmit="return confirm('Revert the discount applied to this payment item and restore its original amount?')">
+                                        {% csrf_token %}
+                                        <button type="submit" class="lg-btn lg-btn-outline lg-btn-xs"><i class="fas fa-undo"></i> Revert discount</button>
+                                    </form>
+                                    {% endif %}
+                                    <form action="{% url 'manual_delete_payment' student.id p.id %}" method="POST" onsubmit="return confirm('Delete this unpaid transaction (${{ p.amount|floatformat:2 }})? Only unpaid amounts can be deleted.')">
+                                        {% csrf_token %}
+                                        <button type="submit" class="lg-btn lg-btn-danger-ghost lg-btn-xs" title="Delete"><i class="fas fa-trash-alt"></i> Delete</button>
+                                    </form>
+                                </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="lg-empty" style="margin:18px;"><i class="fas fa-receipt me-1"></i> No payments have been logged for this student.</div>
+        {% endif %}
+    </div>
+
+    <!-- Manual adjustments -->
+    <div class="lg-panel-h" style="padding:0 0 12px; border:none;">
+        <h3 class="lg-h"><i class="fas fa-sliders-h"></i> Manual adjustments</h3>
+    </div>
+    <div class="lg-cards">
+        <!-- Log offline payment -->
+        <div class="lg-card">
+            <h3 class="lg-h"><i class="fas fa-check-circle"></i> Log offline payment</h3>
+            <p class="desc">For payments made outside the PayPal checkout: Zelle, Apple Pay, Venmo, pay link, cash, check or bank transfer.</p>
+            {% if outstanding_items or not student.is_paid %}
+            <form action="{% url 'manual_mark_paid' student.id %}" method="POST" id="offlinePaymentForm" onsubmit="return confirm('Mark the selected payment item(s) as paid?')">
+                {% csrf_token %}
+                {% if outstanding_items %}
+                <div class="lg-field">
+                    <div class="d-flex justify-content-between align-items-center" style="margin-bottom:6px;">
+                        <span class="lbl" style="margin:0">Payment items <span class="req">*</span></span>
+                        {% if outstanding_items|length > 1 %}<label class="lg-selall"><input type="checkbox" id="selectAllOfflineItems"> Select all</label>{% endif %}
+                    </div>
+                    <div class="lg-picks">
+                        {% for item in outstanding_items %}
+                        <label class="lg-pick">
+                            <input type="checkbox" name="payment_items" value="{{ item.key }}" class="offline-item-checkbox" {% if outstanding_items|length == 1 %}checked{% endif %}>
+                            <span class="t">{{ item.label }}<span class="c">{{ item.category }}</span></span>
+                            <span class="a">${{ item.amount|floatformat:2 }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+                <div class="lg-field">
+                    <label for="offlinePaymentMethod">Payment method <span class="req">*</span></label>
+                    <select name="payment_method" id="offlinePaymentMethod" class="lg-select" required>
+                        <option value="" selected disabled>Select how the payment was made</option>
+                        {% for value, label in offline_method_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="lg-field">
+                    <label for="offlineNote">Reference / note <span class="req">*</span></label>
+                    <input id="offlineNote" type="text" name="payment_note" class="lg-input" placeholder="e.g. Zelle conf #, Check #104" required>
+                </div>
+                <button type="submit" class="lg-btn lg-btn-primary lg-btn-block"><i class="fas fa-check-double"></i> {% if outstanding_items %}Mark Selected Paid{% else %}Mark Registration Paid{% endif %}</button>
+            </form>
+            {% else %}
+            <div class="lg-empty"><i class="fas fa-check-double me-1"></i> Student is fully paid up.</div>
+            {% endif %}
+        </div>
+
+        <!-- Discount -->
+        <div class="lg-card">
+            <h3 class="lg-h"><i class="fas fa-percentage"></i> Apply discount</h3>
+            <p class="desc">Reduce one or more unpaid items by an amount or a percentage. Installment plan discounts are set on the plan page.</p>
+            {% if adjustable_items %}
+            <form action="{% url 'manual_apply_discount' student.id %}" method="POST" id="applyDiscountForm">
+                {% csrf_token %}
+                <div class="lg-field">
+                    <div class="d-flex justify-content-between align-items-center" style="margin-bottom:6px;">
+                        <span class="lbl" style="margin:0">Unpaid items <span class="req">*</span></span>
+                        {% if adjustable_items|length > 1 %}<label class="lg-selall"><input type="checkbox" id="selectAllDiscountItems"> Select all</label>{% endif %}
+                    </div>
+                    <div class="lg-picks">
+                        {% for item in adjustable_items %}
+                        <label class="lg-pick">
+                            <input type="checkbox" name="payment_items" value="{{ item.key }}" class="discount-item-checkbox" {% if adjustable_items|length == 1 %}checked{% endif %}>
+                            <span class="t">{{ item.label }}<span class="c">{{ item.category }}</span></span>
+                            <span class="a">${{ item.amount|floatformat:2 }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="lg-field">
+                    <label for="discReason">Reason <span class="req">*</span></label>
+                    <input id="discReason" type="text" name="discount_reason" class="lg-input" placeholder="e.g. Merit scholarship, Financial aid" required>
+                </div>
+                <div class="lg-two lg-field">
+                    <div><label for="discountAmountInput" class="lbl">Amount ($)</label><input type="number" name="discount_amount" id="discountAmountInput" step="0.01" min="0.01" class="lg-input" placeholder="50.00"></div>
+                    <div><label for="discountPercentInput" class="lbl">Or percent (%)</label><input type="number" name="discount_percent" id="discountPercentInput" step="0.01" min="0.01" max="100" class="lg-input" placeholder="10"></div>
+                </div>
+                <button type="submit" class="lg-btn lg-btn-primary lg-btn-block"><i class="fas fa-tag"></i> Apply Discount</button>
+            </form>
+            {% else %}
+            <div class="lg-empty">No unpaid items to discount.</div>
+            {% endif %}
+
+            {% if discounted_items %}
+            <div class="lg-field" style="margin-top:16px;">
+                <span class="lbl">Active discounts</span>
+                <div class="lg-picks">
+                    {% for d_item in discounted_items %}
+                    <div class="lg-pick" style="cursor:default">
+                        <span class="t">{{ d_item.label }}<span class="c">${{ d_item.current_amount|floatformat:2 }} payable · was ${{ d_item.original_amount|floatformat:2 }} (−${{ d_item.discount_amount|floatformat:2 }})</span></span>
+                        <form action="{% url 'manual_revert_discount' student.id d_item.payment_id %}" method="POST" style="margin-left:auto" onsubmit="return confirm('Revert the ${{ d_item.discount_amount|floatformat:2 }} discount on {{ d_item.label|escapejs }}?')">
+                            {% csrf_token %}
+                            <button type="submit" class="lg-btn lg-btn-outline lg-btn-xs"><i class="fas fa-undo"></i> Revert</button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Add payable amount -->
+        <div class="lg-card">
+            <h3 class="lg-h"><i class="fas fa-plus-circle"></i> Add payable amount</h3>
+            <p class="desc">Charge an extra fee, either as a new item or added onto an existing unpaid item.</p>
+            <form action="{% url 'admin_add_student_fee' student.id %}" method="POST" id="addFeeForm">
+                {% csrf_token %}
+                <div class="lg-field">
+                    <label class="lg-radio"><input type="radio" name="add_mode" value="new" checked onchange="toggleAddFeeMode()"> <span><strong>New item</strong> — adds a row to the transactions</span></label>
+                    <label class="lg-radio {% if not adjustable_items %}text-muted{% endif %}"><input type="radio" name="add_mode" value="existing" {% if not adjustable_items %}disabled{% endif %} onchange="toggleAddFeeMode()"> <span><strong>Existing unpaid item</strong>{% if not adjustable_items %} — none pending{% endif %}</span></label>
+                </div>
+                <div class="lg-field d-none" id="existingPaymentSelectGroup">
+                    <label for="targetPaymentSelect">Unpaid item <span class="req">*</span></label>
+                    <select name="target_payment_id" id="targetPaymentSelect" class="lg-select">
+                        <option value="">Choose an unpaid item</option>
+                        {% for item in adjustable_items %}<option value="{{ item.key }}">{{ item.label }} (${{ item.amount|floatformat:2 }})</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="lg-field">
+                    <label for="addAmount">Amount ($) <span class="req">*</span></label>
+                    <input id="addAmount" type="number" name="amount" step="0.01" min="0.01" class="lg-input" placeholder="50.00" required>
+                </div>
+                <div class="lg-field">
+                    <label for="addReason">Reason <span class="req">*</span></label>
+                    <input id="addReason" type="text" name="reason" class="lg-input" placeholder="e.g. Late fee, Graduation fee" required>
+                </div>
+                <button type="submit" class="lg-btn lg-btn-primary lg-btn-block"><i class="fas fa-plus"></i> Add Amount</button>
+            </form>
+        </div>
+    </div>
+</div>
