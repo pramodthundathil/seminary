@@ -602,8 +602,8 @@ class RegistrationCheckoutPlanTests(TestCase):
 
         self.client.force_login(self.admin)
         resp = self.client.get(reverse("student_detail", args=[self.student.id]))
-        self.assertContains(resp, "Registration Fee on Installment Plan")
-        self.assertNotContains(resp, "Unpaid Registration Request")
+        self.assertContains(resp, "Registration fee is on an installment plan")
+        self.assertNotContains(resp, "Registration fee not paid")
         dash = self.client.get(reverse("admin_index"))
         self.assertEqual(dash.context["unpaid_students_count"], 0)
         self.assertEqual(dash.context["new_students_count"], 1)

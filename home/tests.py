@@ -2321,7 +2321,8 @@ class PendingCertificateUploadTests(TestCase):
         self.client.force_login(self.admin_user)
         detail_res = self.client.get(reverse("student_detail", args=[self.student.id]))
         self.assertEqual(detail_res.status_code, 200)
-        self.assertContains(detail_res, "Upload Remaining Certificates (4 Pending)")
+        self.assertContains(detail_res, "4 still missing")
+        self.assertContains(detail_res, "Upload selected files")
 
         admin_up_res = self.client.post(
             reverse("admin_upload_student_certificates", args=[self.student.id]),
@@ -2339,7 +2340,7 @@ class PendingCertificateUploadTests(TestCase):
         self.assertTrue(cert_status["all_uploaded"])
         self.assertEqual(cert_status["pending_count"], 0)
         self.assertNotContains(admin_up_res, "id=\"adminUploadCertificatesForm\"")
-        self.assertContains(admin_up_res, "5 / 5 Uploaded")
+        self.assertContains(admin_up_res, "5 of 5 uploaded")
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")

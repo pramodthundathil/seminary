@@ -119,3 +119,11 @@ def is_video(val):
     val_str = str(val).lower()
     video_extensions = ('.mp4', '.webm', '.mov', '.avi', '.m4v', '.mkv', '.flv', '.ogv', '.3gp')
     return val_str.endswith(video_extensions) or 'video' in val_str
+
+@register.filter(name='humanize_value')
+def humanize_value(val):
+    """Turn a stored code like 'high_school' or 'yes' into readable text: 'High school', 'Yes'."""
+    if val is None:
+        return ''
+    text = str(val).replace('_', ' ').replace('-', ' ').strip()
+    return text[:1].upper() + text[1:] if text else ''

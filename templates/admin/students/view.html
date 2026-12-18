@@ -1,1072 +1,939 @@
 {% extends 'admin/index.html' %}
-{% load static %}
+{% load static custom_filters %}
 
 {% block content %}
-{% include 'admin/students/_student_styles.html' %}
+<style>
+    /* Student profile page. Scoped to .sv so the global admin theme rules don't interfere. */
+    .sv, .sv-modal { --navy:#1B2845; --teal:#0d9488; --teal-2:#0f766e; --cyan:#00CED1; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --soft:#f8fafc;
+          color:var(--ink); }
+    .sv { padding:8px 0 32px; }
+    .sv-modal * { box-sizing:border-box; }
+    .sv * { box-sizing:border-box; }
 
-<div class="view-content-wrapper">
+    /* breadcrumbs */
+    .sv-crumbs { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:13px; color:var(--muted); margin:0 0 14px; padding:0; list-style:none; }
+    .sv-crumbs a { color:var(--muted); text-decoration:none; font-weight:500; }
+    .sv-crumbs a:hover { color:var(--teal); text-decoration:underline; }
+    .sv-crumbs .sep { color:#cbd5e1; font-size:11px; }
+    .sv-crumbs .current { color:var(--ink); font-weight:600; }
+
+    /* buttons */
+    .sv-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:38px; padding:0 16px; border-radius:8px;
+              font-size:14px; font-weight:600; line-height:1; white-space:nowrap; text-decoration:none; cursor:pointer;
+              border:1px solid transparent; background:none; transition:background .15s, border-color .15s, color .15s, box-shadow .15s; }
+    .sv-btn:focus-visible { outline:none; box-shadow:0 0 0 3px rgba(13,148,136,.25); }
+    .sv-btn:disabled, .sv-btn.is-busy { opacity:.6; cursor:not-allowed; pointer-events:none; }
+    .sv-btn-sm { height:32px; padding:0 12px; font-size:13px; }
+    .sv-btn-primary { background:var(--teal); color:#fff; }
+    .sv-btn-primary:hover { background:var(--teal-2); color:#fff; }
+    .sv-btn-outline { background:#fff; color:#334155; border-color:#cbd5e1; }
+    .sv-btn-outline:hover { background:var(--soft); border-color:#94a3b8; color:var(--ink); }
+    .sv-btn-success { background:#059669; color:#fff; }
+    .sv-btn-success:hover { background:#047857; color:#fff; }
+    .sv-btn-warn { background:#fff; color:#b45309; border-color:#fcd34d; }
+    .sv-btn-warn:hover { background:#fffbeb; color:#92400e; }
+    .sv-btn-danger-outline { background:#fff; color:#b91c1c; border-color:#fca5a5; }
+    .sv-btn-danger-outline:hover { background:#fef2f2; color:#991b1b; }
+    .sv-btn-danger { background:#dc2626; color:#fff; }
+    .sv-btn-danger:hover { background:#b91c1c; color:#fff; }
+    .sv-btn-ghost-danger { background:transparent; color:#b91c1c; }
+    .sv-btn-ghost-danger:hover { background:#fef2f2; color:#991b1b; }
+    .sv-btn .count { background:#fef3c7; color:#92400e; border-radius:999px; padding:2px 7px; font-size:11px; font-weight:700; }
+
+    /* notices */
+    .sv-notice { display:flex; align-items:flex-start; gap:12px; padding:12px 16px; border-radius:12px; border:1px solid; margin-bottom:14px; font-size:13.5px; }
+    .sv-notice i { font-size:16px; margin-top:2px; flex:none; }
+    .sv-notice strong { display:block; font-size:14px; margin-bottom:1px; }
+    .sv-notice .act { margin-left:auto; align-self:center; flex:none; }
+    .sv-notice.info { background:#eff6ff; border-color:#bfdbfe; color:#1e40af; }
+    .sv-notice.danger { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+    .sv-notice.violet { background:#f5f3ff; border-color:#ddd6fe; color:#5b21b6; }
+
+    /* header */
+    .sv-head { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px 22px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin-bottom:16px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+    .sv-avatar { width:64px; height:64px; border-radius:50%; flex:none; object-fit:cover; border:1px solid var(--line); }
+    .sv-avatar.initials { background:linear-gradient(135deg, var(--cyan), var(--teal)); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:22px; border:0; text-transform:uppercase; }
+    .sv-head-txt { flex:1 1 280px; min-width:0; }
+    .sv-head h1 { font-size:21px; font-weight:700; margin:0; color:var(--navy); line-height:1.3; overflow-wrap:anywhere; }
+    .sv-meta { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:6px; color:var(--muted); font-size:13px; }
+    .sv-meta span { display:inline-flex; align-items:center; gap:6px; min-width:0; overflow-wrap:anywhere; }
+    .sv-meta i { color:#94a3b8; font-size:12px; }
+    .sv-meta strong { color:var(--ink); font-weight:600; }
+    .sv-tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+    .sv-head .actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+    /* pills */
+    .sv-pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; line-height:1.5; }
+    .sv-pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none; }
+    .sv-pill.green { background:#d1fae5; color:#047857; }
+    .sv-pill.amber { background:#fef3c7; color:#b45309; }
+    .sv-pill.red { background:#fee2e2; color:#b91c1c; }
+    .sv-pill.blue { background:#dbeafe; color:#1d4ed8; }
+    .sv-pill.slate { background:#f1f5f9; color:#475569; }
+    .sv-pill.violet { background:#ede9fe; color:#6d28d9; }
+
+    /* status tiles */
+    .sv-tiles { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:14px; margin-bottom:18px; }
+    @media (max-width: 1200px) { .sv-tiles { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 576px) { .sv-tiles { grid-template-columns:1fr; } }
+    .sv-tile { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; box-shadow:0 1px 2px rgba(15,23,42,.04);
+               display:flex; flex-direction:column; gap:10px; min-width:0; }
+    .sv-tile .top { display:flex; align-items:center; gap:12px; }
+    .sv-tile .ic { width:38px; height:38px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:15px; flex:none; }
+    .sv-tile .ic.green { background:#ecfdf5; color:#059669; } .sv-tile .ic.amber { background:#fffbeb; color:#d97706; }
+    .sv-tile .ic.red { background:#fef2f2; color:#dc2626; } .sv-tile .ic.blue { background:#eff6ff; color:#2563eb; }
+    .sv-tile .l { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+    .sv-tile .v { font-size:16px; font-weight:700; color:var(--ink); margin-top:1px; }
+    .sv-tile .s { font-size:12.5px; color:var(--muted); min-height:18px; }
+    .sv-tile form { margin:0; }
+    .sv-tile .foot { margin-top:auto; }
+    .sv-tile .foot .sv-btn { width:100%; }
+
+    /* tabs */
+    .sv-tabs { display:flex; flex-wrap:nowrap; gap:2px; border-bottom:1px solid var(--line); margin:0; padding:0 8px; list-style:none; overflow-x:auto; scrollbar-width:thin; background:#fff;
+               border:1px solid var(--line); border-bottom:none; border-radius:14px 14px 0 0; }
+    .sv-tabs .nav-link { display:inline-flex; align-items:center; gap:8px; padding:14px 14px 12px; font-size:14px; font-weight:600; color:var(--muted);
+                         border:0; border-bottom:2px solid transparent; border-radius:0; background:none; white-space:nowrap; margin-bottom:-1px; }
+    .sv-tabs .nav-link:hover { color:var(--ink); }
+    .sv-tabs .nav-link.active { color:var(--teal); border-bottom-color:var(--teal); background:none; }
+    .sv-tabs .nav-link:focus-visible { outline:none; box-shadow:inset 0 0 0 2px rgba(13,148,136,.25); }
+    .sv-tabs .n { background:#f1f5f9; color:#475569; border-radius:999px; padding:1px 8px; font-size:12px; font-weight:700; }
+    .sv-tabs .nav-link.active .n { background:#ccfbf1; color:var(--teal-2); }
+    .sv-tabs .n.warn { background:#fef3c7; color:#b45309; }
+    .sv-panel { background:#fff; border:1px solid var(--line); border-radius:0 0 14px 14px; padding:22px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+
+    /* sections */
+    .sv-cols { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:18px; }
+    @media (max-width: 992px) { .sv-cols { grid-template-columns:1fr; } }
+    .sv-sec { border:1px solid var(--line); border-radius:12px; overflow:hidden; min-width:0; }
+    .sv-sec-h { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--soft); }
+    .sv-sec-h h2 { font-size:14px; font-weight:700; margin:0; color:var(--navy); display:flex; align-items:center; gap:8px; }
+    .sv-sec-h h2 i { color:var(--teal); font-size:13px; }
+    .sv-sec-b { padding:4px 16px; }
+    .sv-sec.full { grid-column:1 / -1; }
+
+    .sv-kv { display:grid; grid-template-columns:minmax(120px, 40%) minmax(0, 1fr); gap:12px; padding:10px 0; border-bottom:1px solid #f1f5f9; font-size:14px; }
+    .sv-kv:last-child { border-bottom:0; }
+    .sv-kv dt { color:var(--muted); font-weight:500; margin:0; }
+    .sv-kv dd { color:var(--ink); font-weight:600; margin:0; overflow-wrap:anywhere; }
+    .sv-kv dd.none { color:#94a3b8; font-weight:500; }
+    .sv-kv a { color:var(--teal-2); text-decoration:none; }
+    .sv-kv a:hover { text-decoration:underline; }
+
+    .sv-refs { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; padding:12px 0; }
+    .sv-ref { border:1px solid var(--line); border-radius:10px; padding:12px 14px; font-size:13px; color:#475569; min-width:0; }
+    .sv-ref .nm { font-weight:700; color:var(--ink); font-size:14px; margin-bottom:6px; overflow-wrap:anywhere; }
+    .sv-ref div + div { display:flex; gap:8px; align-items:baseline; overflow-wrap:anywhere; margin-top:2px; }
+    .sv-ref i { color:#94a3b8; width:14px; flex:none; }
+    .sv-quote { margin:12px 0; padding:12px 16px; border-left:3px solid var(--teal); background:var(--soft); border-radius:0 8px 8px 0; color:#334155; font-size:14px; line-height:1.65; white-space:pre-line; }
+
+    /* tables */
+    .sv-table-wrap { border:1px solid var(--line); border-radius:12px; overflow-x:auto; }
+    .sv-table { width:100%; border-collapse:collapse; font-size:14px; margin:0; }
+    .sv-table th { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); background:var(--soft); padding:10px 16px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+    .sv-table td { padding:12px 16px; border-bottom:1px solid #f1f5f9; vertical-align:middle; color:var(--ink); }
+    .sv-table tr:last-child td { border-bottom:none; }
+    .sv-table tbody tr:hover td { background:#fcfdfe; }
+    .sv-table .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .sv-table .sub { display:block; font-size:12px; color:var(--muted); margin-top:2px; }
+    .sv-code { display:inline-block; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; font-weight:600; padding:2px 8px; border-radius:6px; background:#f1f5f9; color:#334155; }
+    .sv-score { font-weight:700; font-variant-numeric:tabular-nums; }
+    .sv-score small { color:var(--muted); font-weight:500; margin-left:4px; }
+    .sv-sub-h { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:0 0 12px; }
+    .sv-sub-h h3 { font-size:15px; font-weight:700; color:var(--navy); margin:0; }
+    .sv-sub-h .hint { font-size:12.5px; color:var(--muted); }
+    .sv-gap { height:26px; }
+
+    /* program */
+    .sv-prog-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+    .sv-prog-head h3 { font-size:18px; font-weight:700; color:var(--navy); margin:0 0 4px; }
+    .sv-stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-bottom:18px; }
+    .sv-stat { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:var(--soft); min-width:0; }
+    .sv-stat .l { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+    .sv-stat .v { font-size:17px; font-weight:700; margin-top:4px; overflow-wrap:anywhere; }
+    .sv-rich { border:1px solid var(--line); border-radius:12px; padding:16px 18px; font-size:14px; line-height:1.7; color:#334155; overflow-wrap:anywhere; }
+    .sv-rich img { max-width:100%; height:auto; }
+
+    /* documents */
+    .sv-progress { height:8px; background:#e2e8f0; border-radius:999px; overflow:hidden; }
+    .sv-progress > div { height:100%; background:linear-gradient(90deg, var(--cyan), var(--teal)); }
+    .sv-docs { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+    .sv-doc { display:flex; align-items:center; gap:14px; padding:14px 16px; border-bottom:1px solid #f1f5f9; flex-wrap:wrap; }
+    .sv-doc:last-child { border-bottom:0; }
+    .sv-doc .ic { width:38px; height:38px; border-radius:10px; display:flex; align-items:center; justify-content:center; flex:none; font-size:16px; }
+    .sv-doc.ok .ic { background:#ecfdf5; color:#059669; }
+    .sv-doc.missing .ic { background:#fffbeb; color:#d97706; }
+    .sv-doc .txt { flex:1 1 220px; min-width:0; }
+    .sv-doc .t { font-weight:600; font-size:14px; color:var(--ink); }
+    .sv-doc .d { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
+    .sv-doc .side { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .sv-doc input[type=file] { font-size:13px; max-width:280px; width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:6px 8px; background:#fff; }
+    .sv-doc input[type=file]:focus { outline:none; border-color:var(--teal); box-shadow:0 0 0 3px rgba(13,148,136,.15); }
+    .sv-upload-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:14px; }
+    .sv-upload-bar .hint { font-size:12.5px; color:var(--muted); }
+    .sv-err { display:none; margin-top:12px; padding:10px 14px; border-radius:10px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; font-size:13.5px; }
+    .sv-err.show { display:block; }
+
+    .sv-empty { text-align:center; padding:34px 20px; color:var(--muted); font-size:14px; border:1px dashed #cbd5e1; border-radius:12px; }
+    .sv-empty i { display:block; font-size:26px; color:#cbd5e1; margin-bottom:10px; }
+
+    /* confirm + score card modals (moved to <body>, so not scoped under .sv) */
+    /* Neutralise the legacy global .modal/.modal-dialog/.modal-content rules in admin/index.html */
+    .modal.sv-modal { background:transparent; z-index:1065 !important; }
+    .sv-modal .modal-dialog { background:transparent; max-height:none; overflow:visible; }
+    .sv-modal .modal-content { margin:0; width:100%; max-width:none; animation:none; }
+    .sv-modal .modal-content { border:1px solid #e2e8f0; border-radius:14px; box-shadow:0 20px 60px rgba(15,23,42,.25); overflow:hidden; }
+    .sv-modal .modal-header { padding:14px 20px; border-bottom:1px solid #e2e8f0; background:#fff; }
+    .sv-modal .modal-title { font-size:16px; font-weight:700; color:#1B2845; display:flex; align-items:center; gap:10px; margin:0; }
+    .sv-modal .modal-body { padding:18px 20px; font-size:14px; color:#334155; line-height:1.6; }
+    .sv-modal .modal-footer { padding:12px 20px; border-top:1px solid #e2e8f0; gap:8px; background:#fcfdfe; }
+    .sv-confirm-ic { width:36px; height:36px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; font-size:15px; flex:none; }
+    .sv-confirm-ic.success { background:#ecfdf5; color:#059669; }
+    .sv-confirm-ic.warn { background:#fffbeb; color:#d97706; }
+    .sv-confirm-ic.danger { background:#fef2f2; color:#dc2626; }
+    .modal-backdrop { z-index:1055 !important; }
+    #scoreCardContentContainer { width:100%; box-sizing:border-box; }
+
+    @media (max-width: 768px) {
+        .sv-head { padding:16px; }
+        .sv-head .actions { margin-left:0; width:100%; }
+        .sv-head .actions .sv-btn { flex:1 1 auto; }
+        .sv-panel { padding:16px; }
+        .sv-kv { grid-template-columns:1fr; gap:2px; }
+        .sv-notice { flex-wrap:wrap; }
+        .sv-notice .act { margin-left:28px; }
+        .sv-doc .side, .sv-doc input[type=file] { width:100%; max-width:none; }
+    }
+</style>
+
+<div class="sv">
     <nav aria-label="Breadcrumb">
-        <ol class="adm-crumbs">
+        <ol class="sv-crumbs">
             <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
             <li class="sep"><i class="fas fa-chevron-right"></i></li>
             <li><a href="{% url 'student_list' %}">Students</a></li>
             <li class="sep"><i class="fas fa-chevron-right"></i></li>
-            <li class="current" aria-current="page">{{ student.get_full_name }}</li>
+            <li class="current" aria-current="page">{{ student.first_name }} {{ student.last_name }}</li>
         </ol>
     </nav>
-    <!-- Top Alert Banner: registration fee on an active installment plan (first payment confirmed) -->
-    {% if registration_on_plan %}
-    <div class="row mb-4">
-        <div class="col-md-12">
-            <div class="d-flex align-items-center shadow-sm" role="status" style="border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; background-color: #eff6ff; padding: 12px 18px; border-radius: 8px; font-family: inherit;">
-                <i class="fas fa-calendar-check me-3" style="font-size: 1.25rem; color: #2563eb; flex-shrink: 0;"></i>
-                <div>
-                    <h6 class="mb-0" style="font-weight: 700; color: #1e3a8a; font-family: inherit; font-size: 14.5px;">Registration Fee on Installment Plan</h6>
-                    <span style="font-size: 13px; color: #1e40af; display: block; margin-top: 2px; opacity: 0.9;">The applicant paid the first installment (at least 20%) and the plan is active. The application can be reviewed for approval; the remaining balance follows the plan schedule.</span>
-                </div>
+
+    {# ---------- Notices: only what needs the admin's attention ---------- #}
+    {% if not student.status %}
+        {% if registration_on_plan %}
+        <div class="sv-notice info" role="status">
+            <i class="fas fa-calendar-check"></i>
+            <div>
+                <strong>Registration fee is on an installment plan</strong>
+                The first installment (at least 20%) is paid and the plan is active, so this application can be approved. The rest follows the plan schedule.
             </div>
         </div>
-    </div>
-    <!-- Top Alert Banner: Unpaid Registration -->
-    {% elif not student.is_paid %}
-    <div class="row mb-4">
-        <div class="col-md-12">
-            <div class="d-flex align-items-center shadow-sm" role="alert" style="border: 1px solid #fee2e2; border-left: 4px solid #ef4444; background-color: #fef2f2; padding: 12px 18px; border-radius: 8px; font-family: inherit;">
-                <i class="fas fa-exclamation-circle me-3" style="font-size: 1.25rem; color: #ef4444; flex-shrink: 0;"></i>
-                <div>
-                    <h6 class="mb-0" style="font-weight: 700; color: #991b1b; font-family: inherit; font-size: 14.5px;">Unpaid Registration Request</h6>
-                    <span style="font-size: 13px; color: #7f1d1d; display: block; margin-top: 2px; opacity: 0.9;">This applicant has not completed the required registration payment. Please verify their payment status before approving the application.</span>
-                </div>
+        {% elif not student.is_paid %}
+        <div class="sv-notice danger" role="alert">
+            <i class="fas fa-exclamation-circle"></i>
+            <div>
+                <strong>Registration fee not paid</strong>
+                Check the payment status before approving this application.
             </div>
+            <a href="{% url 'student_ledger' student.id %}" class="sv-btn sv-btn-sm sv-btn-outline act"><i class="fas fa-wallet"></i> Open ledger</a>
         </div>
+        {% endif %}
+    {% endif %}
+
+    {% if pending_zelle_payments %}
+    <div class="sv-notice violet" role="status">
+        <i class="fas fa-receipt"></i>
+        <div>
+            <strong>{{ pending_zelle_payments|length }} payment proof{{ pending_zelle_payments|length|pluralize }} waiting for review</strong>
+            The student uploaded proof of payment. Confirm or reject it in the ledger.
+        </div>
+        <a href="{% url 'student_ledger' student.id %}" class="sv-btn sv-btn-sm sv-btn-outline act"><i class="fas fa-check-double"></i> Review now</a>
     </div>
     {% endif %}
 
-    <!-- Top Action/Title Row -->
-    
+    {# ---------- Header ---------- #}
+    <header class="sv-head">
+        {% if student.photo %}
+        <img src="{{ student.get_photo_url }}" alt="Photo of {{ student.first_name }}" class="sv-avatar">
+        {% else %}
+        <div class="sv-avatar initials" aria-hidden="true">{{ student.first_name|slice:":1" }}{{ student.last_name|slice:":1" }}</div>
+        {% endif %}
 
-    <!-- Redesigned Profile Cover & Core Information Banner -->
-    <div class="row">
-        <div class="col-md-12">
-            <div class="profile-header-container">
-                <div class="profile-cover-banner"></div>
-                <div class="profile-header-content">
-                    <div class="profile-avatar-wrapper">
-                        {% if student.photo %}
-                        <img src="{{ student.get_photo_url }}" alt="Student Photo" class="profile-avatar">
-                        {% else %}
-                        <img src="https://ui-avatars.com/api/?name={{ student.first_name }}+{{ student.last_name }}&size=140&background=eff6ff&color=4f46e5&bold=true" alt="Placeholder" class="profile-avatar">
+        <div class="sv-head-txt">
+            <h1>{{ student.first_name }} {{ student.last_name }}</h1>
+            <div class="sv-meta">
+                <span><i class="fas fa-id-card"></i> {% if student.student_id %}<strong>{{ student.student_id }}</strong>{% else %}No student ID yet{% endif %}</span>
+                {% if student.course_applied %}<span><i class="fas fa-graduation-cap"></i> {{ student.course_applied.course_name }}</span>{% endif %}
+                {% if student.email %}<span><i class="fas fa-envelope"></i> {{ student.email }}</span>{% endif %}
+                {% if student.phone_number %}<span><i class="fas fa-phone"></i> {% if student.phone_code %}+{{ student.phone_code }} {% endif %}{{ student.phone_number }}</span>{% endif %}
+            </div>
+            <div class="sv-tags">
+                {% if student.user.church_admin %}<span class="sv-pill violet">Church: {{ student.user.church_admin.name_of_church }}</span>{% endif %}
+                {% if student.scholarship_needed|lower == 'yes' %}<span class="sv-pill amber">Scholarship requested</span>{% endif %}
+                <span class="sv-pill slate">Registered {{ student.created_at|date:"M j, Y" }}</span>
+            </div>
+        </div>
+
+        <div class="actions">
+            <a href="{% url 'student_edit' student.id %}" class="sv-btn sv-btn-outline"><i class="fas fa-pen"></i> Edit profile</a>
+            {% if student.user %}
+            <a href="{% url 'users_view' student.user.id %}" class="sv-btn sv-btn-outline" title="Open the login account linked to this student"><i class="fas fa-user-cog"></i> User account</a>
+            {% endif %}
+            <button type="button" class="sv-btn sv-btn-outline" onclick="viewScoreCardModal(event)"><i class="fas fa-file-pdf"></i> Score card</button>
+            <a href="{% url 'student_ledger' student.id %}" class="sv-btn sv-btn-primary">
+                <i class="fas fa-wallet"></i> Ledger &amp; balance
+                {% if pending_zelle_payments %}<span class="count">{{ pending_zelle_payments|length }}</span>{% endif %}
+            </a>
+        </div>
+    </header>
+
+    {# ---------- Status tiles: each state sits next to the action that changes it ---------- #}
+    <section class="sv-tiles" aria-label="Student status">
+        {# Registration #}
+        <div class="sv-tile">
+            <div class="top">
+                <div class="ic {% if student.status %}green{% else %}amber{% endif %}"><i class="fas fa-clipboard-check"></i></div>
+                <div>
+                    <div class="l">Registration</div>
+                    <div class="v">{% if student.status %}Approved{% else %}Awaiting approval{% endif %}</div>
+                </div>
+            </div>
+            <div class="s">
+                {% if student.status %}{% if student.approve_date %}Approved on {{ student.approve_date|date:"M j, Y" }}{% else %}Application approved{% endif %}
+                {% else %}Review the application, then approve it{% endif %}
+            </div>
+            <div class="foot">
+                {% if not student.status %}
+                <form action="{% url 'student_approve_action' student.id %}" method="POST" class="js-confirm"
+                      data-tone="success" data-icon="fa-check" data-title="Approve registration?"
+                      data-message="{{ student.first_name }} will be approved and their student portal will be activated."
+                      data-confirm="Approve">
+                    {% csrf_token %}
+                    <button type="submit" class="sv-btn sv-btn-sm sv-btn-success"><i class="fas fa-check"></i> Approve registration</button>
+                </form>
+                {% else %}
+                <form action="{% url 'student_disapprove_action' student.id %}" method="POST" class="js-confirm"
+                      data-tone="warn" data-icon="fa-undo" data-title="Revoke approval?"
+                      data-message="{{ student.first_name }}'s registration will go back to “Awaiting approval”."
+                      data-confirm="Revoke approval">
+                    {% csrf_token %}
+                    <button type="submit" class="sv-btn sv-btn-sm sv-btn-warn"><i class="fas fa-undo"></i> Revoke approval</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+
+        {# Portal access #}
+        <div class="sv-tile">
+            <div class="top">
+                <div class="ic {% if student.active %}green{% else %}red{% endif %}"><i class="fas {% if student.active %}fa-user-check{% else %}fa-user-lock{% endif %}"></i></div>
+                <div>
+                    <div class="l">Portal access</div>
+                    <div class="v">{% if student.active %}Active{% else %}Suspended{% endif %}</div>
+                </div>
+            </div>
+            <div class="s">{% if student.active %}The student can sign in{% else %}The student can't sign in{% endif %}</div>
+            <div class="foot">
+                {% if student.active %}
+                <form action="{% url 'student_deactivate_action' student.id %}" method="POST" class="js-confirm"
+                      data-tone="danger" data-icon="fa-user-lock" data-title="Suspend portal access?"
+                      data-message="{{ student.first_name }} won't be able to sign in to the student portal until access is granted again."
+                      data-confirm="Suspend access">
+                    {% csrf_token %}
+                    <button type="submit" class="sv-btn sv-btn-sm sv-btn-danger-outline"><i class="fas fa-user-lock"></i> Suspend access</button>
+                </form>
+                {% else %}
+                <form action="{% url 'student_activate_action' student.id %}" method="POST" class="js-confirm"
+                      data-tone="success" data-icon="fa-user-check" data-title="Grant portal access?"
+                      data-message="{{ student.first_name }} will be able to sign in to the student portal."
+                      data-confirm="Grant access">
+                    {% csrf_token %}
+                    <button type="submit" class="sv-btn sv-btn-sm sv-btn-success"><i class="fas fa-user-check"></i> Grant access</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+
+        {# Fees #}
+        <div class="sv-tile">
+            <div class="top">
+                <div class="ic {% if balance_due > 0 %}{% if registration_on_plan %}blue{% else %}red{% endif %}{% else %}green{% endif %}"><i class="fas fa-dollar-sign"></i></div>
+                <div>
+                    <div class="l">Fees</div>
+                    <div class="v">
+                        {% if balance_due > 0 %}${{ balance_due|floatformat:"2g" }} due
+                        {% else %}Paid in full{% endif %}
+                    </div>
+                </div>
+            </div>
+            <div class="s">
+                ${{ total_paid|floatformat:"2g" }} paid of ${{ total_fee_expected|floatformat:"2g" }}{% if registration_on_plan %} · on installment plan{% endif %}
+            </div>
+            <div class="foot">
+                <a href="{% url 'student_ledger' student.id %}" class="sv-btn sv-btn-sm sv-btn-outline"><i class="fas fa-wallet"></i> View ledger</a>
+            </div>
+        </div>
+
+        {# Certificates #}
+        <div class="sv-tile">
+            <div class="top">
+                <div class="ic {% if cert_status.all_uploaded %}green{% else %}amber{% endif %}"><i class="fas fa-file-alt"></i></div>
+                <div>
+                    <div class="l">Certificates</div>
+                    <div class="v">{{ cert_status.uploaded_count }} of {{ cert_status.total_count }} uploaded</div>
+                </div>
+            </div>
+            <div class="s">{% if cert_status.all_uploaded %}All documents received{% else %}{{ cert_status.pending_count }} still missing{% endif %}</div>
+            <div class="foot">
+                <button type="button" class="sv-btn sv-btn-sm sv-btn-outline" data-goto-tab="documents-tab">
+                    <i class="fas {% if cert_status.all_uploaded %}fa-folder-open{% else %}fa-cloud-upload-alt{% endif %}"></i>
+                    {% if cert_status.all_uploaded %}View documents{% else %}Upload missing{% endif %}
+                </button>
+            </div>
+        </div>
+    </section>
+
+    {# ---------- Tabs ---------- #}
+    <ul class="nav sv-tabs" id="studentTab" role="tablist">
+        <li role="presentation">
+            <button class="nav-link active" id="profile-tab" data-bs-toggle="tab" data-bs-target="#profile" type="button" role="tab" aria-controls="profile" aria-selected="true">
+                <i class="fas fa-user"></i> Profile
+            </button>
+        </li>
+        <li role="presentation">
+            <button class="nav-link" id="program-tab" data-bs-toggle="tab" data-bs-target="#program" type="button" role="tab" aria-controls="program" aria-selected="false">
+                <i class="fas fa-graduation-cap"></i> Program
+            </button>
+        </li>
+        <li role="presentation">
+            <button class="nav-link" id="subjects-tab" data-bs-toggle="tab" data-bs-target="#subjects" type="button" role="tab" aria-controls="subjects" aria-selected="false">
+                <i class="fas fa-book"></i> Subjects <span class="n">{{ subjects|length }}</span>
+            </button>
+        </li>
+        <li role="presentation">
+            <button class="nav-link" id="grades-tab" data-bs-toggle="tab" data-bs-target="#grades" type="button" role="tab" aria-controls="grades" aria-selected="false">
+                <i class="fas fa-award"></i> Exams &amp; grades <span class="n">{{ exams|length }}</span>
+            </button>
+        </li>
+        <li role="presentation">
+            <button class="nav-link" id="documents-tab" data-bs-toggle="tab" data-bs-target="#documents" type="button" role="tab" aria-controls="documents" aria-selected="false">
+                <i class="fas fa-folder"></i> Documents <span class="n {% if not cert_status.all_uploaded %}warn{% endif %}">{{ cert_status.uploaded_count }}/{{ cert_status.total_count }}</span>
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content sv-panel" id="studentTabContent">
+
+        {# ===== Profile ===== #}
+        <div class="tab-pane show active" id="profile" role="tabpanel" aria-labelledby="profile-tab" tabindex="0">
+            <div class="sv-cols">
+                <section class="sv-sec">
+                    <div class="sv-sec-h"><h2><i class="fas fa-user"></i> Personal details</h2></div>
+                    <dl class="sv-sec-b m-0">
+                        <div class="sv-kv"><dt>Email</dt>{% if student.email %}<dd><a href="mailto:{{ student.email }}">{{ student.email }}</a></dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>Phone</dt>{% if student.phone_number %}<dd>{% if student.phone_code %}+{{ student.phone_code }} {% endif %}{{ student.phone_number }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>Date of birth</dt>{% if student.date_of_birth %}<dd>{{ student.date_of_birth|date:"M j, Y" }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>Gender</dt>{% if student.gender %}<dd>{{ student.gender|humanize_value }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>Marital status</dt>{% if student.mrital_status %}<dd>{{ student.mrital_status|humanize_value }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>Citizenship</dt>{% if student.citizenship %}<dd>{{ student.citizenship.name }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                    </dl>
+                </section>
+
+                <section class="sv-sec">
+                    <div class="sv-sec-h"><h2><i class="fas fa-map-marker-alt"></i> Mailing address</h2></div>
+                    <dl class="sv-sec-b m-0">
+                        <div class="sv-kv"><dt>Street</dt>{% if student.mailing_address %}<dd>{{ student.mailing_address }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>City</dt>{% if student.city %}<dd>{{ student.city }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>State / province</dt>{% if student.state %}<dd>{{ student.state }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>ZIP / postal code</dt>{% if student.zip_code %}<dd>{{ student.zip_code }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>Country</dt>{% if student.country %}<dd>{{ student.country.name }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                    </dl>
+                </section>
+
+                <section class="sv-sec">
+                    <div class="sv-sec-h"><h2><i class="fas fa-church"></i> Ministry &amp; church</h2></div>
+                    <dl class="sv-sec-b m-0">
+                        <div class="sv-kv"><dt>Ministerial status</dt>{% if student.ministerial_status %}<dd>{{ student.ministerial_status|humanize_value }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>Church affiliation</dt>{% if student.church_affiliation %}<dd>{{ student.church_affiliation }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        {% if student.user.church_admin %}
+                        <div class="sv-kv"><dt>Registered church</dt><dd>{{ student.user.church_admin.name_of_church }}</dd></div>
+                        <div class="sv-kv"><dt>Church branch</dt>{% if student.user.church_admin.church_code.branches.branch_name %}<dd>{{ student.user.church_admin.church_code.branches.branch_name }}</dd>{% else %}<dd class="none">Not set</dd>{% endif %}</div>
                         {% endif %}
-                    </div>
-                    <div class="profile-info-block">
-                        <h2 class="profile-name-title">{{ student.first_name }} {{ student.last_name }}</h2>
-                        <div class="profile-sub-meta">
-                            <span><i class="fas fa-id-card"></i> ID: <strong>{{ student.student_id|default:"Pending Approval" }}</strong></span>
-                            {% if student.course_applied %}
-                            <span><i class="fas fa-graduation-cap"></i> {{ student.course_applied.course_name }}</span>
-                            {% endif %}
-                            {% if student.email %}
-                            <span><i class="fas fa-envelope"></i> {{ student.email }}</span>
-                            {% endif %}
-                        </div>
-                        <div class="profile-badges-row">
-                            {% if student.status %}
-                            <span class="pill-badge pill-badge-approved"><i class="fas fa-check-circle"></i> Approved</span>
-                            {% else %}
-                            <span class="pill-badge pill-badge-pending"><i class="fas fa-clock"></i> Pending Approval</span>
-                            {% endif %}
+                    </dl>
+                </section>
 
-                            {% if student.active %}
-                            <span class="pill-badge pill-badge-active"><i class="fas fa-user-check"></i> Portal Active</span>
-                            {% else %}
-                            <span class="pill-badge pill-badge-inactive"><i class="fas fa-user-slash"></i> Portal Suspended</span>
-                            {% endif %}
+                <section class="sv-sec">
+                    <div class="sv-sec-h"><h2><i class="fas fa-book-reader"></i> Education &amp; employment</h2></div>
+                    <dl class="sv-sec-b m-0">
+                        <div class="sv-kv"><dt>Highest education</dt>{% if student.highest_education %}<dd>{{ student.highest_education|humanize_value }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>Syllabus language</dt>{% if student.language %}<dd>{{ student.language.language_name }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>Employment</dt>{% if student.currently_employed %}<dd>{{ student.currently_employed|humanize_value }}</dd>{% else %}<dd class="none">Not provided</dd>{% endif %}</div>
+                        <div class="sv-kv"><dt>Scholarship</dt><dd>{% if student.scholarship_needed|lower == 'yes' %}<span class="sv-pill amber">Requested</span>{% else %}Not requested{% endif %}</dd></div>
+                    </dl>
+                </section>
 
-                            {% if student.is_paid %}
-                            <span class="pill-badge pill-badge-paid"><i class="fas fa-credit-card"></i> Fees Paid</span>
-                            {% elif registration_on_plan %}
-                            <span class="pill-badge" style="background-color: #eff6ff; color: #1d4ed8; border-color: #bfdbfe;"><i class="fas fa-calendar-check"></i> Installment Plan Active</span>
-                            {% else %}
-                            <span class="pill-badge pill-badge-unpaid"><i class="fas fa-exclamation-circle"></i> Fees Pending</span>
-                            {% endif %}
-
-                            {% if student.user.church_admin %}
-                            <span class="pill-badge bg-primary text-white" style="border: 1px solid #0d6efd;"><i class="fas fa-church"></i> Church User</span>
-                            {% endif %}
-
-                            {% if pending_zelle_payments %}
-                            <span class="pill-badge" style="background-color: #f5f3ff; color: #6d28d9; border-color: #ddd6fe;"><i class="fas fa-qrcode"></i> Payment Proof Pending ({{ pending_zelle_payments|length }})</span>
-                            {% endif %}
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Student Actions Bar -->
-    <div class="row mb-4">
-        <div class="col-md-12">
-            <div class="student-actions-bar">
-                <div class="actions-group-left">
-                    <!-- Edit Profile -->
-                    <a href="{% url 'student_edit' student.id %}" class="action-btn action-btn-edit">
-                        <i class="fas fa-edit"></i> Edit Profile
-                    </a>
-                    
-                    <!-- Ledger & Balance (separate page) -->
-                    <a href="{% url 'student_ledger' student.id %}" class="action-btn action-btn-edit">
-                        <i class="fas fa-wallet"></i> Ledger &amp; Balance{% if pending_zelle_payments %} <span class="badge bg-warning text-dark ms-1">{{ pending_zelle_payments|length }}</span>{% endif %}
-                    </a>
-
-                    <!-- View/Download Score Card -->
-                    <a href="#" onclick="viewScoreCardModal(event)" class="action-btn action-btn-scorecard">
-                        <i class="fas fa-file-pdf"></i> View / Download Score Card
-                    </a>
-                    
-                    <!-- Application Status Approve/Disapprove Action -->
-                    {% if not student.status %}
-                    <form action="{% url 'student_approve_action' student.id %}" method="POST" style="display:inline;">
-                        {% csrf_token %}
-                        <button type="submit" class="action-btn action-btn-approve">
-                            <i class="fas fa-check-circle"></i> Approve Registration
-                        </button>
-                    </form>
-                    {% else %}
-                    <form action="{% url 'student_disapprove_action' student.id %}" method="POST" style="display:inline;">
-                        {% csrf_token %}
-                        <button type="submit" class="action-btn action-btn-revoke">
-                            <i class="fas fa-times-circle"></i> Revoke Approval
-                        </button>
-                    </form>
-                    {% endif %}
-
-                    <!-- Portal Access Suspension/Activation Action -->
-                    {% if student.active %}
-                    <form action="{% url 'student_deactivate_action' student.id %}" method="POST" style="display:inline;">
-                        {% csrf_token %}
-                        <button type="submit" class="action-btn action-btn-suspend">
-                            <i class="fas fa-user-slash"></i> Suspend Access
-                        </button>
-                    </form>
-                    {% else %}
-                    <form action="{% url 'student_activate_action' student.id %}" method="POST" style="display:inline;">
-                        {% csrf_token %}
-                        <button type="submit" class="action-btn action-btn-grant">
-                            <i class="fas fa-user-check"></i> Grant Access
-                        </button>
-                    </form>
-                    {% endif %}
-                </div>
-                
-                <div class="actions-group-right">
-                    <!-- Date Created Info -->
-                    <span class="text-muted small d-none d-sm-inline-block me-2" style="font-weight: 500;">
-                        <i class="far fa-calendar-alt"></i> Created: {{ student.created_at|date:"Y-m-d" }}
-                    </span>
-                    
-                    <!-- Delete Profile Action -->
-                    <button type="button" onclick="deleteStudent({{ student.id }}, this)" class="action-btn action-btn-danger">
-                        <i class="fas fa-trash-alt"></i> Delete Record
-                    </button>
-                    
-                    <!-- Back Link -->
-                    <a href="{% url 'student_list' %}" class="action-btn action-btn-secondary">
-                        <i class="fas fa-arrow-left"></i> Back to List
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Collapsible Academic & Personal References -->
-    <div class="row mb-4">
-        <div class="col-md-12">
-            <div class="profile-card mb-0" style="border-radius: 16px;">
-                <div class="card-header bg-light d-flex justify-content-between align-items-center gap-2" style="cursor: pointer; padding: 14px 20px;" data-bs-toggle="collapse" data-bs-target="#referencesCollapse" aria-expanded="false" aria-controls="referencesCollapse">
-                    <h5 class="mb-0 font-weight-bold text-secondary" style="font-size: 0.95rem;">
-                        <i class="fas fa-address-book text-muted me-2"></i> Academic & Personal References
-                    </h5>
-                    <i class="fas fa-chevron-down text-muted transition-icon" id="refChevron"></i>
-                </div>
-                <div class="collapse" id="referencesCollapse">
-                    <div class="card-body p-4" style="background-color: #ffffff;">
-                        <div class="row">
+                <section class="sv-sec full">
+                    <div class="sv-sec-h"><h2><i class="fas fa-address-book"></i> References</h2></div>
+                    <div class="sv-sec-b">
+                        {% if student.reference_name1 or student.reference_name2 or student.reference_name3 %}
+                        <div class="sv-refs">
                             {% if student.reference_name1 %}
-                            <div class="col-md-4 mb-3 mb-md-0">
-                                <div class="p-3 bg-light rounded-4 border" style="border-radius: 12px !important; height: 100%;">
-                                    <h6 class="mb-2 font-weight-bold text-dark" style="font-size: 0.9rem;"><i class="fas fa-user me-2 text-indigo" style="color: var(--theme-indigo);"></i> {{ student.reference_name1 }}</h6>
-                                    <span class="text-muted d-block small mb-1"><i class="fas fa-envelope me-2"></i> {{ student.reference_email1 }}</span>
-                                    <span class="text-muted d-block small"><i class="fas fa-phone me-2"></i> {{ student.reference_phone1 }}</span>
-                                </div>
+                            <div class="sv-ref">
+                                <div class="nm">{{ student.reference_name1 }}</div>
+                                {% if student.reference_email1 %}<div><i class="fas fa-envelope"></i> {{ student.reference_email1 }}</div>{% endif %}
+                                {% if student.reference_phone1 %}<div><i class="fas fa-phone"></i> {{ student.reference_phone1 }}</div>{% endif %}
                             </div>
                             {% endif %}
                             {% if student.reference_name2 %}
-                            <div class="col-md-4 mb-3 mb-md-0">
-                                <div class="p-3 bg-light rounded-4 border" style="border-radius: 12px !important; height: 100%;">
-                                    <h6 class="mb-2 font-weight-bold text-dark" style="font-size: 0.9rem;"><i class="fas fa-user me-2 text-indigo" style="color: var(--theme-indigo);"></i> {{ student.reference_name2 }}</h6>
-                                    <span class="text-muted d-block small mb-1"><i class="fas fa-envelope me-2"></i> {{ student.reference_email2 }}</span>
-                                    <span class="text-muted d-block small"><i class="fas fa-phone me-2"></i> {{ student.reference_phone2 }}</span>
-                                </div>
+                            <div class="sv-ref">
+                                <div class="nm">{{ student.reference_name2 }}</div>
+                                {% if student.reference_email2 %}<div><i class="fas fa-envelope"></i> {{ student.reference_email2 }}</div>{% endif %}
+                                {% if student.reference_phone2 %}<div><i class="fas fa-phone"></i> {{ student.reference_phone2 }}</div>{% endif %}
                             </div>
                             {% endif %}
                             {% if student.reference_name3 %}
-                            <div class="col-md-4">
-                                <div class="p-3 bg-light rounded-4 border" style="border-radius: 12px !important; height: 100%;">
-                                    <h6 class="mb-2 font-weight-bold text-dark" style="font-size: 0.9rem;"><i class="fas fa-user me-2 text-indigo" style="color: var(--theme-indigo);"></i> {{ student.reference_name3 }}</h6>
-                                    <span class="text-muted d-block small mb-1"><i class="fas fa-envelope me-2"></i> {{ student.reference_email3 }}</span>
-                                    <span class="text-muted d-block small"><i class="fas fa-phone me-2"></i> {{ student.reference_phone3 }}</span>
-                                </div>
-                            </div>
-                            {% endif %}
-                            {% if not student.reference_name1 and not student.reference_name2 and not student.reference_name3 %}
-                            <div class="col-12 text-muted text-center py-2" style="font-size: 0.88rem;">
-                                <i class="fas fa-user-friends d-block mb-2 text-muted" style="font-size: 1.8rem; opacity: 0.5;"></i> No personal references listed.
+                            <div class="sv-ref">
+                                <div class="nm">{{ student.reference_name3 }}</div>
+                                {% if student.reference_email3 %}<div><i class="fas fa-envelope"></i> {{ student.reference_email3 }}</div>{% endif %}
+                                {% if student.reference_phone3 %}<div><i class="fas fa-phone"></i> {{ student.reference_phone3 }}</div>{% endif %}
                             </div>
                             {% endif %}
                         </div>
+                        {% else %}
+                        <p class="text-muted my-3" style="font-size:14px;">No references were given.</p>
+                        {% endif %}
                     </div>
-                </div>
+                </section>
+
+                {% if student.message %}
+                <section class="sv-sec full">
+                    <div class="sv-sec-h"><h2><i class="fas fa-quote-left"></i> Personal statement</h2></div>
+                    <div class="sv-sec-b"><div class="sv-quote">{{ student.message }}</div></div>
+                </section>
+                {% endif %}
             </div>
+        </div>
+
+        {# ===== Program ===== #}
+        <div class="tab-pane" id="program" role="tabpanel" aria-labelledby="program-tab" tabindex="0">
+            {% if student.course_applied %}
+            <div class="sv-prog-head">
+                <div>
+                    <h3>{{ student.course_applied.course_name }}</h3>
+                    {% if student.course_applied.course_code %}<span class="sv-code">{{ student.course_applied.course_code }}</span>{% endif %}
+                </div>
+                {% if student.status %}<span class="sv-pill green">Enrolled</span>{% else %}<span class="sv-pill amber">Applied, awaiting approval</span>{% endif %}
+            </div>
+            <div class="sv-stats">
+                <div class="sv-stat"><div class="l">Program fee</div><div class="v">${{ student.course_applied.fees|default:0|floatformat:"2g" }}</div></div>
+                <div class="sv-stat"><div class="l">Credit hours</div><div class="v">{{ student.course_applied.credit_hours|default:"—" }}</div></div>
+                <div class="sv-stat"><div class="l">Entry requirement</div><div class="v">{{ student.course_applied.highest_qualification.qualification_name|default:"General entry" }}</div></div>
+            </div>
+            {% if student.course_applied.description %}
+            <div class="sv-sub-h"><h3>About this program</h3></div>
+            <div class="sv-rich">{{ student.course_applied.description|safe }}</div>
+            {% endif %}
+            {% else %}
+            <div class="sv-empty"><i class="fas fa-graduation-cap"></i>This student hasn't applied for a program yet.</div>
+            {% endif %}
+        </div>
+
+        {# ===== Subjects ===== #}
+        <div class="tab-pane" id="subjects" role="tabpanel" aria-labelledby="subjects-tab" tabindex="0">
+            {% if subjects %}
+            <div class="sv-table-wrap">
+                <table class="sv-table">
+                    <thead>
+                        <tr>
+                            <th>Subject</th>
+                            <th>Code</th>
+                            <th>Type</th>
+                            <th class="num">Class hours</th>
+                            <th class="num">Fee</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for ss in subjects %}
+                        <tr>
+                            <td><strong>{{ ss.subject.subject_name }}</strong></td>
+                            <td><span class="sv-code">{{ ss.subject.subject_code|default:"—" }}</span></td>
+                            <td>{% if ss.is_optional %}<span class="sv-pill slate">Optional</span>{% else %}<span class="sv-pill blue">Core</span>{% endif %}</td>
+                            <td class="num">{{ ss.subject.class_hours|default:"—" }}</td>
+                            <td class="num">${{ ss.subject.fees|default:0|floatformat:"2g" }}</td>
+                            <td>{% if ss.is_approved %}<span class="sv-pill green">Approved</span>{% else %}<span class="sv-pill amber">Pending</span>{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="sv-empty"><i class="fas fa-book-open"></i>Not enrolled in any subjects yet.</div>
+            {% endif %}
+        </div>
+
+        {# ===== Exams & grades ===== #}
+        <div class="tab-pane" id="grades" role="tabpanel" aria-labelledby="grades-tab" tabindex="0">
+            <div class="sv-sub-h">
+                <h3>Completed exams</h3>
+                <button type="button" class="sv-btn sv-btn-sm sv-btn-outline" onclick="viewScoreCardModal(event)"><i class="fas fa-file-pdf"></i> View score card</button>
+            </div>
+            {% if exams %}
+            <div class="sv-table-wrap">
+                <table class="sv-table">
+                    <thead>
+                        <tr>
+                            <th>Exam</th>
+                            <th>Format</th>
+                            <th class="num">Duration</th>
+                            <th class="num">Score</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for se in exams %}
+                        <tr>
+                            <td>
+                                <strong>{{ se.exam.exam_name }}</strong>
+                                <span class="sub">{{ se.subject.subject_name|default:"General" }}</span>
+                            </td>
+                            <td><span class="sv-pill slate">{{ se.exam.exam_type|capfirst }}</span></td>
+                            <td class="num">{% if se.exam_duration %}{{ se.exam_duration }} min{% else %}—{% endif %}</td>
+                            <td class="num">
+                                {% if se.is_exam_ended %}
+                                <span class="sv-score">{{ se.total_obtained|floatformat }} / {{ se.total_possible|floatformat }}<small>{{ se.percentage|floatformat:1 }}%</small></span>
+                                {% else %}<span class="text-muted">—</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if not se.is_exam_ended %}<span class="sv-pill slate">Not graded</span>
+                                {% elif se.percentage >= 50.0 %}<span class="sv-pill green">Pass</span>
+                                {% else %}<span class="sv-pill red">Fail</span>{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="sv-empty"><i class="fas fa-file-signature"></i>No completed exams yet.</div>
+            {% endif %}
+
+            <div class="sv-gap"></div>
+
+            <div class="sv-sub-h">
+                <h3>Graded assignments</h3>
+            </div>
+            {% if assignments %}
+            <div class="sv-table-wrap">
+                <table class="sv-table">
+                    <thead>
+                        <tr>
+                            <th>Assignment</th>
+                            <th>Submitted</th>
+                            <th class="num">Score</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sa in assignments %}
+                        <tr>
+                            <td><strong>{{ sa.assignment.assignment_name|default:"Assignment" }}</strong></td>
+                            <td>{% if sa.submitted_on %}{{ sa.submitted_on|date:"M j, Y" }}{% else %}<span class="text-muted">Not submitted</span>{% endif %}</td>
+                            <td class="num"><span class="sv-score">{{ sa.total_marks }}{% if sa.assignment.total_score %} / {{ sa.assignment.total_score }}{% endif %}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="sv-empty"><i class="fas fa-tasks"></i>No graded assignments yet.</div>
+            {% endif %}
+        </div>
+
+        {# ===== Documents ===== #}
+        <div class="tab-pane" id="documents" role="tabpanel" aria-labelledby="documents-tab" tabindex="0">
+            <div class="sv-sub-h">
+                <h3>Certificates &amp; credentials</h3>
+                <span class="hint">{{ cert_status.uploaded_count }} of {{ cert_status.total_count }} uploaded</span>
+            </div>
+            <div class="sv-progress mb-3" role="progressbar" aria-label="Certificates uploaded"
+                 aria-valuenow="{{ cert_status.uploaded_count }}" aria-valuemin="0" aria-valuemax="{{ cert_status.total_count }}">
+                <div style="width: {% widthratio cert_status.uploaded_count cert_status.total_count 100 %}%"></div>
+            </div>
+
+            {% if cert_status.pending_slots %}
+            <form action="{% url 'admin_upload_student_certificates' student.id %}#documents" method="POST" enctype="multipart/form-data" id="adminUploadCertificatesForm" novalidate>
+                {% csrf_token %}
+            {% endif %}
+                <ul class="sv-docs">
+                    {% for slot in cert_status.slots %}
+                    <li class="sv-doc {% if slot.uploaded %}ok{% else %}missing{% endif %}">
+                        <div class="ic"><i class="fas {% if slot.uploaded %}fa-check{% else %}fa-file-upload{% endif %}"></i></div>
+                        <div class="txt">
+                            <div class="t">{{ slot.label }}</div>
+                            <div class="d">{% if slot.uploaded and slot.filename %}{{ slot.filename }}{% else %}{{ slot.description }}{% endif %}</div>
+                        </div>
+                        <div class="side">
+                            {% if slot.uploaded %}
+                            <span class="sv-pill green">Uploaded</span>
+                            <a href="{{ slot.url }}" target="_blank" rel="noopener noreferrer" class="sv-btn sv-btn-sm sv-btn-outline"><i class="fas fa-external-link-alt"></i> Open</a>
+                            {% else %}
+                            <label class="visually-hidden" for="admin_cert_{{ slot.number }}">Upload {{ slot.label }}</label>
+                            <input type="file" id="admin_cert_{{ slot.number }}" name="{{ slot.field }}"
+                                   class="admin-cert-file-input" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+                            {% endif %}
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+
+                {% if cert_status.pending_slots %}
+                <div id="adminCertErrorAlert" class="sv-err" role="alert"></div>
+                <div class="sv-upload-bar">
+                    <span class="hint">PDF, JPG, PNG, DOC or DOCX · up to 10 MB each. Choose files for any missing slots, then upload them all at once.</span>
+                    <button type="submit" id="adminCertUploadBtn" class="sv-btn sv-btn-primary"><i class="fas fa-cloud-upload-alt"></i> Upload selected files</button>
+                </div>
+                {% endif %}
+            {% if cert_status.pending_slots %}</form>{% endif %}
         </div>
     </div>
 
-    <!-- Main Grid Dashboard Area -->
-    <div class="row">
-        <!-- Left Panel: Navigation Tabs & Tab Content Panels -->
-        <div class="col-lg-12">
-            <ul class="nav nav-tabs student-profile-tabs" id="studentTab" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link active" id="personal-tab" data-bs-toggle="tab" data-bs-target="#personal" type="button" role="tab" aria-controls="personal" aria-selected="true">
-                        <i class="fas fa-user-circle"></i> Personal Details
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="course-tab" data-bs-toggle="tab" data-bs-target="#course" type="button" role="tab" aria-controls="course" aria-selected="false">
-                        <i class="fas fa-graduation-cap"></i> Syllabus Details
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="subjects-tab" data-bs-toggle="tab" data-bs-target="#subjects" type="button" role="tab" aria-controls="subjects" aria-selected="false">
-                        <i class="fas fa-book"></i> Subjects
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="exams-tab" data-bs-toggle="tab" data-bs-target="#exams" type="button" role="tab" aria-controls="exams" aria-selected="false">
-                        <i class="fas fa-file-signature"></i> Exams
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="marks-tab" data-bs-toggle="tab" data-bs-target="#marks" type="button" role="tab" aria-controls="marks" aria-selected="false">
-                        <i class="fas fa-award"></i> Grades & Marks
-                    </button>
-                </li>
-            </ul>
-            
-            <div class="tab-content tab-content-container" id="studentTabContent">
-                <!-- Tab: Personal Details -->
-                <div class="tab-pane fade show active" id="personal" role="tabpanel" aria-labelledby="personal-tab">
-                    <div class="row mb-5">
-                        <div class="col-md-12">
-                            <h6 class="section-title-modern mb-4">Basic Registration Information</h6>
-                            <div class="detail-grid">
-                                <div class="detail-item">
-                                    <div class="detail-label">Email Address</div>
-                                    <div class="detail-value">{{ student.email|default:"N/A" }}</div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Phone Number</div>
-                                    <div class="detail-value">+{{ student.phone_code|default:"--" }} {{ student.phone_number|default:"N/A" }}</div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Date of Birth</div>
-                                    <div class="detail-value">{{ student.date_of_birth|default:"N/A" }}</div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Gender</div>
-                                    <div class="detail-value">{{ student.gender|title|default:"N/A" }}</div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Marital Status</div>
-                                    <div class="detail-value">{{ student.mrital_status|title|default:"N/A" }}</div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Citizenship Country</div>
-                                    <div class="detail-value">{{ student.citizenship.name|default:"N/A" }}</div>
-                                </div>
-                                {% if student.user.church_admin %}
-                                <div class="detail-item">
-                                    <div class="detail-label">Church Name</div>
-                                    <div class="detail-value" style="color: #4f46e5; font-weight: 600;">{{ student.user.church_admin.name_of_church }}</div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Church Branch</div>
-                                    <div class="detail-value" style="color: #4f46e5; font-weight: 600;">{{ student.user.church_admin.church_code.branches.branch_name|default:"N/A" }}</div>
-                                </div>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+        <a href="{% url 'student_list' %}" class="sv-btn sv-btn-sm sv-btn-outline"><i class="fas fa-arrow-left"></i> Back to students</a>
+        <button type="button" id="deleteStudentBtn" class="sv-btn sv-btn-sm sv-btn-ghost-danger"><i class="fas fa-trash-alt"></i> Delete student</button>
+    </div>
+</div>
 
-                    <div class="row mb-5">
-                        <div class="col-md-12">
-                            <h6 class="section-title-modern mb-4">Mailing Address Details</h6>
-                            <div class="p-4 rounded-4" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px;">
-                                <div class="row g-3">
-                                    <div class="col-md-6">
-                                        <span class="text-muted d-block small font-weight-bold text-uppercase mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">Street Address</span>
-                                        <span class="text-dark font-weight-bold" style="font-size: 0.95rem;">{{ student.mailing_address|default:"N/A" }}</span>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <span class="text-muted d-block small font-weight-bold text-uppercase mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">City</span>
-                                        <span class="text-dark font-weight-bold" style="font-size: 0.95rem;">{{ student.city|default:"N/A" }}</span>
-                                    </div>
-                                    <div class="col-md-3">
-                                        <span class="text-muted d-block small font-weight-bold text-uppercase mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">State/Province</span>
-                                        <span class="text-dark font-weight-bold" style="font-size: 0.95rem;">{{ student.state|default:"N/A" }}</span>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <span class="text-muted d-block small font-weight-bold text-uppercase mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">Zip/Postal Code</span>
-                                        <span class="text-dark font-weight-bold" style="font-size: 0.95rem;">{{ student.zip_code|default:"N/A" }}</span>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <span class="text-muted d-block small font-weight-bold text-uppercase mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">Country</span>
-                                        <span class="text-dark font-weight-bold" style="font-size: 0.95rem;">{{ student.country.name|default:"N/A" }}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="row mb-5">
-                        <div class="col-md-12">
-                            <h6 class="section-title-modern mb-4">Ministry & Academic Background</h6>
-                            <div class="detail-grid">
-                                <div class="detail-item">
-                                    <div class="detail-label">Ministerial Status</div>
-                                    <div class="detail-value">{{ student.ministerial_status|default:"N/A" }}</div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Church Affiliation</div>
-                                    <div class="detail-value">{{ student.church_affiliation|default:"N/A" }}</div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Highest Education</div>
-                                    <div class="detail-value">{{ student.highest_education|default:"N/A" }}</div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Preferred Syllabus Language</div>
-                                    <div class="detail-value">{{ student.language.language_name|default:"N/A" }}</div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Scholarship Requested</div>
-                                    <div class="detail-value">
-                                        {% if student.scholarship_needed|lower == 'yes' %}
-                                        <span class="text-warning font-weight-bold"><i class="fas fa-exclamation-circle me-1"></i> Yes</span>
-                                        {% else %}
-                                        <span class="text-muted">No</span>
-                                        {% endif %}
-                                    </div>
-                                </div>
-                                <div class="detail-item">
-                                    <div class="detail-label">Employment Status</div>
-                                    <div class="detail-value">{{ student.currently_employed|default:"N/A" }}</div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {% if student.message %}
-                    <div class="row mb-5">
-                        <div class="col-md-12">
-                            <h6 class="section-title-modern mb-3">Applicant Personal Statement</h6>
-                            <div class="p-4 border" style="background-color: #f8fafc; border-radius: 16px; border-left: 4px solid var(--theme-indigo) !important; font-style: italic; color: #475569; line-height: 1.6;">
-                                "{{ student.message }}"
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-
-                    <!-- Documents Section -->
-                    <div class="row">
-                        <div class="col-md-12">
-                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-                                <h6 class="section-title-modern mb-0">Certificates &amp; Verification Credentials</h6>
-                                {% if cert_status.all_uploaded %}
-                                <span class="pill-badge pill-badge-active">
-                                    <i class="fas fa-check-circle"></i> {{ cert_status.uploaded_count }} / {{ cert_status.total_count }} Uploaded
-                                </span>
-                                {% else %}
-                                <span class="pill-badge pill-badge-pending">
-                                    <i class="fas fa-exclamation-circle"></i> {{ cert_status.uploaded_count }} / {{ cert_status.total_count }} Uploaded &bull; {{ cert_status.pending_count }} Pending
-                                </span>
-                                {% endif %}
-                            </div>
-
-                            <div class="row g-3 mb-4">
-                                {% for slot in cert_status.uploaded_slots %}
-                                <div class="col-sm-6 col-md-4">
-                                    <div class="card h-100 doc-card">
-                                        <div class="card-body text-center p-4 d-flex flex-column justify-content-between">
-                                            <div>
-                                                <div class="doc-icon-container mb-3"><i class="far fa-file-alt fa-3x"></i></div>
-                                                <h6 class="font-weight-bold text-dark mb-1" style="font-size: 0.94rem;">{{ slot.label }}</h6>
-                                                <p class="text-muted small mb-1">{{ slot.description }}</p>
-                                                {% if slot.filename %}
-                                                <p class="text-muted small text-truncate mb-3" title="{{ slot.filename }}">{{ slot.filename }}</p>
-                                                {% endif %}
-                                            </div>
-                                            <a href="{{ slot.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-custom btn-custom-secondary w-100">View File</a>
-                                        </div>
-                                    </div>
-                                </div>
-                                {% empty %}
-                                <div class="col-md-12">
-                                    <div class="text-center p-4 rounded-4" style="background-color: #f8fafc; border: 1px dashed #cbd5e1;">
-                                        <p class="text-muted mb-0"><i class="far fa-folder-open me-2"></i> No credentials or academic certificates have been uploaded by the applicant yet.</p>
-                                    </div>
-                                </div>
-                                {% endfor %}
-                            </div>
-
-                            {% if cert_status.pending_slots %}
-                            <div class="p-4 border rounded-4" style="background: linear-gradient(135deg, #fffbeb 0%, #fefce8 100%); border-color: #fde68a !important; border-radius: 16px;">
-                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                                    <h6 class="mb-0 font-weight-bold text-dark">
-                                        <i class="fas fa-cloud-upload-alt text-warning me-2"></i>
-                                        Upload Remaining Certificates ({{ cert_status.pending_count }} Pending)
-                                    </h6>
-                                    <span class="badge bg-warning text-dark">Pending Slots</span>
-                                </div>
-                                <p class="text-muted small mb-3">
-                                    Upload any missing certificates below without leaving this page. Accepted formats: PDF, JPG, PNG, DOC, DOCX (Max 10 MB per file).
-                                </p>
-
-                                <div id="adminCertErrorAlert" class="alert alert-danger d-none mb-3" role="alert"></div>
-
-                                <form action="{% url 'admin_upload_student_certificates' student.id %}" method="POST" enctype="multipart/form-data" id="adminUploadCertificatesForm">
-                                    {% csrf_token %}
-                                    <div class="row g-3 mb-3">
-                                        {% for slot in cert_status.pending_slots %}
-                                        <div class="col-md-6">
-                                            <div class="p-3 bg-white border rounded-3 h-100">
-                                                <label for="admin_cert_{{ slot.number }}" class="form-label-custom d-flex justify-content-between align-items-center">
-                                                    <span>{{ slot.label }} ({{ slot.description }})</span>
-                                                    <span class="badge bg-light text-secondary border" style="text-transform: none;">Pending</span>
-                                                </label>
-                                                <input type="file"
-                                                       id="admin_cert_{{ slot.number }}"
-                                                       name="{{ slot.field }}"
-                                                       class="form-control form-control-custom admin-cert-file-input"
-                                                       accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
-                                            </div>
-                                        </div>
-                                        {% endfor %}
-                                    </div>
-                                    <button type="submit" id="adminCertUploadBtn" class="btn-custom btn-custom-primary text-white">
-                                        <i class="fas fa-cloud-upload-alt"></i> Upload Remaining Certificates
-                                    </button>
-                                </form>
-                            </div>
-                            {% endif %}
-                        </div>
-                    </div>
-                </div>
-                
-                <!-- Tab: Course Details -->
-                <div class="tab-pane fade" id="course" role="tabpanel" aria-labelledby="course-tab">
-                    {% if student.course_applied %}
-                    <div class="card border-0 mb-4 bg-light shadow-none" style="border-radius: 16px;">
-                        <div class="card-body p-4">
-                            <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-                                <div>
-                                    <h4 class="text-indigo font-weight-bold mb-1" style="color: var(--theme-indigo); font-weight: 750;">{{ student.course_applied.course_name }}</h4>
-                                    <span class="text-muted small"><i class="fas fa-barcode me-1"></i> Syllabus Code: <strong>{{ student.course_applied.course_code }}</strong></span>
-                                </div>
-                                <span class="status-badge-pill bg-success-subtle text-success border border-success font-weight-bold" style="background-color: #ecfdf5; font-size: 0.72rem; padding: 4px 12px; border-radius: 50px;">
-                                    <i class="fas fa-check-circle"></i> Active Academic Program
-                                </span>
-                            </div>
-                            <hr class="my-4" style="opacity: 0.1;">
-                            <div class="row g-4">
-                                <div class="col-sm-6 col-md-4">
-                                    <div class="p-3 bg-white border rounded-4 shadow-sm" style="border-radius: 12px;">
-                                        <span class="text-muted small d-block mb-1 font-weight-bold" style="font-size: 0.7rem; text-transform: uppercase;">Tuition Fees</span>
-                                        <h4 class="text-dark font-weight-bold mb-0">${{ student.course_applied.fees|default:"0.00" }} USD</h4>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6 col-md-4">
-                                    <div class="p-3 bg-white border rounded-4 shadow-sm" style="border-radius: 12px;">
-                                        <span class="text-muted small d-block mb-1 font-weight-bold" style="font-size: 0.7rem; text-transform: uppercase;">Required Credit Hours</span>
-                                        <h4 class="text-dark font-weight-bold mb-0">{{ student.course_applied.credit_hours }} Credits</h4>
-                                    </div>
-                                </div>
-                                <div class="col-sm-6 col-md-4">
-                                    <div class="p-3 bg-white border rounded-4 shadow-sm" style="border-radius: 12px;">
-                                        <span class="text-muted small d-block mb-1 font-weight-bold" style="font-size: 0.7rem; text-transform: uppercase;">Eligibility Standard</span>
-                                        <h4 class="text-dark font-weight-bold mb-0" style="font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ student.course_applied.highest_qualification.qualification_name|default:"General Entry" }}</h4>
-                                    </div>
-                                </div>
-                            </div>
-                            {% if student.course_applied.description %}
-                            <div class="mt-4">
-                                <h6 class="text-secondary font-weight-bold mb-2" style="font-size: 0.88rem; text-transform: uppercase; letter-spacing: 0.05em;">Syllabus Overview & Description</h6>
-                                <div class="p-4 bg-white rounded-4 border" style="border-radius: 16px; font-size: 0.95rem; line-height: 1.7; color: #334155;">
-                                    {{ student.course_applied.description|safe }}
-                                </div>
-                            </div>
-                            {% endif %}
-                        </div>
-                    </div>
-                    {% else %}
-                    <div class="empty-state">
-                        <i class="fas fa-graduation-cap"></i>
-                        <p class="mb-0">No course details associated with this student's profile.</p>
-                    </div>
-                    {% endif %}
-                </div>
-
-                <!-- Tab: Subjects -->
-                <div class="tab-pane fade" id="subjects" role="tabpanel" aria-labelledby="subjects-tab">
-                    <h6 class="section-title-modern mb-4">Assigned & Enrolled Academic Subjects</h6>
-                    {% if subjects %}
-                    <div class="table-responsive premium-table">
-                        <table class="table mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Subject Code</th>
-                                    <th>Subject Name</th>
-                                    <th>Class Hours</th>
-                                    <th>Fee</th>
-                                    <th>Syllabus Category</th>
-                                    <th>Approval Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for ss in subjects %}
-                                <tr>
-                                    <td><span class="badge bg-light text-dark border font-weight-bold px-2 py-1" style="font-size: 0.75rem;">{{ ss.subject.subject_code }}</span></td>
-                                    <td><span class="font-weight-bold text-dark">{{ ss.subject.subject_name }}</span></td>
-                                    <td>{{ ss.subject.class_hours }} hours</td>
-                                    <td><strong>${{ ss.subject.fees|default:"0.00" }}</strong></td>
-                                    <td>
-                                        {% if ss.is_optional %}
-                                        <span class="badge bg-secondary-subtle text-secondary border px-2 py-1" style="background-color: #f1f5f9; color: #475569; border-color: #cbd5e1; font-size: 0.72rem;">Optional</span>
-                                        {% else %}
-                                        <span class="badge bg-primary-subtle text-primary border px-2 py-1" style="background-color: #eff6ff; color: #1e40af; border-color: #bfdbfe; font-size: 0.72rem;">Core Syllabus</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        {% if ss.is_approved %}
-                                        <span class="pill-badge bg-success-subtle text-success border border-success py-1 px-2" style="background-color: #ecfdf5; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-check-circle"></i> Approved</span>
-                                        {% else %}
-                                        <span class="pill-badge bg-warning-subtle text-warning border border-warning py-1 px-2" style="background-color: #fffbeb; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-clock"></i> Pending Approval</span>
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% else %}
-                    <div class="empty-state">
-                        <i class="fas fa-book-open"></i>
-                        <p class="mb-0">No subject enrollments found for this student.</p>
-                    </div>
-                    {% endif %}
-                </div>
-
-                <!-- Tab: Exams -->
-                <div class="tab-pane fade" id="exams" role="tabpanel" aria-labelledby="exams-tab">
-                    <h6 class="section-title-modern mb-4">Scheduled Academic Assessments & Exams</h6>
-                    {% if exams %}
-                    <div class="table-responsive premium-table">
-                        <table class="table mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Subject</th>
-                                    <th>Exam Name</th>
-                                    <th>Assessment Format</th>
-                                    <th>Allowed Duration</th>
-                                    <th>Status</th>
-                                    <th>Completion State</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for se in exams %}
-                                <tr>
-                                    <td><span class="small text-muted font-weight-bold">{{ se.subject.subject_name|default:"General Course Syllabus" }}</span></td>
-                                    <td><span class="font-weight-bold text-dark">{{ se.exam.exam_name }}</span></td>
-                                    <td><span class="badge bg-info-subtle text-info border px-2 py-1 text-uppercase" style="background-color: #e0f7f7; color: #008b8b; border-color: #afeeee; font-size: 0.72rem;">{{ se.exam.exam_type }}</span></td>
-                                    <td>{{ se.exam_duration }} mins</td>
-                                    <td>
-                                        {% if se.is_approved %}
-                                        <span class="pill-badge bg-success-subtle text-success border border-success py-1 px-2" style="background-color: #ecfdf5; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-check-circle"></i> Active</span>
-                                        {% else %}
-                                        <span class="pill-badge bg-warning-subtle text-warning border border-warning py-1 px-2" style="background-color: #fffbeb; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-clock"></i> Waitlist Approval</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        {% if se.is_exam_ended %}
-                                        <span class="pill-badge bg-secondary-subtle text-secondary border py-1 px-2" style="background-color: #f1f5f9; color: #475569; border-color: #e2e8f0; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-flag"></i> Assessment Ended</span>
-                                        {% elif se.is_exam_started %}
-                                        <span class="pill-badge bg-primary-subtle text-primary border py-1 px-2" style="background-color: #eff6ff; color: #1e40af; border-color: #bfdbfe; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-spinner fa-spin"></i> In Progress</span>
-                                        {% else %}
-                                        <span class="pill-badge bg-light text-dark border py-1 px-2" style="background-color: #f8fafc; color: #64748b; border-color: #e2e8f0; font-size: 0.7rem; box-shadow: none;"><i class="fas fa-hourglass-start"></i> Not Attempted</span>
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% else %}
-                    <div class="empty-state">
-                        <i class="fas fa-file-signature"></i>
-                        <p class="mb-0">No exam slots currently assigned to this student.</p>
-                    </div>
-                    {% endif %}
-                </div>
-
-                <!-- Tab: Marks -->
-                <div class="tab-pane fade" id="marks" role="tabpanel" aria-labelledby="marks-tab">
-                    <div class="d-flex justify-content-between align-items-center mb-4">
-                        <h6 class="section-title-modern mb-0">Exam Results & Academic Transcripts</h6>
-                        <a href="#" onclick="viewScoreCardModal(event)" class="btn btn-outline-primary btn-sm d-flex align-items-center gap-2" style="border-radius: 8px; padding: 6px 16px; font-weight: 600;">
-                            <i class="fas fa-file-pdf"></i> View / Download Score Card
-                        </a>
-                    </div>
-                    {% if exams %}
-                    <div class="table-responsive premium-table mb-5">
-                        <table class="table mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Subject</th>
-                                    <th>Exam Name</th>
-                                    <th>Possible Max Score</th>
-                                    <th>Obtained Score</th>
-                                    <th>Transcript Result</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for se in exams %}
-                                <tr>
-                                    <td><span class="small text-muted font-weight-bold">{{ se.subject.subject_name|default:"General Course Syllabus" }}</span></td>
-                                    <td><span class="font-weight-bold text-dark">{{ se.exam.exam_name }}</span></td>
-                                    <td><strong>{{ se.total_possible }}</strong></td>
-                                    <td>
-                                        {% if se.is_exam_ended %}
-                                        <h5 class="text-indigo font-weight-bold mb-0" style="color: var(--theme-indigo);">{{ se.total_obtained }}</h5>
-                                        <span class="text-muted small font-weight-bold">({{ se.percentage|floatformat:1 }}%)</span>
-                                        {% else %}
-                                        <span class="text-muted italic" style="font-size: 0.88rem; font-style: italic;">Ungraded / Pending Attempt</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>
-                                        {% if se.is_exam_ended %}
-                                            {% if se.percentage >= 50.0 %}
-                                            <span class="badge bg-success-subtle text-success border border-success px-3 py-1 font-weight-bold" style="background-color: #ecfdf5; font-size: 0.72rem;"><i class="fas fa-check me-1"></i> PASS</span>
-                                            {% else %}
-                                            <span class="badge bg-danger-subtle text-danger border border-danger px-3 py-1 font-weight-bold" style="background-color: #fff1f2; font-size: 0.72rem;"><i class="fas fa-times me-1"></i> FAILED</span>
-                                            {% endif %}
-                                        {% else %}
-                                        <span class="badge bg-light text-dark border px-2 py-1" style="font-size: 0.72rem; background-color: #f8fafc; color: #64748b;">Pending Exam Ended</span>
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% else %}
-                    <div class="empty-state mb-5">
-                        <i class="fas fa-award"></i>
-                        <p class="mb-0">No exam results available for this student.</p>
-                    </div>
-                    {% endif %}
-
-                    <h6 class="section-title-modern mb-4">Assignment Submissions & Grade Reports</h6>
-                    {% if assignments %}
-                    <div class="table-responsive premium-table">
-                        <table class="table mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Assignment Details</th>
-                                    <th>Submission Timestamp</th>
-                                    <th>Syllabus Max Score</th>
-                                    <th>Graded Score</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for sa in assignments %}
-                                <tr>
-                                    <td><span class="font-weight-bold text-dark">{{ sa.assignment.assignment_name|default:"Class Homework / Term Paper" }}</span></td>
-                                    <td>{{ sa.submitted_on|default:"Not Submitted Yet" }}</td>
-                                    <td>{{ sa.assignment.total_score|default:"--" }}</td>
-                                    <td>
-                                        {% if sa.submitted_on %}
-                                            {% if sa.total_marks is not None %}
-                                            <h5 class="text-success font-weight-bold mb-0">{{ sa.total_marks }}</h5>
-                                            {% else %}
-                                            <span class="text-warning italic" style="font-size: 0.88rem; font-style: italic;"><i class="fas fa-spinner fa-spin me-1"></i> Reviewing</span>
-                                            {% endif %}
-                                        {% else %}
-                                        <span class="badge bg-light text-dark border" style="font-size: 0.72rem; background-color: #f8fafc;">Not Submitted</span>
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% else %}
-                    <div class="empty-state">
-                        <i class="fas fa-tasks"></i>
-                        <p class="mb-0">No assignment files logged for this student.</p>
-                    </div>
-                    {% endif %}
-                </div>
-
+{# ---------- Confirmation modal (shared by every status action and delete) ---------- #}
+<div class="modal fade sv-modal" id="svConfirmModal" tabindex="-1" aria-labelledby="svConfirmTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:440px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="svConfirmTitle"><span class="sv-confirm-ic" id="svConfirmIcon"><i class="fas"></i></span><span id="svConfirmTitleText"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="svConfirmMessage"></div>
+            <div class="modal-footer">
+                <button type="button" class="sv-btn sv-btn-outline" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="sv-btn" id="svConfirmOk"></button>
             </div>
         </div>
     </div>
 </div>
 
-<!-- Score Card Preview Modal -->
-<div class="modal fade" id="scoreCardModal" tabindex="-1" aria-labelledby="scoreCardModalLabel" aria-hidden="true">
+{# ---------- Score card modal ---------- #}
+<div class="modal fade sv-modal" id="scoreCardModal" tabindex="-1" aria-labelledby="scoreCardModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 960px; width: 92vw; margin: 1rem auto;">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden; max-height: 92vh;">
-            <div class="modal-header text-white" style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); padding: 14px 24px; border-bottom: 1px solid rgba(255,255,255,0.1);">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="fas fa-file-invoice text-info fs-5"></i>
-                    <h5 class="modal-title fw-bold mb-0" id="scoreCardModalLabel" style="font-size: 1.1rem; color: #ffffff;">
-                        Student Score Card — {{ student.first_name }} {{ student.last_name }} {% if student.reg_no %}({{ student.reg_no }}){% endif %}
-                    </h5>
-                </div>
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-primary btn-sm d-flex align-items-center gap-2 font-weight-600 px-3" id="modalDownloadBtn" onclick="triggerScoreCardDownload()" style="border-radius: 8px; font-size: 0.875rem; background-color: #2563eb; border-color: #2563eb;">
-                        <i class="fas fa-file-pdf"></i> Download Score Card
+        <div class="modal-content" style="max-height: 92vh;">
+            <div class="modal-header">
+                <h5 class="modal-title" id="scoreCardModalLabel">
+                    <i class="fas fa-file-invoice" style="color:#0d9488;"></i>
+                    Score card · {{ student.first_name }} {{ student.last_name }}{% if student.reg_no %} ({{ student.reg_no }}){% endif %}
+                </h5>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button" class="sv-btn sv-btn-sm sv-btn-primary" id="modalDownloadBtn" onclick="triggerScoreCardDownload()">
+                        <i class="fas fa-download"></i> Download PDF
                     </button>
-                    <button type="button" class="btn-close btn-close-white ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
             </div>
-            <div class="modal-body p-0 position-relative" style="background-color: #f1f5f9; min-height: 400px; max-height: calc(92vh - 65px); overflow-y: auto; overflow-x: auto;">
-                <div id="scoreCardSpinner" class="flex-column align-items-center justify-content-center d-none" style="position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(241, 245, 249, 0.95); z-index: 10;">
-                    <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
+            <div class="modal-body p-0 position-relative" style="background-color: #f1f5f9; min-height: 400px; max-height: calc(92vh - 65px); overflow: auto;">
+                <div id="scoreCardSpinner" class="d-none flex-column align-items-center justify-content-center" style="position: absolute; inset: 0; background: rgba(241, 245, 249, 0.95); z-index: 10;">
+                    <div class="spinner-border text-secondary" role="status" style="width: 2.5rem; height: 2.5rem;">
                         <span class="visually-hidden">Loading...</span>
                     </div>
-                    <p class="mt-3 text-muted fw-semibold mb-0">Loading Student Score Card...</p>
+                    <p class="mt-3 text-muted fw-semibold mb-0">Loading score card…</p>
                 </div>
-                <div id="scoreCardContentContainer" style="padding: 15px 10px; width: 100%; box-sizing: border-box; overflow-x: auto; text-align: center;"></div>
+                <div id="scoreCardContentContainer" style="padding: 15px 10px;"></div>
             </div>
         </div>
     </div>
 </div>
 
-<style>
-    #scoreCardModal {
-        z-index: 1065 !important;
-    }
-    .modal-backdrop {
-        z-index: 1055 !important;
-    }
-    #scoreCardContentContainer {
-        width: 100% !important;
-        box-sizing: border-box !important;
-    }
-    #scoreCardContentContainer .pdf-hidden-container {
-        position: static !important;
-        left: 0 !important;
-        top: 0 !important;
-        margin: 0 auto !important;
-        display: block !important;
-        width: 100% !important;
-        max-width: 210mm !important;
-        box-sizing: border-box !important;
-    }
-    #scoreCardContentContainer #transcript-pdf-template {
-        margin: 0 auto !important;
-        background-color: transparent !important;
-        max-width: 100% !important;
-        box-sizing: border-box !important;
-    }
-    #scoreCardContentContainer .pdf-page {
-        margin: 0 auto 20px auto !important;
-        box-shadow: 0 10px 25px rgba(0,0,0,0.15) !important;
-        background-color: #ffffff !important;
-        max-width: 210mm !important;
-        width: 100% !important;
-        box-sizing: border-box !important;
-    }
-    #scoreCardContentContainer #transcript-pdf-template .pdf-header img {
-        height: 55px !important;
-        width: auto !important;
-        max-height: 55px !important;
-        max-width: 240px !important;
-        object-fit: contain !important;
-        margin: 0 auto 4px auto !important;
-        display: block !important;
-    }
-    #scoreCardContentContainer #transcript-pdf-template .pdf-watermark {
-        max-width: 320px !important;
-        width: 55% !important;
-        height: auto !important;
-        opacity: 0.09 !important;
-    }
-    @media (max-width: 850px) {
-        #scoreCardContentContainer {
-            overflow-x: auto !important;
-            -webkit-overflow-scrolling: touch !important;
-        }
-    }
-</style>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
-    function setAllActionButtonsDisabled(disabled, activeButton = null) {
-        const scopeSelectors = '.student-actions-bar button, .student-actions-bar a.action-btn, #studentProfileTabsContent button, #studentProfileTabsContent input[type="submit"], #studentProfileTabsContent a.btn';
-        const elements = document.querySelectorAll(scopeSelectors);
+(function () {
+    'use strict';
 
-        elements.forEach(el => {
-            if (disabled) {
-                if (el.dataset.origDisabled === undefined) {
-                    el.dataset.origDisabled = el.disabled ? '1' : '0';
-                }
-                if (el.tagName === 'BUTTON' || el.tagName === 'INPUT') {
-                    el.disabled = true;
-                } else {
-                    el.classList.add('disabled');
-                    el.setAttribute('aria-disabled', 'true');
-                }
-                el.style.pointerEvents = 'none';
-                el.style.opacity = '0.65';
-            } else {
-                if (el.tagName === 'BUTTON' || el.tagName === 'INPUT') {
-                    el.disabled = (el.dataset.origDisabled === '1');
-                } else {
-                    el.classList.remove('disabled');
-                    el.removeAttribute('aria-disabled');
-                }
-                el.style.pointerEvents = '';
-                el.style.opacity = '';
-                delete el.dataset.origDisabled;
-            }
-        });
+    const CSRF = '{{ csrf_token }}';
+    const PAGE = document.querySelector('.sv');
 
-        if (activeButton) {
-            if (disabled) {
-                if (activeButton.dataset.origHtml === undefined) {
-                    activeButton.dataset.origHtml = activeButton.innerHTML;
-                }
-                if (activeButton.tagName === 'BUTTON') {
-                    activeButton.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Processing...';
-                }
-            } else if (activeButton.dataset.origHtml !== undefined) {
-                activeButton.innerHTML = activeButton.dataset.origHtml;
-                delete activeButton.dataset.origHtml;
-            }
+    // Lock every action on the page while a request is in flight, so nothing can be double-submitted.
+    function lockPage(activeBtn, label) {
+        PAGE.querySelectorAll('button, a.sv-btn').forEach(el => el.classList.add('is-busy'));
+        if (activeBtn) {
+            activeBtn.dataset.origHtml = activeBtn.innerHTML;
+            activeBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> ' + (label || 'Working…');
         }
     }
+    function unlockPage() {
+        PAGE.querySelectorAll('.is-busy').forEach(el => el.classList.remove('is-busy'));
+        PAGE.querySelectorAll('[data-orig-html]').forEach(el => { el.innerHTML = el.dataset.origHtml; delete el.dataset.origHtml; });
+    }
+    // Restore buttons if the user comes back with the browser's Back button.
+    window.addEventListener('pageshow', unlockPage);
 
-    function deleteStudent(id, btnEl) {
-        if (confirm('Are you sure you want to delete this student? This cannot be undone.')) {
-            setAllActionButtonsDisabled(true, btnEl || null);
-            fetch(`/menu/admin/students/delete/${id}/`, {
-                method: 'POST',
-                headers: {
-                    'X-CSRFToken': '{{ csrf_token }}'
-                }
-            })
+    // Bootstrap modals live under <body> so no parent stacking context can trap them.
+    function bodyModal(id) {
+        const el = document.getElementById(id);
+        if (el.parentNode !== document.body) document.body.appendChild(el);
+        return bootstrap.Modal.getOrCreateInstance(el);
+    }
+
+    // ---------- Confirmation dialog ----------
+    const TONES = { success: 'sv-btn-success', warn: 'sv-btn-warn', danger: 'sv-btn-danger' };
+    let pendingConfirm = null;
+
+    function askConfirm(opts, onOk) {
+        const modal = bodyModal('svConfirmModal');
+        const tone = opts.tone || 'danger';
+        const icon = document.getElementById('svConfirmIcon');
+        icon.className = 'sv-confirm-ic ' + tone;
+        icon.innerHTML = '<i class="fas ' + (opts.icon || 'fa-exclamation-triangle') + '"></i>';
+        document.getElementById('svConfirmTitleText').textContent = opts.title || 'Are you sure?';
+        document.getElementById('svConfirmMessage').textContent = opts.message || '';
+        const ok = document.getElementById('svConfirmOk');
+        ok.className = 'sv-btn ' + (TONES[tone] || TONES.danger);
+        ok.textContent = opts.confirm || 'Confirm';
+        pendingConfirm = onOk;
+        modal.show();
+    }
+
+    document.getElementById('svConfirmOk').addEventListener('click', function () {
+        const fn = pendingConfirm;
+        pendingConfirm = null;
+        bootstrap.Modal.getInstance(document.getElementById('svConfirmModal')).hide();
+        if (fn) fn();
+    });
+
+    // Status actions (approve / revoke / suspend / grant)
+    PAGE.querySelectorAll('form.js-confirm').forEach(form => {
+        form.addEventListener('submit', function (e) {
+            if (form.dataset.confirmed === '1') return;
+            e.preventDefault();
+            const btn = form.querySelector('button[type="submit"]');
+            askConfirm(form.dataset, function () {
+                form.dataset.confirmed = '1';
+                lockPage(btn, 'Saving…');
+                form.submit();
+            });
+        });
+    });
+
+    // Delete
+    document.getElementById('deleteStudentBtn').addEventListener('click', function () {
+        const btn = this;
+        askConfirm({
+            tone: 'danger',
+            icon: 'fa-trash-alt',
+            title: 'Delete this student?',
+            message: '{{ student.first_name|escapejs }} {{ student.last_name|escapejs }} and their record will be deleted. This can’t be undone.',
+            confirm: 'Delete student'
+        }, function () {
+            lockPage(btn, 'Deleting…');
+            fetch('/menu/admin/students/delete/{{ student.id }}/', { method: 'POST', headers: { 'X-CSRFToken': CSRF } })
                 .then(res => res.json())
                 .then(data => {
                     if (data.success) {
                         window.location.href = "{% url 'student_list' %}";
                     } else {
-                        setAllActionButtonsDisabled(false, btnEl || null);
-                        alert('Error: ' + data.message);
+                        unlockPage();
+                        alert('Could not delete the student: ' + (data.message || 'unknown error'));
                     }
                 })
-                .catch(() => {
-                    setAllActionButtonsDisabled(false, btnEl || null);
-                    alert('An error occurred while deleting the student.');
-                });
-        }
-    }
-
-    let scoreCardModalInstance = null;
-    let scoreCardLoaded = false;
-
-    function showScoreCardSpinner() {
-        const spinner = document.getElementById('scoreCardSpinner');
-        if (spinner) {
-            spinner.classList.remove('d-none');
-            spinner.style.setProperty('display', 'flex', 'important');
-            spinner.style.setProperty('pointer-events', 'auto', 'important');
-            spinner.style.setProperty('z-index', '10', 'important');
-        }
-    }
-
-    function hideScoreCardSpinner() {
-        const spinner = document.getElementById('scoreCardSpinner');
-        if (spinner) {
-            spinner.classList.add('d-none');
-            spinner.style.setProperty('display', 'none', 'important');
-            spinner.style.setProperty('pointer-events', 'none', 'important');
-            spinner.style.setProperty('z-index', '-1', 'important');
-        }
-    }
-
-    function viewScoreCardModal(event) {
-        if (event) event.preventDefault();
-        
-        const modalEl = document.getElementById('scoreCardModal');
-        const container = document.getElementById('scoreCardContentContainer');
-        const scorecardUrl = "{% url 'admin_student_score_card' student.id %}";
-
-        // Move modal to body so it is never trapped behind container stacking context or backdrop
-        if (modalEl && modalEl.parentNode !== document.body) {
-            document.body.appendChild(modalEl);
-        }
-
-        if (!scoreCardModalInstance) {
-            scoreCardModalInstance = new bootstrap.Modal(modalEl);
-        }
-        scoreCardModalInstance.show();
-
-        const iframe = document.getElementById('scoreCardIframe');
-        if (!scoreCardLoaded || !iframe) {
-            showScoreCardSpinner();
-            container.innerHTML = `<iframe id="scoreCardIframe" src="${scorecardUrl}" style="width: 100%; max-width: 100%; height: 78vh; border: none; background: #f1f5f9; border-radius: 8px; display: block; margin: 0 auto;" onload="hideScoreCardSpinner()"></iframe>`;
-            scoreCardLoaded = true;
-        } else {
-            hideScoreCardSpinner();
-        }
-    }
-
-    function downloadScoreCard(event, element) {
-        viewScoreCardModal(event);
-    }
-
-    async function triggerScoreCardDownload() {
-        const iframe = document.getElementById('scoreCardIframe');
-        if (iframe && iframe.contentWindow && typeof iframe.contentWindow.downloadPDF === 'function') {
-            const btn = document.getElementById('modalDownloadBtn');
-            const originalContent = btn ? btn.innerHTML : '';
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Generating PDF...';
-            }
-            try {
-                await iframe.contentWindow.downloadPDF();
-            } catch(e) {
-                console.error('Iframe PDF generation error:', e);
-            } finally {
-                if (btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = originalContent;
-                }
-            }
-            return;
-        }
-
-        const element = document.getElementById('transcript-pdf-template');
-        if (!element) {
-            alert('Score card content is still loading. Please wait.');
-            return;
-        }
-        if (typeof renderTranscriptPages === 'function') {
-            renderTranscriptPages();
-        }
-        if (document.fonts) {
-            await document.fonts.ready;
-        }
-
-        const btn = document.getElementById('modalDownloadBtn');
-        const originalContent = btn ? btn.innerHTML : '';
-        if (btn) {
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Generating PDF...';
-        }
-
-        const studentName = "{{ student.get_full_name|escapejs }}".trim() || "Student";
-        const opt = {
-            margin:       0,
-            filename:     'Trinity_Seminary_Transcript_' + studentName.replace(/\s+/g, '_') + '.pdf',
-            image:        { type: 'jpeg', quality: 0.98 },
-            html2canvas:  { 
-                scale: 2, 
-                useCORS: true,
-                allowTaint: true,
-                logging: false,
-                letterRendering: true,
-                backgroundColor: '#ffffff',
-                scrollX: 0,
-                scrollY: 0
-            },
-            jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
-            pagebreak:    { mode: 'css' }
-        };
-
-        html2pdf().set(opt).from(element).save().then(() => {
-            if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = originalContent;
-            }
-        }).catch(err => {
-            console.error('PDF Generation error:', err);
-            alert('An error occurred while generating the PDF.');
-            if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = originalContent;
-            }
-        });
-    }
-
-    document.addEventListener('DOMContentLoaded', function() {
-        const adminCertForm = document.getElementById('adminUploadCertificatesForm');
-        if (adminCertForm) {
-            const adminCertInputs = Array.from(adminCertForm.querySelectorAll('.admin-cert-file-input'));
-            const adminCertErr = document.getElementById('adminCertErrorAlert');
-            const adminCertBtn = document.getElementById('adminCertUploadBtn');
-
-            adminCertInputs.forEach(inp => {
-                inp.addEventListener('change', function() {
-                    if (adminCertErr) adminCertErr.classList.add('d-none');
-                });
-            });
-
-            adminCertForm.addEventListener('submit', function(e) {
-                const hasFile = adminCertInputs.some(inp => inp.files && inp.files.length > 0);
-                if (!hasFile) {
-                    e.preventDefault();
-                    if (adminCertErr) {
-                        adminCertErr.textContent = 'Please select at least one pending certificate file to upload.';
-                        adminCertErr.classList.remove('d-none');
-                    }
-                    if (adminCertInputs[0]) adminCertInputs[0].focus();
-                    return;
-                }
-                if (adminCertBtn) {
-                    adminCertBtn.disabled = true;
-                    adminCertBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Uploading...';
-                }
-            });
-        }
-
-        // Disable all page action buttons whenever any form actually submits until navigation completes
-        const actionForms = document.querySelectorAll('.student-actions-bar form, #studentProfileTabsContent form');
-        actionForms.forEach(form => {
-            form.addEventListener('submit', function(e) {
-                if (e.defaultPrevented) return;
-                const submitBtn = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
-                setAllActionButtonsDisabled(true, submitBtn);
-            });
-        });
-
-        window.addEventListener('pageshow', function() {
-            const processingBtn = document.querySelector('[data-orig-html]');
-            setAllActionButtonsDisabled(false, processingBtn);
+                .catch(() => { unlockPage(); alert('Could not delete the student. Please try again.'); });
         });
     });
+
+    // ---------- Tabs: remember the open tab in the URL so reloads and redirects land in the same place ----------
+    function showTabById(tabBtnId) {
+        const btn = document.getElementById(tabBtnId);
+        if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+        return btn;
+    }
+    const hash = window.location.hash.replace('#', '');
+    if (hash && document.getElementById(hash + '-tab')) showTabById(hash + '-tab');
+
+    document.querySelectorAll('#studentTab [data-bs-toggle="tab"]').forEach(btn => {
+        btn.addEventListener('shown.bs.tab', function () {
+            const target = btn.getAttribute('data-bs-target');
+            history.replaceState(null, '', target === '#profile' ? window.location.pathname + window.location.search : target);
+        });
+    });
+
+    PAGE.querySelectorAll('[data-goto-tab]').forEach(el => {
+        el.addEventListener('click', function () {
+            const btn = showTabById(el.dataset.gotoTab);
+            if (btn) document.getElementById('studentTab').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    });
+
+    // ---------- Certificate upload ----------
+    const certForm = document.getElementById('adminUploadCertificatesForm');
+    if (certForm) {
+        const inputs = Array.from(certForm.querySelectorAll('.admin-cert-file-input'));
+        const err = document.getElementById('adminCertErrorAlert');
+        const certBtn = document.getElementById('adminCertUploadBtn');
+        inputs.forEach(inp => inp.addEventListener('change', () => err && err.classList.remove('show')));
+        certForm.addEventListener('submit', function (e) {
+            if (!inputs.some(inp => inp.files && inp.files.length)) {
+                e.preventDefault();
+                if (err) { err.textContent = 'Choose at least one file to upload.'; err.classList.add('show'); }
+                if (inputs[0]) inputs[0].focus();
+                return;
+            }
+            lockPage(certBtn, 'Uploading…');
+        });
+    }
+})();
+
+// ---------- Score card (global: called from inline onclick handlers) ----------
+let scoreCardLoaded = false;
+
+function setScoreCardSpinner(show) {
+    const spinner = document.getElementById('scoreCardSpinner');
+    if (!spinner) return;
+    spinner.classList.toggle('d-none', !show);
+    spinner.classList.toggle('d-flex', show);
+}
+
+function viewScoreCardModal(event) {
+    if (event) event.preventDefault();
+    const modalEl = document.getElementById('scoreCardModal');
+    if (modalEl.parentNode !== document.body) document.body.appendChild(modalEl);
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+    if (!scoreCardLoaded || !document.getElementById('scoreCardIframe')) {
+        setScoreCardSpinner(true);
+        const iframe = document.createElement('iframe');
+        iframe.id = 'scoreCardIframe';
+        iframe.title = 'Student score card';
+        iframe.src = "{% url 'admin_student_score_card' student.id %}";
+        iframe.style.cssText = 'width:100%; height:78vh; border:none; background:#f1f5f9; border-radius:8px; display:block;';
+        iframe.addEventListener('load', () => setScoreCardSpinner(false));
+        const container = document.getElementById('scoreCardContentContainer');
+        container.innerHTML = '';
+        container.appendChild(iframe);
+        scoreCardLoaded = true;
+    }
+}
+
+async function triggerScoreCardDownload() {
+    const iframe = document.getElementById('scoreCardIframe');
+    const btn = document.getElementById('modalDownloadBtn');
+    if (!iframe || !iframe.contentWindow || typeof iframe.contentWindow.downloadPDF !== 'function') {
+        alert('The score card is still loading. Please wait a moment and try again.');
+        return;
+    }
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Generating PDF…';
+    try {
+        await iframe.contentWindow.downloadPDF();
+    } catch (e) {
+        console.error('Score card PDF error:', e);
+        alert('Could not generate the PDF. Please try again.');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = original;
+    }
+}
 </script>
 {% endblock %}
