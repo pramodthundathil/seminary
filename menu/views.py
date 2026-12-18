@@ -2788,7 +2788,9 @@ def student_datatable(request):
         payment_status_filter = request.GET.get('payment_status', '')
         
         # Base queryset
-        students = Students.objects.select_related('user', 'user__church_admin', 'user__church_admin__church_code', 'user__church_admin__church_code__branches', 'language').all()
+        # No 'language' here: it is a required FK, so select_related would INNER JOIN and silently drop
+        # students whose language row was deleted, while .count() (no join) still counts them.
+        students = Students.objects.select_related('user', 'user__church_admin', 'user__church_admin__church_code', 'user__church_admin__church_code__branches').all()
 
         # Filter by Type (Student vs Applicant)
         if list_type == 'applicant':
@@ -3066,12 +3068,12 @@ def student_get(request, student_id):
     """Get student details"""
     from home.installments import registration_on_active_plan
     try:
-        student = Students.objects.select_related('user', 'language').get(id=student_id)
+        # Nullable FKs via select_related (LEFT JOIN): a deleted country/course reads as None instead of raising
+        student = Students.objects.select_related('user', 'citizenship', 'country', 'course_applied').get(id=student_id)
         
-        # Get language name safely
-        language_name = 'N/A'
-        if student.language:
-            language_name = getattr(student.language, 'language_name', 'N/A')
+        # Get language name safely: language_id may point at a deleted language row
+        language = Languages.objects.filter(pk=student.language_id).first() if student.language_id else None
+        language_name = getattr(language, 'language_name', None) or 'N/A'
         
         data = {
             'id': student.id,
@@ -3101,7 +3103,7 @@ def student_get(request, student_id):
             'course_applied': student.course_applied.id if student.course_applied else None,
             'course_applied_name': student.course_applied.course_name if student.course_applied else '',
             'associate_degree': student.associate_degree,
-            'language': student.language.id if student.language else None,
+            'language': language.id if language else None,
             'language_name': language_name,
             'starting_year': student.starting_year,
             'ministerial_status': student.ministerial_status or '',
@@ -3158,7 +3160,8 @@ def student_detail(request, student_id, template_name='admin/students/view.html'
     from django.db.models import Sum
     
     student = get_object_or_404(
-        Students.objects.select_related('course_applied', 'language', 'country', 'citizenship'),
+        # No 'language': a required FK, so select_related would INNER JOIN and 404 students whose language was deleted
+        Students.objects.select_related('course_applied', 'country', 'citizenship'),
         id=student_id
     )
     
