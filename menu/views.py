@@ -2992,10 +2992,10 @@ def student_datatable(request):
         })
         
     except Exception as e:
-        print(f"DataTable Error: {str(e)}")  # Debug logging
+        logging.getLogger('error').exception("student_datatable failed (GET %s)", request.GET.urlencode())
         return JsonResponse({
-            'error': str(e),
-            'draw': draw,
+            'error': f"{type(e).__name__}: {e}",
+            'draw': request.GET.get('draw', 1),
             'recordsTotal': 0,
             'recordsFiltered': 0,
             'data': []

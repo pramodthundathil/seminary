@@ -420,7 +420,15 @@
                     d.payment_status = $('#paymentStatusFilter').val();
                 },
                 error: function (xhr, error, code) {
-                    console.error('DataTables Error:', error);
+                    // Show the failure instead of leaving the "processing" dots spinning
+                    console.error('DataTables Error:', xhr.status, error, xhr.responseText);
+                    $('#applicationTable_processing').hide();
+                    const detail = xhr.status ? ('HTTP ' + xhr.status + ' ' + (xhr.statusText || '')) : (error || 'network error');
+                    const body = (xhr.responseText || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+                    $('#applicationTable tbody').html(
+                        $('<tr>').append($('<td colspan="8" class="text-danger" style="padding:16px;white-space:normal;">')
+                            .text('Could not load applications (' + detail + ')' + (body ? ': ' + body : '')))
+                    );
                 }
             },
             columns: [
