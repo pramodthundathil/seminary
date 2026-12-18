@@ -386,6 +386,9 @@
 </style>
 <script>
     let applicationTable;
+    // Ticked application ids, kept across pages. rowCallback reads it for every row, so it must
+    // exist before the first draw: without it any non-empty result throws and the table hangs.
+    window.selectedapplicationTableIds = new Set();
 
     function filterPaymentStatus(value) {
         // Update header subtitle
