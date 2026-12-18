@@ -6704,11 +6704,12 @@ def _payment_row(p):
     if p.phone:
         contact = f"{contact} · {p.phone}" if contact else p.phone
     payer = format_html('<a href="{}" class="p-name">{}</a><div class="p-sub">{}</div>', view_url, p.name or "—", contact)
-    if p.student_id:
-        sid = f" · {p.student.student_id}" if p.student.student_id else ""
+    student = p.student if p.student_id else None  # None too when the FK points at a deleted student
+    if student is not None:
+        sid = f" · {student.student_id}" if student.student_id else ""
         payer += format_html(
             '<a href="{}" class="p-link" title="Open student profile"><i class="fas fa-user-graduate"></i> {}{}</a>',
-            reverse("student_detail", args=[p.student_id]), str(p.student), sid,
+            reverse("student_detail", args=[student.pk]), str(student), sid,
         )
 
     source = _payment_source(p)
