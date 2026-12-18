@@ -2240,7 +2240,7 @@ class Uploads(models.Model):
     format = models.CharField(max_length=5)
     video_id = models.ForeignKey('Videos', on_delete=models.SET_NULL,blank=True, null=True, related_name='video_uploads')  # Assuming not FK, as no constraint
     youtube = models.ForeignKey('YoutubeVideos', on_delete=models.SET_NULL, null=True, blank=True, related_name='uploads')
-    aws_url = models.CharField(max_length=250, blank=True, null=True)
+    aws_url = models.CharField(max_length=1000, blank=True, null=True)
     subject = models.ForeignKey(Subjects, on_delete=models.DO_NOTHING, related_name='uploads')
     media = models.ForeignKey(MediaLibrary, on_delete=models.SET_NULL, null=True, blank=True, related_name='uploads')
     status = models.BooleanField(default=True)
@@ -2257,6 +2257,15 @@ class Uploads(models.Model):
 
     def __str__(self):
         return str(self.upload_name or "")
+
+    @property
+    def content(self):
+        """The real content (YouTube / Video library / AWS URL); media is only the thumbnail."""
+        cached = getattr(self, '_content_cache', None)
+        if cached is None:
+            from home.upload_content import describe
+            cached = self._content_cache = describe(self)
+        return cached
 
 
 class Videos(models.Model):
@@ -2490,11 +2499,14 @@ class InstallmentPlan(models.Model):
         (STATUS_CANCELLED, "Cancelled"),
     )
     PLAN_MONTH_CHOICES = ((6, "6 months"), (12, "12 months"), (24, "Up to 24 months"))
+    FREQUENCY_CHOICES = ((1, "Monthly"), (3, "Quarterly"), (6, "Every 6 months"), (12, "Yearly"))
 
     id = models.AutoField(primary_key=True)
     account = models.OneToOneField(StudentFeeAccount, on_delete=models.CASCADE, related_name="plan")
     plan_months = models.PositiveSmallIntegerField(choices=PLAN_MONTH_CHOICES)
+    payment_frequency = models.PositiveSmallIntegerField(choices=FREQUENCY_CHOICES, default=1, help_text="Months between installments")
     first_payment_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    # Amount of each installment on an "up to 24 months" plan, whatever the frequency
     monthly_amount = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
     first_payment = models.ForeignKey(Payments, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -2573,3 +2585,26 @@ class InstallmentReminder(models.Model):
         managed = True
         db_table = "installment_reminders"
         unique_together = (("installment", "kind"),)
+
+
+class AdminNotificationRead(models.Model):
+    """An admin has opened (read) one dashboard notification. Notifications themselves are derived
+    from live data (home/admin_notifications.py); `key` identifies one, e.g. "student:12" or "paid:345"."""
+    user = models.ForeignKey(Users, on_delete=models.CASCADE, related_name="notification_reads")
+    key = models.CharField(max_length=80)
+    read_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "admin_notification_reads"
+        constraints = [models.UniqueConstraint(fields=["user", "key"], name="uniq_admin_notification_read")]
+
+
+class AdminSectionSeen(models.Model):
+    """When an admin last opened a dashboard quick-access section; items newer than this count as new."""
+    user = models.ForeignKey(Users, on_delete=models.CASCADE, related_name="sections_seen")
+    section = models.CharField(max_length=30)
+    seen_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "admin_section_seen"
+        constraints = [models.UniqueConstraint(fields=["user", "section"], name="uniq_admin_section_seen")]

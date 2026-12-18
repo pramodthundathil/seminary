@@ -347,10 +347,6 @@
         #pdfModal .modal-body {
             padding: 0.75rem 0.5rem !important;
         }
-        #videoModalBody {
-            height: 50vh !important;
-            min-height: 240px !important;
-        }
     }
     /* ---- PDF viewer header / toolbar ---- */
     .pdfv-header {
@@ -598,11 +594,11 @@
                             </div>
                             <div class="action-btn-wrapper">
                                 {% if rec.type == 'youtube' and rec.youtube_id %}
-                                    <button onclick="openVideoModal('https://www.youtube.com/embed/{{ rec.youtube_id }}?rel=0&enablejsapi=1', '{{ rec.title|escapejs }}', true)" class="btn btn-outline-danger btn-sm rounded-pill px-3">
+                                    <button onclick="openVideoPlayer({youtubeId: '{{ rec.youtube_id|escapejs }}', title: '{{ rec.title|escapejs }}'})" class="btn btn-outline-danger btn-sm rounded-pill px-3">
                                         <i class="bi bi-youtube me-1"></i> Watch
                                     </button>
                                 {% elif rec.url %}
-                                    <button onclick="openVideoModal('{{ rec.url }}', '{{ rec.title|escapejs }}', false)" class="btn btn-outline-success btn-sm rounded-pill px-3">
+                                    <button onclick="openVideoPlayer({url: '{{ rec.url|escapejs }}', title: '{{ rec.title|escapejs }}'})" class="btn btn-outline-success btn-sm rounded-pill px-3">
                                         <i class="bi bi-play-fill me-1"></i> View Video
                                     </button>
                                 {% else %}
@@ -728,20 +724,7 @@
     </div>
 </div>
 
-<!-- Video Viewer Modal -->
-<div class="modal fade" id="videoModal" tabindex="-1" aria-labelledby="videoModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
-        <div class="modal-content" style="background: var(--bg-card); color: var(--text-primary);">
-            <div class="modal-header" style="border-bottom: 1px solid var(--border);">
-                <h5 class="modal-title" id="videoModalLabel">Video Viewer</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body bg-light" id="videoModalBody" style="height: 70vh; padding: 0;">
-                <!-- Video player will be injected here dynamically -->
-            </div>
-        </div>
-    </div>
-</div>
+{% include 'student/partials/_video_player_modal.html' %}
 
 <!-- PDF.js CDN -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -847,21 +830,6 @@
         }
     }
 
-    function openVideoModal(url, title, isYoutube) {
-        document.getElementById('videoModalLabel').innerText = title;
-        var body = document.getElementById('videoModalBody');
-        body.innerHTML = ''; // Clear existing content
-        
-        if (isYoutube) {
-            body.innerHTML = '<iframe src="' + url + '" style="width: 100%; height: 100%; border: none;" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>';
-        } else {
-            body.innerHTML = '<video src="' + url + '" style="width: 100%; height: 100%; background: #000;" controls controlsList="nodownload" oncontextmenu="return false;" autoplay></video>';
-        }
-
-        var videoModal = new bootstrap.Modal(document.getElementById('videoModal'));
-        videoModal.show();
-    }
-
     document.addEventListener('DOMContentLoaded', function () {
         var modalEl = document.getElementById('pdfModal');
         modalEl.addEventListener('hidden.bs.modal', function () {
@@ -920,10 +888,6 @@
             resizeTimer = setTimeout(renderAllPages, 250);
         });
 
-        var videoModalEl = document.getElementById('videoModal');
-        videoModalEl.addEventListener('hidden.bs.modal', function () {
-            document.getElementById('videoModalBody').innerHTML = ''; // Destroy video instance
-        });
 
         // --- Scroll Navigation Logic ---
         function scrollPdfViewer(direction, distance = 350) {

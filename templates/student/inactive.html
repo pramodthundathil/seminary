@@ -875,7 +875,7 @@
                     Admissions is finalizing your account review.
                     {% elif balance_due > 0 %}
                     Your student account is currently pending activation and has an outstanding balance of
-                    <strong>${{ balance_due|floatformat:2 }} USD</strong>. You can pay it securely below{% if iplan.state == "offer" %}, in full or in monthly installments at 0% interest,{% endif %}
+                    <strong>${{ balance_due|floatformat:2 }} USD</strong>. You can pay it securely below{% if iplan.state == "offer" %}, in full or in installments at 0% interest,{% endif %}
                     {% if cert_status.pending_count > 0 %}and upload any remaining certificates{% endif %}
                     while admissions finalizes your review.
                     {% else %}
@@ -1015,7 +1015,7 @@
                         {% if iplan.state == "offer" %}
                         <div class="ipl-modes" role="radiogroup" aria-label="How would you like to pay?">
                             <label class="ipl-mode"><input type="radio" name="ipl_mode" value="full" checked><span><b>Pay in full</b><small>Pay the selected total now</small></span></label>
-                            <label class="ipl-mode"><input type="radio" name="ipl_mode" value="plan"><span><b>Pay in installments</b><small>20% now, the rest monthly at 0% interest</small></span></label>
+                            <label class="ipl-mode"><input type="radio" name="ipl_mode" value="plan"><span><b>Pay in installments</b><small>20% now, the rest over up to 24 months at 0% interest</small></span></label>
                         </div>
                         <div id="iplPlanSection" hidden>
                             {% include 'student/partials/_inactive_plan_form.html' %}
@@ -1045,19 +1045,16 @@
                         {% else %}
                         <div class="alert alert-warning mb-3">
                             <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                            Online PayPal checkout is currently unavailable. You can pay by QR code / pay link (Zelle, Apple Pay, Venmo) below or contact admissions.
+                            Online PayPal checkout is currently unavailable. Please try again later or contact admissions.
                         </div>
                         {% endif %}
                         </section>
-
-                        {% url 'inactive_submit_zelle' as inactive_zelle_url %}
-                        {% include 'partials/_zelle_payment_box.html' with zelle_form_action=inactive_zelle_url zelle_amount_display=balance_due|floatformat:2 zelle_amount_id='zelleInactivePayAmount' zelle_form_id='zelleInactiveForm' zelle_hidden_items_id='zelleInactiveHiddenItems' zelle_file_input_id='zelleInactiveScreenshot' zelle_ref_input_id='zelleInactiveRef' %}
 
                         </div>
 
                         <div class="security-footer">
                             <i class="bi bi-shield-lock-fill"></i>
-                            <span>256-bit SSL Encrypted &bull; Server-Verified PayPal Checkout &bull; Zelle / Apple Pay QR</span>
+                            <span>256-bit SSL Encrypted &bull; Server-Verified PayPal Checkout</span>
                         </div>
                     </div>
                     {% elif not iplan %}
@@ -1100,7 +1097,7 @@
             <!-- Contact Support -->
             <p class="help-text">
                 Need immediate assistance? We're happy to help!
-                Reach us at <a href="mailto:trinitytheologicalseminary@gmail.com">trinitytheologicalseminary@gmail.com</a>
+                Reach us at <a href="mailto:info@mytts.org">info@mytts.org</a>
             </p>
         </div>
     </div>
@@ -1149,9 +1146,6 @@
     (function() {
         const checkboxes = Array.from(document.querySelectorAll('.inactive-pay-item'));
         const totalEl = document.getElementById('selectedPayTotal');
-        const zelleTotalEl = document.getElementById('zelleInactivePayAmount');
-        const zelleHiddenBox = document.getElementById('zelleInactiveHiddenItems');
-        const zelleForm = document.getElementById('zelleInactiveForm');
         const paypalContainer = document.getElementById('paypal-button-container');
 
         function syncSelectionUI() {
@@ -1159,19 +1153,6 @@
             const sum = selected.reduce((acc, cb) => acc + (parseFloat(cb.dataset.amount) || 0), 0);
             if (totalEl) {
                 totalEl.textContent = '$' + sum.toFixed(2) + ' USD';
-            }
-            if (zelleTotalEl) {
-                zelleTotalEl.textContent = sum.toFixed(2);
-            }
-            if (zelleHiddenBox) {
-                zelleHiddenBox.innerHTML = '';
-                selected.forEach(cb => {
-                    const inp = document.createElement('input');
-                    inp.type = 'hidden';
-                    inp.name = 'item_keys';
-                    inp.value = cb.value;
-                    zelleHiddenBox.appendChild(inp);
-                });
             }
             if (paypalContainer) {
                 paypalContainer.style.opacity = sum > 0 ? '1' : '0.45';
@@ -1182,21 +1163,6 @@
         checkboxes.forEach(cb => cb.addEventListener('change', syncSelectionUI));
         syncSelectionUI();
 
-        if (zelleForm) {
-            zelleForm.addEventListener('submit', function(e) {
-                const selected = checkboxes.filter(cb => cb.checked);
-                if (!selected.length) {
-                    e.preventDefault();
-                    alert('Please select at least one pending payment item before submitting your payment screenshot.');
-                    return;
-                }
-                const submitBtn = zelleForm.querySelector('.zelle-submit-btn');
-                if (submitBtn) {
-                    submitBtn.disabled = true;
-                    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Submitting Payment Screenshot...';
-                }
-            });
-        }
     })();
 </script>
 {% endif %}

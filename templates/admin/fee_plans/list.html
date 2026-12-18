@@ -1,42 +1,67 @@
 {% extends 'admin/index.html' %}
 {% block content %}
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 <style>
-    .fpl .badge-s { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+    .fpl .badge-s { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; }
     .fpl .s-draft { background:#F1F5F9; color:#475569; } .fpl .s-finalized { background:#DBEAFE; color:#1E40AF; }
     .fpl .s-active { background:#D1FAE5; color:#065F46; } .fpl .s-completed { background:#E0E7FF; color:#3730A3; }
     .fpl .s-cancelled { background:#FEE2E2; color:#991B1B; }
+
+    /* KPI cards: click to filter the table. A colour stripe marks each status. */
+    #adminMain .fpl .fpl-kpis { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:12px; }  /* beats the theme's 170px */
+    #adminMain .fpl .fpl-kpis .adm-kpi { cursor:pointer; text-align:left; width:100%; font:inherit; padding:12px 14px; border-top:4px solid var(--k, #cbd5e1); }
+    #adminMain .fpl .fpl-kpis .adm-kpi { display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; gap:6px; }
+    #adminMain .fpl .fpl-kpis .adm-kpi .l { line-height:1.3; }
+    #adminMain .fpl .fpl-kpis .adm-kpi.is-current { border-color:var(--k, #0d9488); border-top-width:4px; box-shadow:0 0 0 2px color-mix(in srgb, var(--k, #0d9488) 30%, transparent); background:color-mix(in srgb, var(--k, #0d9488) 7%, #fff); }
+    .fpl .k-all { --k:#0d9488; } .fpl .k-active { --k:#10B981; } .fpl .k-overdue { --k:#EF4444; }
+    .fpl .k-finalized { --k:#3B82F6; } .fpl .k-completed { --k:#6366F1; } .fpl .k-draft { --k:#94A3B8; } .fpl .k-cancelled { --k:#F87171; }
+    #adminMain .fpl .k-overdue .v { color:#B91C1C; }
+    #adminMain .fpl .fpl-kpis .adm-kpi:hover { border-color:var(--k); }
+
+    /* Table */
+    .fpl table.dataTable { width:100% !important; border-collapse:collapse !important; font-size:14px; }
+    .fpl table.dataTable thead th { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:#64748b; background:#f8fafc; border-bottom:1px solid #e2e8f0 !important; padding:10px 12px; white-space:nowrap; }
+    .fpl table.dataTable tbody td { padding:10px 12px; border-top:1px solid #f1f5f9; vertical-align:middle; }
+    .fpl table.dataTable td.num, .fpl table.dataTable th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    /* DataTables paints rows with an inset shadow, so the overdue tint has to use one too */
+    .fpl table.dataTable tbody tr.fpl-restricted > * { box-shadow: inset 0 0 0 9999px #FEF2F2 !important; }
+    .fpl .dataTables_wrapper .dataTables_filter input, .fpl .dataTables_wrapper .dataTables_length select { border:1px solid #cbd5e1; border-radius:8px; padding:6px 10px; }
+    .fpl .dataTables_wrapper .dataTables_paginate .paginate_button.current { background:#0d9488 !important; color:#fff !important; border-color:#0d9488 !important; border-radius:8px; }
+    .fpl .dataTables_wrapper { padding: 4px 2px; }
+    .fpl a.btn-action, .fpl a.btn-action:hover { color:#fff; text-decoration:none; }
+    .fpl .dataTables_processing { background:#fff; border:1px solid #e2e8f0; border-radius:10px; box-shadow:0 6px 20px rgba(15,23,42,.08); }
 </style>
+
 <div class="fpl adm-page">
     <nav aria-label="Breadcrumb">
         <ol class="adm-crumbs">
             <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
             <li class="sep"><i class="fas fa-chevron-right"></i></li>
-            <li class="current" aria-current="page">Fee Plans</li>
+            <li class="current" aria-current="page">Installment Plans</li>
         </ol>
     </nav>
 
     <div class="adm-head">
         <div class="adm-avatar"><i class="fas fa-calendar-check"></i></div>
         <div class="adm-head-txt">
-            <h1>Student Fee Plans</h1>
+            <h1>Installment Plans</h1>
             <div class="meta">0% installment plans. To set up a plan, open a student and choose “Fee &amp; Installment Plan”.</div>
-        </div>
-        <div class="actions">
-            <form method="get" class="d-flex gap-2 align-items-center">
-            <select name="status" class="form-select" style="width:auto">
-                <option value="">All statuses</option>
-                {% for k, label in status_choices %}<option value="{{ k }}" {% if status == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
-            </select>
-            <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="overdue" value="1" id="ov" {% if overdue_only %}checked{% endif %}><label for="ov" class="form-check-label small">Overdue only</label></div>
-            <button class="btn btn-primary">Filter</button>
-        </form>
         </div>
     </div>
 
+    <!-- KPIs: each one filters the table below -->
+    <div class="adm-kpis fpl-kpis" role="tablist" aria-label="Filter plans">
+        {% for k in kpis %}
+        <button type="button" class="adm-kpi k-{{ k.key }}{% if k.key == current_filter %} is-current{% endif %}" data-filter="{{ k.key }}" role="tab" aria-selected="{% if k.key == current_filter %}true{% else %}false{% endif %}">
+            <div class="l" title="{{ k.label }}">{{ k.label }}</div><div class="v">{{ k.count }}</div>
+        </button>
+        {% endfor %}
+    </div>
 
     {% if pending_proofs %}
     <div class="adm-card">
         <div class="adm-card-h"><h2><i class="fas fa-file-invoice-dollar"></i> <span>Plan payments awaiting verification ({{ pending_proofs|length }})</span></h2></div>
+        <div style="overflow-x:auto">
         <table class="adm-table">
             <thead><tr><th>Student</th><th>Method</th><th class="num">Amount</th><th>Submitted</th><th></th></tr></thead>
             <tbody>
@@ -45,34 +70,78 @@
             {% endfor %}
             </tbody>
         </table>
+        </div>
     </div>
     {% endif %}
 
     <div class="adm-card">
-        <div class="adm-card-h"><h2><i class="fas fa-file-invoice-dollar"></i> <span>{{ rows|length }} account(s){% if overdue_count %} · <span class="text-danger">{{ overdue_count }} with access restricted</span>{% endif %}</span></h2></div>
-        <div class="adm-scroll" style="overflow-x:auto">
-        <table class="adm-table">
-            <thead><tr><th>Student</th><th>Account</th><th>Status</th><th>Plan</th><th class="num">Net</th><th class="num">Paid</th><th class="num">Remaining</th><th class="num">Due now</th><th>Next due</th><th></th></tr></thead>
-            <tbody>
-            {% for r in rows %}
-            <tr {% if r.restricted %}style="background:#FEF2F2"{% endif %}>
-                <td>{{ r.account.student.get_full_name }}<div class="small text-muted">{{ r.account.student.student_id|default:"" }}</div></td>
-                <td>{{ r.account.title }}</td>
-                <td><span class="badge-s s-{{ r.account.status }}">{{ r.account.get_status_display }}</span></td>
-                <td>{% if r.plan %}{{ r.plan.plan_months }} mo{% if r.plan.final_due_date %}<div class="small text-muted">ends {{ r.plan.final_due_date|date:"M d, Y" }}</div>{% endif %}{% else %}—{% endif %}</td>
-                <td class="num">${{ r.account.net_amount|floatformat:2 }}</td>
-                <td class="num">${{ r.paid|floatformat:2 }}</td>
-                <td class="num">${{ r.remaining|floatformat:2 }}</td>
-                <td class="num {% if r.restricted %}text-danger fw-bold{% endif %}">${{ r.due_now|floatformat:2 }}</td>
-                <td>{% if r.next_due %}{{ r.next_due.due_date|date:"M d, Y" }}<div class="small text-muted">${{ r.next_due.remaining|floatformat:2 }}</div>{% else %}—{% endif %}</td>
-                <td><a href="{% url 'admin_student_fee_plan' r.account.student.id %}?account={{ r.account.id }}">Open</a></td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="10" class="text-muted">No fee plans yet.</td></tr>
-            {% endfor %}
-            </tbody>
+        <div class="adm-card-h"><h2><i class="fas fa-list"></i> <span id="fplTitle">{% for k in kpis %}{% if k.key == current_filter %}{{ k.label }}{% endif %}{% endfor %}</span></h2></div>
+        <div style="overflow-x:auto; padding: 0 4px 8px;">
+        <table id="fplTable" class="display">
+            <thead><tr>
+                <th>Student</th><th>Account</th><th>Status</th><th>Plan</th>
+                <th class="num">Net</th><th class="num">Paid</th><th class="num">Remaining</th><th class="num">Due now</th>
+                <th>Next due</th><th class="text-center">View</th>
+            </tr></thead>
         </table>
         </div>
     </div>
 </div>
+
+<script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script>
+$(function () {
+    let current = "{{ current_filter|escapejs }}";
+    const labels = { {% for k in kpis %}"{{ k.key }}": "{{ k.label|escapejs }}"{% if not forloop.last %}, {% endif %}{% endfor %} };
+
+    const table = $('#fplTable').DataTable({
+        processing: true,
+        serverSide: true,
+        ajax: {
+            url: "{% url 'admin_fee_plan_datatable' %}",
+            data: d => { d.filter = current; },
+        },
+        columns: [
+            { data: 'student' },
+            { data: 'title' },
+            { data: 'status' },
+            { data: 'plan' },
+            { data: 'net', orderable: false, className: 'num' },
+            { data: 'paid', orderable: false, className: 'num' },
+            { data: 'remaining', orderable: false, className: 'num' },
+            { data: 'due_now', orderable: false, className: 'num' },
+            { data: 'next_due', orderable: false },
+            { data: 'action', orderable: false, className: 'text-center', width: '48px' },
+        ],
+        order: [],              // newest first, as sent by the server
+        pageLength: 25,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+        searchDelay: 350,
+        language: {
+            search: 'Search:',
+            searchPlaceholder: 'Name, student ID, email…',
+            info: 'Showing _START_ to _END_ of _TOTAL_ plans',
+            infoEmpty: 'No plans',
+            infoFiltered: '(filtered from _MAX_)',
+            emptyTable: 'No plans in this view.',
+            zeroRecords: 'No matching plans.',
+            processing: 'Loading…',
+        },
+    });
+
+    // KPI click: filter the table, highlight the card, remember it in the address bar
+    $('.fpl-kpis .adm-kpi').on('click', function () {
+        current = this.dataset.filter;
+        $('.fpl-kpis .adm-kpi').removeClass('is-current').attr('aria-selected', 'false');
+        $(this).addClass('is-current').attr('aria-selected', 'true');
+        $('#fplTitle').text(labels[current] || 'All plans');
+        const url = new URL(window.location);
+        url.searchParams.delete('status'); url.searchParams.delete('overdue');
+        current === 'all' ? url.searchParams.delete('filter') : url.searchParams.set('filter', current);
+        history.replaceState(null, '', url);
+        table.page('first').ajax.reload();
+    });
+});
+</script>
 {% endblock %}

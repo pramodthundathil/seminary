@@ -29,7 +29,7 @@
             <div class="meta">User accounts registered through churches</div>
         </div>
         <div class="actions">
-            {% if request.user|has_permission:'manage-users' %}
+            {% if request.user|has_permission:'bulk-upload-users' %}
             <a href="{% url 'bulk_upload_church_users' %}" class="btn btn-primary">Bulk Upload Church Users</a>
             {% endif %}
             <div style="display:flex;gap:12px;align-items:center;">

@@ -2,293 +2,333 @@
 
 {% block content %}
 <style>
-    :root {
-        --primary-cyan: #00CED1;
-        --light-cyan: #E0F7F7;
-        --dark-navy: #1B2845;
-        --purple-gradient-start: #A78BFA;
-        --purple-gradient-end: #C084FC;
-        --success: #10B981;
-        --gray-100: #F3F4F6;
-        --gray-200: #E5E7EB;
-        --gray-600: #4B5563;
-        --gray-700: #374151;
-        --text-dark: #1E293B;
-        --text-light: #64748B;
+    /* Registration checkout. Colours follow the site: navy #1B2845, teal #00CED1. */
+    body { background: #EAF3FF !important; }
+
+    .reg-checkout {
+        --navy: #1B2845;
+        --teal: #00CED1;
+        --teal-dark: #0B8F91;
+        --teal-soft: #E6FAFA;
+        --line: #E5E7EB;
+        --muted: #64748B;
+        --ink: #1E293B;
+        max-width: 1080px;
+        margin: -120px auto 0 !important;
+        padding: 170px 20px 60px !important;
+        color: var(--ink);
+    }
+    .reg-checkout :not(i):not([class*="fa-"]) { font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; }  /* leave icon fonts alone */
+
+    .reg-head { margin-bottom: 24px; }
+    .reg-head h1 { color: var(--navy); font-size: 1.85rem; font-weight: 800; margin: 0 0 6px; }
+    .reg-head p { color: var(--muted); margin: 0; font-size: 1rem; }
+
+    .reg-grid { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
+    @media (max-width: 900px) { .reg-grid { grid-template-columns: 1fr; } }
+
+    .reg-card { background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(27, 40, 69, 0.07); padding: 26px; }
+    @media (max-width: 576px) {
+        .reg-checkout { padding: 140px 12px 40px !important; margin-top: -80px !important; }
+        .reg-card { padding: 20px 16px; }
+        .reg-head h1 { font-size: 1.5rem; }
+    }
+    .reg-card h2 { font-size: 1.1rem; font-weight: 800; color: var(--navy); margin: 0 0 16px; display: flex; align-items: center; gap: 10px; }
+    .reg-num { width: 26px; height: 26px; border-radius: 50%; background: var(--navy); color: #fff; font-size: .8rem; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+
+    /* Summary */
+    .reg-summary { position: sticky; top: 100px; }
+    @media (max-width: 900px) { .reg-summary { position: static; } }
+    .reg-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: .92rem; }
+    .reg-row span:first-child { color: var(--muted); }
+    .reg-row span:last-child { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+    .reg-divider { border-top: 1px dashed var(--line); margin: 12px 0; }
+    .reg-total { background: var(--teal-soft); border-radius: 14px; padding: 16px; margin-top: 8px; }
+    .reg-total small { display: block; color: var(--teal-dark); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; font-size: .75rem; }
+    .reg-total strong { display: block; color: var(--navy); font-size: 2rem; font-weight: 800; line-height: 1.2; }
+    .reg-total em { font-style: normal; color: var(--muted); font-size: .85rem; }
+    .reg-secure { display: flex; gap: 8px; align-items: center; color: #15803D; font-size: .82rem; margin-top: 14px; }
+
+    /* Choice cards */
+    .reg-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 576px) { .reg-choices { grid-template-columns: 1fr; } }
+    .reg-choice { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border: 2px solid var(--line); border-radius: 14px; cursor: pointer; margin: 0; transition: border-color .15s, background .15s; }
+    .reg-choice:hover { border-color: #9EE7E8; }
+    .reg-choice:has(:checked) { border-color: var(--teal); background: var(--teal-soft); }
+    .reg-choice input { accent-color: var(--teal-dark); width: 18px; height: 18px; margin-top: 2px; flex: none; }
+    .reg-choice b { display: block; color: var(--navy); font-size: 1rem; }
+    .reg-choice .amt { display: block; font-weight: 800; color: var(--ink); margin-top: 2px; }
+    .reg-choice small { display: block; color: var(--muted); font-size: .82rem; margin-top: 2px; }
+    .reg-badge { display: inline-block; background: #DCFCE7; color: #166534; font-size: .7rem; font-weight: 800; border-radius: 999px; padding: 2px 8px; margin-left: 4px; vertical-align: middle; }
+
+    .reg-block + .reg-block { margin-top: 26px; padding-top: 24px; border-top: 1px solid var(--line); }
+
+    /* Plan form and plan panel: same rules as the account status screen, in the site colours */
+    .reg-checkout .ipl-step { color: var(--navy); }
+    .reg-checkout .ipl-step > span { background: var(--navy); }
+    .reg-checkout .ipl-plans label:has(:checked), .reg-checkout .ipl-opt:has(:checked) { border-color: var(--teal); background: var(--teal-soft); }
+    .reg-checkout .ipl-plans input { accent-color: var(--teal-dark); }
+    .reg-checkout .ipl summary { color: var(--teal-dark); }
+    .reg-checkout .ipl-table { max-height: 260px; }
+    .reg-checkout .btn-upload-certs { width: 100%; border: 0; border-radius: 12px; padding: 13px 16px; background: var(--navy); color: #fff; font-weight: 700; font-size: 1rem; transition: background .15s; }
+    .reg-checkout .btn-upload-certs:hover:not(:disabled) { background: #26385F; }
+    .reg-checkout .btn-upload-certs:disabled { background: #94A3B8; cursor: not-allowed; }
+
+    /* The plan form sits inside step 1: its own steps read as sub-steps */
+    .reg-plan-box { background: #F8FAFC; border: 1px solid var(--line); border-radius: 14px; padding: 4px 18px 18px; margin-top: 16px; }
+    @media (max-width: 576px) { .reg-plan-box { padding: 2px 12px 14px; } }
+    .reg-checkout .reg-plan-box .ipl-step > span, .reg-checkout details .ipl-step > span { background: #fff; color: var(--teal-dark); border: 2px solid var(--teal); }
+    .reg-plan-box .ipl-plans label { background: #fff; }
+
+    .reg-plan-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 576px) { .reg-plan-stats { grid-template-columns: 1fr; } }
+    .reg-plan-stats div { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+    .reg-plan-stats small { display: block; color: var(--muted); font-size: .78rem; }
+    .reg-plan-stats b { display: block; color: var(--navy); font-size: 1.05rem; }
+    .reg-plan-actions { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 6px; }
+    .reg-plan-actions form { margin: 0; }
+    .reg-link { border: 0; background: none; padding: 0; color: var(--muted); font-size: .88rem; font-weight: 600; text-decoration: underline; cursor: pointer; }
+    .reg-link:hover { color: var(--navy); }
+
+    /* PayPal */
+    .reg-pay-note { color: var(--muted); font-size: .9rem; margin: -6px 0 16px; }
+    .reg-pay-note b { color: #15803D; }
+    #paypal-button-container { max-width: 520px; }
+    .reg-foot { display: flex; justify-content: center; margin-top: 18px; }
+    .reg-foot a { color: var(--muted); font-size: .88rem; text-decoration: none; }
+    .reg-foot a:hover { color: var(--navy); text-decoration: underline; }
+
+    /* ---------- Phones: one clear column, nothing squeezed ---------- */
+    @media (max-width: 576px) {
+        .reg-head { margin-bottom: 14px; }
+        .reg-grid { gap: 14px; }
+        /* Summary: all details, set tighter */
+        .reg-summary { padding: 16px; }
+        .reg-summary h2 { margin-bottom: 8px; }
+        .reg-row { padding: 6px 0; font-size: .88rem; }
+        .reg-divider { margin: 8px 0; }
+        .reg-total { margin: 0; padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+        .reg-total small { flex-basis: 100%; }
+        .reg-total strong { font-size: 1.6rem; }
+        .reg-secure { margin-top: 10px; }
+
+        .reg-card h2 { font-size: 1rem; }
+        .reg-choice { padding: 13px 14px; }
+
+        /* Plan form: every choice is one full-width row, the amount on the right */
+        .reg-plan-box { padding: 2px 12px 14px; }
+        .reg-checkout .ipl-step { font-size: .95rem; margin-top: 18px; }
+        .reg-checkout .ipl-input { max-width: none; }
+        .reg-checkout .ipl-plans { grid-template-columns: 1fr !important; gap: 8px; margin-bottom: 10px; }
+        .reg-checkout .ipl-plans label { flex-wrap: nowrap; align-items: center; gap: 10px; padding: 12px 14px; font-size: .95rem; }
+        .reg-checkout .ipl-plans label input { margin-top: 0; }
+        .reg-checkout .ipl-plans b { white-space: nowrap; }
+        .reg-checkout .ipl-plans[style] label { padding: 10px 14px; }  /* how-often choices have no amount: keep them short */
+        .reg-checkout .ipl-plans em { flex-basis: auto; margin-left: auto; text-align: right; white-space: nowrap; font-size: .9rem; }
+        .reg-checkout .ipl-plans em:empty { display: none; }
+
+        /* Schedule: drop the "balance after" column, keep dates on one line */
+        .reg-checkout .ipl-table table { font-size: .84rem; }
+        .reg-checkout .ipl-table th, .reg-checkout .ipl-table td { padding: 8px 10px; white-space: nowrap; }
+        .reg-checkout .ipl-table th:nth-child(4), .reg-checkout .ipl-table td:nth-child(4) { display: none; }
+
+        /* Chosen plan: three facts as simple rows */
+        .reg-plan-stats { gap: 0; border: 1px solid var(--line); border-radius: 12px; }
+        .reg-plan-stats div { border: 0; border-radius: 0; display: flex; justify-content: space-between; align-items: center; padding: 11px 14px; }
+        .reg-plan-stats div + div { border-top: 1px solid var(--line); }
+        .reg-plan-stats small { font-size: .85rem; }
+        .reg-plan-stats b { font-size: 1rem; }
+
+        #paypal-button-container { max-width: none; }
     }
 
-    body {
-        background: #D7EAFF !important;
-    }
-
-    .checkout-wrapper {
-        max-width: 1000px;
-        margin: 40px auto;
-        padding: 0 20px;
-        margin-top: -120px !important;
-        padding-top: 180px !important;
-    }
-
-    .checkout-card {
-        background: white;
-        border-radius: 16px;
-        box-shadow: 0 10px 25px rgba(27, 40, 69, 0.1);
-        border: 1px solid var(--gray-200);
-        overflow: hidden;
-        display: grid;
-        grid-template-columns: 1fr;
-    }
-
-    @media (max-width: 768px) {
-        .checkout-wrapper {
-            margin-top: -80px !important;
-            padding-top: 140px !important;
-            padding-left: 12px;
-            padding-right: 12px;
-        }
-        .checkout-card {
-            grid-template-columns: 1fr;
-        }
-        .checkout-details,
-        .checkout-payment {
-            padding: 22px 16px !important;
-        }
-    }
-
-    .checkout-details {
-        padding: 40px;
-    }
-
-    .checkout-payment {
-        background: #F9FAFB;
-        padding: 40px;
-        border-top: 1px solid var(--gray-200);
-        display: flex;
-        flex-direction: column;
-    }
-
-    .checkout-header {
-        margin-bottom: 30px;
-    }
-
-    .checkout-header h1 {
-        color: var(--dark-navy);
-        font-size: 1.75rem;
-        font-weight: 700;
-        margin-bottom: 8px;
-    }
-
-    .checkout-header p {
-        color: var(--text-light);
-        font-size: 0.95rem;
-    }
-
-    .detail-row {
-        display: flex;
-        justify-content: space-between;
-        padding: 14px 0;
-        border-bottom: 1px solid var(--gray-200);
-    }
-
-    .detail-row:last-child {
-        border-bottom: none;
-    }
-
-    .detail-label {
-        font-weight: 500;
-        color: var(--text-light);
-        font-size: 0.95rem;
-    }
-
-    .detail-value {
-        font-weight: 600;
-        color: var(--text-dark);
-        font-size: 0.95rem;
-        text-align: right;
-    }
-
-    .amount-box {
-        background: var(--light-cyan);
-        border-radius: 12px;
-        padding: 20px;
-        text-align: center;
-        margin-bottom: 25px;
-        border: 1px solid rgba(0, 206, 209, 0.2);
-    }
-
-    .amount-box span {
-        display: block;
-        color: var(--text-light);
-        font-size: 0.85rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-bottom: 4px;
-    }
-
-    .amount-box h2 {
-        color: var(--dark-navy);
-        font-size: 2.25rem;
-        font-weight: 800;
-    }
-
-    .security-badge {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        background: #E8F5E9;
-        border-radius: 8px;
-        padding: 12px;
-        color: #2E7D32;
-        font-size: 0.8rem;
-        font-weight: 500;
-        margin-top: 20px;
-    }
-
-    .security-badge i {
-        font-size: 1.2rem;
-    }
-
-    .cancel-link {
-        display: block;
-        text-align: center;
-        margin-top: 15px;
-        color: var(--text-light);
-        text-decoration: none;
-        font-size: 0.9rem;
-        font-weight: 500;
-        transition: color 0.2s;
-    }
-
-    .cancel-link:hover {
-        color: var(--dark-navy);
-        text-decoration: underline;
-    }
-
-    /* Loading Overlay */
-    .loading-overlay {
-        display: none;
+    /* Payment overlay. Own class names: the site-wide page loader (index.html / styles.css)
+       already uses .spinner and @keyframes spin, and sharing them broke both loaders. */
+    .reg-pay-overlay {
         position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(27, 40, 69, 0.75);
-        z-index: 9999;
+        inset: 0;
+        background: rgba(27, 40, 69, 0.78);
+        z-index: 10000;
+        display: flex;
         justify-content: center;
         align-items: center;
         flex-direction: column;
-        color: white;
+        gap: 6px;
+        padding: 24px;
+        text-align: center;
+        color: #fff;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.2s ease, visibility 0s linear 0.2s;
     }
 
-    .loading-overlay.active {
-        display: flex;
+    .reg-pay-overlay.active {
+        opacity: 1;
+        visibility: visible;
+        transition: opacity 0.2s ease;
     }
 
-    .spinner {
+    .reg-pay-overlay h3 { color: #fff; font-size: 1.25rem; font-weight: 700; margin: 0; }
+    .reg-pay-overlay p { color: rgba(255, 255, 255, 0.85); margin: 0; font-size: 0.95rem; }
+
+    .reg-pay-spinner {
         width: 50px;
         height: 50px;
         border: 5px solid rgba(255, 255, 255, 0.3);
-        border-top: 5px solid var(--primary-cyan);
+        border-top-color: var(--primary-cyan);
         border-radius: 50%;
-        animation: spin 1s linear infinite;
-        margin-bottom: 20px;
+        animation: reg-pay-spin 0.9s linear infinite;
+        margin-bottom: 14px;
+        flex: none;
     }
 
-    @keyframes spin {
-        0% { transform: rotate(0deg); }
-        100% { transform: rotate(360deg); }
+    @keyframes reg-pay-spin {
+        to { transform: rotate(360deg); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .reg-pay-spinner { animation-duration: 2.5s; }
     }
 </style>
+{% if iplan %}{% include 'student/partials/_inactive_plan_styles.html' %}{% endif %}
 
-<div class="checkout-wrapper">
-    <div class="loading-overlay" id="loadingOverlay">
-        <div class="spinner"></div>
-        <h3>Processing Payment...</h3>
-        <p>Please do not refresh the page or click back.</p>
+<div class="reg-checkout">
+    <div class="reg-pay-overlay" id="loadingOverlay" role="status" aria-live="polite" aria-hidden="true">
+        <div class="reg-pay-spinner"></div>
+        <h3 id="loadingTitle">Processing Payment...</h3>
+        <p id="loadingText">Please do not refresh the page or click back.</p>
     </div>
 
-    <div class="checkout-card">
-        <!-- Left: Summary Details -->
-        <div class="checkout-details">
-            <div class="checkout-header">
-                <h1>Registration Checkout</h1>
-                <p>Verify your details before completing the payment.</p>
-            </div>
+    <div class="reg-head">
+        <h1>Complete your registration</h1>
+        <p>{% if iplan.state == "chosen" %}Make your first installment to finish registering.{% else %}Pay your registration fee to finish registering.{% endif %}</p>
+    </div>
 
-            <div class="detail-row">
-                <div class="detail-label">Name</div>
-                <div class="detail-value">{{ payment.name }}</div>
+    <div class="reg-grid">
+        <!-- Summary -->
+        <aside class="reg-card reg-summary" aria-label="Registration summary">
+            <h2 class="reg-detail">Summary</h2>
+            <div class="reg-row reg-detail"><span>Name</span><span>{{ payment.name }}</span></div>
+            <div class="reg-row reg-detail"><span>Email</span><span>{{ payment.email }}</span></div>
+            {% if payment.phone %}<div class="reg-row reg-detail"><span>Phone</span><span>+{{ payment.phone }}</span></div>{% endif %}
+            <div class="reg-row reg-detail"><span>Registration</span><span>{% if payment.person_group == 'student' %}Student{% else %}Church Admin Package{% endif %}</span></div>
+            <div class="reg-divider reg-detail"></div>
+            {% if iplan.state == "chosen" %}
+            <div class="reg-row"><span>Registration fee</span><span>${{ iplan.net|floatformat:"2g" }}</span></div>
+            <div class="reg-row"><span>Plan</span><span>{{ iplan.plan.get_plan_months_display }}, {{ iplan.plan.get_payment_frequency_display|lower }}</span></div>
+            <div class="reg-total">
+                <small>Due today</small>
+                <strong>${{ payment.amount|floatformat:"2g" }}</strong>
+                <em>First installment, 0% interest</em>
             </div>
-
-            <div class="detail-row">
-                <div class="detail-label">Email Address</div>
-                <div class="detail-value">{{ payment.email }}</div>
-            </div>
-
-            {% if payment.phone %}
-            <div class="detail-row">
-                <div class="detail-label">Phone Number</div>
-                <div class="detail-value">+{{ payment.phone }}</div>
+            {% else %}
+            <div class="reg-total">
+                <small>Registration fee</small>
+                <strong>${{ payment.amount|floatformat:"2g" }}</strong>
+                <em>USD</em>
             </div>
             {% endif %}
+            <div class="reg-secure"><i class="fas fa-shield-alt"></i><span>Secure checkout by PayPal</span></div>
+        </aside>
 
-            <div class="detail-row">
-                <div class="detail-label">Registration Type</div>
-                <div class="detail-value">
-                    {% if payment.person_group == 'student' %}
-                        Student Registration
-                    {% else %}
-                        Church Admin Package
-                    {% endif %}
+        <!-- Payment -->
+        <section class="reg-card" aria-label="Payment">
+            {% if iplan.state == "offer" %}
+            {# The plan form reads the amount from this ticked item, as on the account status screen. #}
+            <input type="checkbox" class="inactive-pay-item" value="{{ iplan.key }}" data-plan-ok="1" data-amount="{{ payment.amount|floatformat:2 }}" checked hidden aria-hidden="true" tabindex="-1">
+            <div class="reg-block">
+                <h2><span class="reg-num">1</span> How would you like to pay?</h2>
+                <div class="reg-choices" role="radiogroup" aria-label="How would you like to pay?">
+                    <label class="reg-choice"><input type="radio" name="ipl_mode" value="full" checked>
+                        <span><b>Pay in full</b><span class="amt">${{ payment.amount|floatformat:"2g" }} today</span><small>One payment, all done.</small></span></label>
+                    <label class="reg-choice"><input type="radio" name="ipl_mode" value="plan">
+                        <span><b>Pay in installments <span class="reg-badge">0% interest</span></b><span class="amt">From 20% today</span><small>Spread the rest over up to 24 months.</small></span></label>
+                </div>
+                <div id="iplPlanSection" class="reg-plan-box" hidden>
+                    {% url 'registration_plan_start' as ipl_action %}
+                    {% include 'student/partials/_inactive_plan_form.html' with ipl_action=ipl_action %}
                 </div>
             </div>
-        </div>
 
-        <!-- Below: Checkout Gateway (Option 1 PayPal instant / Option 2 QR & screenshot) -->
-        <div class="checkout-payment">
-            {% if messages %}
-            <div class="mb-3">
-                {% for message in messages %}
-                <div class="alert alert-{{ message.tags|default:'info' }} rounded-3 mb-2">{{ message }}</div>
-                {% endfor %}
+            {% elif iplan.state == "chosen" %}
+            <div class="reg-block ipl">
+                <h2><span class="reg-num">1</span> Your installment plan</h2>
+                <div class="reg-plan-stats">
+                    <div><small>Today</small><b>${{ payment.amount|floatformat:"2g" }}</b></div>
+                    {% with rest=iplan.installments %}
+                    <div><small>Then</small><b>{% if rest %}{{ rest|length }} × ${{ rest.0.amount_due|floatformat:"2g" }}{% else %}Nothing more{% endif %}</b></div>
+                    <div><small>Last payment</small><b>{% if rest %}{% with last=rest|last %}{{ last.due_date|date:"M j, Y" }}{% endwith %}{% else %}Today{% endif %}</b></div>
+                    {% endwith %}
+                </div>
+                <details>
+                    <summary>View full schedule</summary>
+                    {% include 'student/partials/_inactive_plan_schedule.html' %}
+                </details>
+                {% if iplan.can_undo %}
+                <details>
+                    <summary>Change plan</summary>
+                    {% url 'registration_plan_start' as ipl_action %}
+                    {% include 'student/partials/_inactive_plan_form.html' with ipl_action=ipl_action %}
+                </details>
+                <div class="reg-plan-actions">
+                    <form method="post" action="{% url 'registration_plan_undo' %}" onsubmit="return confirm('Cancel this plan and pay the full fee instead?');">
+                        {% csrf_token %}
+                        <button type="submit" class="reg-link">Pay in full instead</button>
+                    </form>
+                </div>
+                {% endif %}
             </div>
             {% endif %}
 
-            <div class="amount-box">
-                <span>Total Amount Due</span>
-                <h2>${{ payment.amount }} <span style="font-size: 1.2rem; font-weight: 600;">USD</span></h2>
-            </div>
-
-            <section class="tts-pay-section tts-pay-instant" aria-label="Pay instantly with PayPal or card">
-                {% include 'partials/_instant_pay_header.html' %}
+            <div class="reg-block" id="payNowSection">
+                <h2>{% if iplan %}<span class="reg-num">2</span> {% endif %}Pay ${{ payment.amount|floatformat:"2g" }} securely</h2>
+                <p class="reg-pay-note">Use PayPal or a debit / credit card. Your payment is <b>confirmed instantly</b>, no screenshot needed.</p>
                 <div id="paypal-button-container"></div>
-            </section>
-
-            {% url 'submit_registration_zelle' as reg_zelle_url %}
-            {% include 'partials/_zelle_payment_box.html' with zelle_form_action=reg_zelle_url zelle_amount_display=payment.amount|floatformat:2 zelle_existing_screenshot_url=payment.get_zelle_screenshot_url zelle_amount_id='zelleRegAmount' zelle_form_id='zelleRegForm' zelle_file_input_id='zelleRegScreenshot' zelle_ref_input_id='zelleRegRef' %}
-
-            {% if request.user.is_authenticated %}
-            <a href="{% url 'signout' %}" class="cancel-link">
-                Logout & Pay Later
-            </a>
-            {% else %}
-            <a href="{% url 'register' %}" class="cancel-link" onclick="return confirm('Are you sure you want to cancel your registration checkout?')">
-                Cancel Registration
-            </a>
-            {% endif %}
-
-            <div class="security-badge">
-                <i class="fas fa-shield-alt"></i>
-                <span>SSL Secured & Encrypted transaction processed via PayPal.</span>
             </div>
-        </div>
+
+            <div class="reg-foot">
+                {% if request.user.is_authenticated %}
+                <a href="{% url 'signout' %}">Log out and pay later</a>
+                {% else %}
+                <a href="{% url 'register' %}" onclick="return confirm('Are you sure you want to cancel your registration checkout?')">Cancel registration</a>
+                {% endif %}
+            </div>
+        </section>
     </div>
 </div>
 
 <script src="https://www.paypal.com/sdk/js?client-id={{ PAYPAL_CLIENT_ID }}&currency=USD&intent=capture&components=buttons" data-sdk-integration-source="button-factory"></script>
 <script>
-    paypal.Buttons({
+    // Payment overlay: one place to show and hide it.
+    const regOverlay = {
+        el: document.getElementById('loadingOverlay'),
+        show(title, text) {
+            document.getElementById('loadingTitle').textContent = title || 'Processing Payment...';
+            document.getElementById('loadingText').textContent = text || 'Please do not refresh the page or click back.';
+            this.el.classList.add('active');
+            this.el.setAttribute('aria-hidden', 'false');
+            document.body.style.overflow = 'hidden';
+        },
+        hide() {
+            this.el.classList.remove('active');
+            this.el.setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = '';
+        },
+    };
+    // Coming back with the browser's Back button must not leave the overlay stuck on screen.
+    window.addEventListener('pageshow', e => { if (e.persisted) regOverlay.hide(); });
+
+    // Saving or cancelling a plan reloads the page: cover the wait.
+    document.querySelectorAll('#iplForm, form[action="{% url 'registration_plan_undo' %}"]').forEach(f => {
+        f.addEventListener('submit', e => {
+            if (!e.defaultPrevented) regOverlay.show('Saving your choice...', 'This only takes a moment.');
+        });
+    });
+
+    if (typeof paypal === 'undefined') {
+        document.getElementById('paypal-button-container').innerHTML =
+            '<div class="alert alert-warning mb-0">PayPal could not be loaded. Please check your connection and reload the page.</div>';
+    } else paypal.Buttons({
         // A. Create PayPal Order
         createOrder: function(data, actions) {
             return fetch("/student/create-paypal-order/", {
@@ -314,8 +354,8 @@
 
         // B. Capture PayPal Order
         onApprove: function(data, actions) {
-            document.getElementById('loadingOverlay').classList.add('active');
-            
+            regOverlay.show();
+
             return fetch("/register/payment/capture/", {
                 method: "POST",
                 headers: {
@@ -328,10 +368,14 @@
             })
             .then(res => res.json().catch(() => ({})))
             .then(result => {
-                document.getElementById('loadingOverlay').classList.remove('active');
                 if (result.status === "success") {
+                    // Keep the overlay up until the next page loads (no flash of the checkout).
+                    regOverlay.show('Payment confirmed!', 'Taking you to the next step...');
                     window.location.href = result.redirect_url;
-                } else if (result.restart) {
+                    return;
+                }
+                regOverlay.hide();
+                if (result.restart) {
                     // Card/bank declined: reopen PayPal so the payer can choose another funding source.
                     alert(result.message);
                     return actions.restart();
@@ -342,13 +386,18 @@
                 }
             })
             .catch(error => {
-                document.getElementById('loadingOverlay').classList.remove('active');
+                regOverlay.hide();
                 console.error("Capture Error:", error);
                 alert("An error occurred during payment verification. Please contact support.");
             });
         },
 
+        onCancel: function() {
+            regOverlay.hide();
+        },
+
         onError: function(err) {
+            regOverlay.hide();
             console.error("PayPal Error:", err);
             alert("A PayPal error occurred. Please try again or use another card.");
         }

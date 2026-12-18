@@ -1,0 +1,111 @@
+{% extends 'admin/index.html' %}
+{% block content %}
+<style>
+    .ntf .ntf-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid #eef2f7; }
+    .ntf .ntf-tabs { display:inline-flex; background:#f1f5f9; border-radius:10px; padding:3px; }
+    .ntf .ntf-tabs a { padding:6px 14px; border-radius:8px; font-size:13px; font-weight:600; color:#475569; text-decoration:none; }
+    .ntf .ntf-tabs a.on { background:#fff; color:#0f172a; box-shadow:0 1px 2px rgba(15,23,42,.08); }
+    .ntf .ntf-types { display:flex; flex-wrap:wrap; gap:6px; padding:12px 18px; border-bottom:1px solid #eef2f7; }
+    .ntf .ntf-chip { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border:1px solid #e2e8f0; border-radius:999px; font-size:12px; font-weight:600; color:#334155; text-decoration:none; background:#fff; }
+    .ntf .ntf-chip.on { border-color:#0d9488; background:#f0fdfa; color:#0f766e; }
+    .ntf .ntf-chip b { background:#ef4444; color:#fff; border-radius:999px; padding:0 6px; font-size:10px; }
+    .ntf .ntf-row { display:flex; gap:14px; align-items:flex-start; padding:14px 18px; border-bottom:1px solid #f1f5f9; }
+    .ntf .ntf-row.unread { background:#f0fdfa; }
+    .ntf .ntf-dot { width:9px; height:9px; border-radius:50%; margin-top:7px; flex:none; background:transparent; }
+    .ntf .ntf-row.unread .ntf-dot { background:#0d9488; }
+    .ntf .ntf-body { flex:1; min-width:0; }
+    .ntf .ntf-title { display:block; color:#0f172a; text-decoration:none; font-size:14px; margin:3px 0 2px; overflow-wrap:anywhere; }
+    .ntf .ntf-row.unread .ntf-title { font-weight:700; }
+    .ntf .ntf-row:not(.unread) .ntf-title { color:#475569; }
+    .ntf .ntf-title:hover { text-decoration:underline; }
+    .ntf .ntf-meta { font-size:12px; color:#94a3b8; }
+    .ntf .ntf-actions { display:flex; gap:6px; flex:none; }
+    .ntf .ntf-actions form { margin:0; }
+    .ntf .ntf-empty { padding:48px 18px; text-align:center; color:#94a3b8; }
+    .ntf .ntf-empty i { font-size:28px; display:block; margin-bottom:8px; }
+    .ntf .notif-badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; font-weight:700; }
+    .ntf .badge-new { background:#e0f2fe; color:#0284c7; } .ntf .badge-alert { background:#fee2e2; color:#dc2626; }
+    .ntf .badge-warn { background:#fef3c7; color:#b45309; } .ntf .badge-info { background:#ede9fe; color:#6d28d9; }
+    .ntf .badge-ok { background:#d1fae5; color:#047857; }
+    .ntf .ntf-pages { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 18px; font-size:13px; color:#64748b; flex-wrap:wrap; }
+    @media (max-width: 576px) { .ntf .ntf-row { flex-wrap:wrap; } .ntf .ntf-actions { width:100%; padding-left:23px; } }
+</style>
+
+<div class="ntf adm-page">
+    <nav aria-label="Breadcrumb">
+        <ol class="adm-crumbs">
+            <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
+            <li class="sep"><i class="fas fa-chevron-right"></i></li>
+            <li class="current" aria-current="page">Notifications</li>
+        </ol>
+    </nav>
+
+    <div class="adm-head">
+        <div class="adm-avatar"><i class="fas fa-bell"></i></div>
+        <div class="adm-head-txt">
+            <h1>Notifications</h1>
+            <div class="meta">Activity from the last {{ window_days }} days. Open a notification to mark it read.</div>
+        </div>
+        {% if unread_count %}
+        <div class="actions">
+            <form method="post" action="{% url 'admin_notifications_mark_all' %}">
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-primary"><i class="fas fa-check-double"></i> Mark all as read</button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="adm-card" style="padding:0; overflow:hidden;">
+        <div class="ntf-bar">
+            <div class="ntf-tabs" role="tablist">
+                <a href="?{% if kind %}type={{ kind }}{% endif %}" class="{% if show != 'unread' %}on{% endif %}" role="tab">All</a>
+                <a href="?show=unread{% if kind %}&type={{ kind }}{% endif %}" class="{% if show == 'unread' %}on{% endif %}" role="tab">Unread{% if unread_count %} ({{ unread_count }}){% endif %}</a>
+            </div>
+            <span class="text-muted small">{{ page.paginator.count }} notification{{ page.paginator.count|pluralize }}</span>
+        </div>
+        {% if types %}
+        <div class="ntf-types">
+            <a href="?{% if show == 'unread' %}show=unread{% endif %}" class="ntf-chip {% if not kind %}on{% endif %}">All types</a>
+            {% for t in types %}
+            <a href="?type={{ t.key }}{% if show == 'unread' %}&show=unread{% endif %}" class="ntf-chip {% if kind == t.key %}on{% endif %}">{{ t.label }}{% if t.unread %} <b>{{ t.unread }}</b>{% endif %}</a>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% for n in page %}
+        <div class="ntf-row{% if n.unread %} unread{% endif %}">
+            <span class="ntf-dot" aria-hidden="true"></span>
+            <div class="ntf-body">
+                <span class="notif-badge {{ n.badge_class }}">{{ n.badge }}</span>
+                <a href="{% url 'admin_notification_open' n.key %}" class="ntf-title">{{ n.title }}</a>
+                <span class="ntf-meta">{{ n.at|date:"M d, Y H:i" }} · {{ n.at|timesince }} ago</span>
+            </div>
+            <div class="ntf-actions">
+                <form method="post" action="{% url 'admin_notification_mark' %}">
+                    {% csrf_token %}<input type="hidden" name="key" value="{{ n.key }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    {% if n.unread %}
+                    <input type="hidden" name="read" value="1"><button class="btn btn-sm btn-outline-secondary" title="Mark as read"><i class="fas fa-check"></i> Read</button>
+                    {% else %}
+                    <input type="hidden" name="read" value="0"><button class="btn btn-sm btn-outline-secondary" title="Mark as unread"><i class="fas fa-undo"></i> Unread</button>
+                    {% endif %}
+                </form>
+                <a href="{% url 'admin_notification_open' n.key %}" class="btn-action btn-view" title="Open" style="color:#fff"><i class="fas fa-eye"></i></a>
+            </div>
+        </div>
+        {% empty %}
+        <div class="ntf-empty"><i class="far fa-bell-slash"></i>{% if show == 'unread' %}No unread notifications. You're all caught up.{% else %}No notifications in the last {{ window_days }} days.{% endif %}</div>
+        {% endfor %}
+
+        {% if page.paginator.num_pages > 1 %}
+        <div class="ntf-pages">
+            <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+            <div class="d-flex gap-2">
+                {% if page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?page={{ page.previous_page_number }}{% if show == 'unread' %}&show=unread{% endif %}{% if kind %}&type={{ kind }}{% endif %}">Previous</a>{% endif %}
+                {% if page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?page={{ page.next_page_number }}{% if show == 'unread' %}&show=unread{% endif %}{% if kind %}&type={{ kind }}{% endif %}">Next</a>{% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

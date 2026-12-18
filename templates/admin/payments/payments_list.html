@@ -2,8 +2,65 @@
 {% block content %}
 
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
+<style>
+    /* KPI cards: click one to show only that kind of payment. A colour stripe marks each source. */
+    #adminMain .pay .pay-kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:12px; }
+    #adminMain .pay .pay-kpis .adm-kpi { cursor:pointer; text-align:left; width:100%; font:inherit; padding:12px 14px; border-top:4px solid var(--k, #cbd5e1);
+        display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:4px; }
+    #adminMain .pay .pay-kpis .adm-kpi:hover { border-color:var(--k); }
+    #adminMain .pay .pay-kpis .adm-kpi.is-current { border-color:var(--k); box-shadow:0 0 0 2px color-mix(in srgb, var(--k) 30%, transparent); background:color-mix(in srgb, var(--k) 7%, #fff); }
+    #adminMain .pay .pay-kpis .kpi-top { display:flex; align-items:center; gap:8px; width:100%; }
+    #adminMain .pay .pay-kpis .kpi-top i { color:var(--k); font-size:13px; width:16px; text-align:center; }
+    #adminMain .pay .pay-kpis .l { line-height:1.3; }
+    #adminMain .pay .pay-kpis .v { margin-top:2px; }
+    #adminMain .pay .pay-kpis .sub { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .pay .k-all { --k:#0d9488; } .pay .k-student { --k:#3B82F6; } .pay .k-guest { --k:#F59E0B; }
+    .pay .k-applicant { --k:#8B5CF6; } .pay .k-church { --k:#EC4899; } .pay .k-fee_plan { --k:#10B981; } .pay .k-admin { --k:#64748B; }
 
-<div class="gallery-container">
+    /* Totals strip */
+    .pay .pay-totals { display:flex; flex-wrap:wrap; gap:10px 28px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--soft); }
+    .pay .pay-totals div { font-size:13px; color:var(--muted); }
+    .pay .pay-totals strong { color:var(--ink); font-size:16px; margin-left:6px; font-variant-numeric:tabular-nums; }
+    .pay .pay-totals .ok strong { color:#047857; } .pay .pay-totals .warn strong { color:#B45309; }
+
+    /* Status chips */
+    .pay .pay-status { display:flex; flex-wrap:wrap; gap:8px; padding:12px 20px 0; }
+    .pay .pay-chip { height:32px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:#fff; font-size:13px; font-weight:600; color:#334155; cursor:pointer; display:inline-flex; align-items:center; gap:8px; }
+    .pay .pay-chip .n { font-size:11.5px; background:#f1f5f9; color:#475569; border-radius:999px; padding:1px 8px; }
+    .pay .pay-chip:hover { border-color:#94a3b8; }
+    .pay .pay-chip.is-current { background:var(--navy); border-color:var(--navy); color:#fff; }
+    .pay .pay-chip.is-current .n { background:rgba(255,255,255,.18); color:#fff; }
+
+    /* Table cells */
+    .pay .p-name { font-weight:600; color:var(--ink); line-height:1.35; }
+    .pay a.p-name { color:var(--navy); text-decoration:none; }
+    .pay a.p-name:hover { color:var(--teal); text-decoration:underline; }
+    .pay .p-sub { font-size:12.5px; color:var(--muted); line-height:1.4; word-break:break-word; }
+    .pay .p-link { display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; color:#1D4ED8; background:#EFF6FF; border-radius:999px; padding:2px 8px; margin-top:4px; text-decoration:none; }
+    .pay .p-link:hover { background:#DBEAFE; text-decoration:none; color:#1D4ED8; }
+    .pay .src { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:var(--k); background:color-mix(in srgb, var(--k) 10%, #fff); border-radius:999px; padding:3px 10px; white-space:nowrap; }
+    .pay .p-type { display:block; font-size:11.5px; color:var(--muted); margin-top:4px; }
+    .pay td.num, .pay th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .pay td.num { font-weight:700; color:var(--ink); }
+    .pay .st { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:3px 10px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+    .pay .st::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .pay .st-paid { background:#D1FAE5; color:#065F46; } .pay .st-verify { background:#EDE9FE; color:#5B21B6; } .pay .st-pending { background:#FEF3C7; color:#92400E; }
+    .pay .p-method { display:block; font-size:11.5px; color:var(--muted); margin-top:4px; }
+    .pay .p-date { white-space:nowrap; font-size:13px; color:#334155; }
+    .pay .p-date small { display:block; color:var(--muted); font-size:11.5px; }
+
+    /* Row actions: two equal square buttons, side by side */
+    .pay .row-actions { display:inline-flex; gap:6px; justify-content:flex-end; }
+    .pay .ra-btn { width:32px; height:32px; border-radius:8px; border:1px solid var(--line); background:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:13px; cursor:pointer; padding:0; text-decoration:none; transition:background .15s, border-color .15s, color .15s; }
+    .pay .ra-view { color:var(--teal); } .pay .ra-view:hover { background:#F0FDFA; border-color:var(--teal); color:var(--teal); }
+    .pay .ra-del { color:#DC2626; } .pay .ra-del:hover { background:#FEF2F2; border-color:#DC2626; color:#DC2626; }
+    .pay .ra-btn:focus-visible { outline:none; box-shadow:0 0 0 3px rgba(13,148,136,.25); }
+    .pay .dataTables_processing { background:#fff; border:1px solid #e2e8f0; border-radius:10px; box-shadow:0 6px 20px rgba(15,23,42,.08); }
+    .pay .sel-note { font-size:12.5px; color:var(--muted); align-self:center; }
+    .pay .dataTables_wrapper .dataTables_paginate .paginate_button.current { background:#0d9488 !important; color:#fff !important; border-color:#0d9488 !important; }
+</style>
+
+<div class="pay adm-page">
     <nav aria-label="Breadcrumb">
         <ol class="adm-crumbs">
             <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
@@ -16,185 +73,186 @@
         <div class="adm-avatar"><i class="fas fa-credit-card"></i></div>
         <div class="adm-head-txt">
             <h1>Payments</h1>
-            <div class="meta">All payment records and their status</div>
+            <div class="meta">Every payment by students, guests, applicants and churches. Click a card to filter.</div>
         </div>
         <div class="actions">
-            <button type="submit" form="bulkDeleteForm" class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="return confirm('Are you sure you want to delete selected items?')"><i class="fas fa-trash"></i> Delete Selected</button>
+            <a href="{% url 'payment_dashboard' %}" class="btn btn-secondary"><i class="fas fa-chart-line"></i> Analytics</a>
+            <span class="sel-note" id="selNote"></span>
+            <button type="submit" form="bulkDeleteForm" class="btn btn-danger" id="bulkDeleteBtn" disabled onclick="return confirm('Delete the selected payments?')"><i class="fas fa-trash"></i> Delete Selected</button>
         </div>
     </div>
 
-    <div class="table-container">
+    <!-- KPIs by source: each one filters the table -->
+    <div class="adm-kpis pay-kpis" role="tablist" aria-label="Filter by source">
+        {% for k in kpis %}
+        <button type="button" class="adm-kpi k-{{ k.key }}{% if k.key == source_filter %} is-current{% endif %}" data-source="{{ k.key }}" role="tab" aria-selected="{% if k.key == source_filter %}true{% else %}false{% endif %}">
+            <div class="kpi-top"><i class="fas {{ k.icon }}"></i><div class="l">{{ k.label }}</div></div>
+            <div class="v">{{ k.count }}</div>
+            <div class="sub">${{ k.paid|floatformat:2 }} collected</div>
+        </button>
+        {% endfor %}
+    </div>
+
+    <div class="adm-card">
+        <div class="adm-card-h"><h2><i class="fas fa-list"></i> <span id="payTitle">All payments</span></h2></div>
+
+        <div class="pay-totals">
+            <div class="ok">Collected<strong>${{ total_paid|floatformat:2 }}</strong></div>
+            <div class="warn">Outstanding<strong>${{ pending_amount|floatformat:2 }}</strong></div>
+            <div>Awaiting verification<strong>{{ status_counts.verify }}</strong></div>
+        </div>
+
+        <div class="pay-status" role="tablist" aria-label="Filter by status">
+            <button type="button" class="pay-chip{% if status_filter == 'all' %} is-current{% endif %}" data-status="all">All <span class="n">{{ total_count }}</span></button>
+            <button type="button" class="pay-chip{% if status_filter == 'paid' %} is-current{% endif %}" data-status="paid">Paid <span class="n">{{ status_counts.paid }}</span></button>
+            <button type="button" class="pay-chip{% if status_filter == 'verify' %} is-current{% endif %}" data-status="verify">Awaiting verification <span class="n">{{ status_counts.verify }}</span></button>
+            <button type="button" class="pay-chip{% if status_filter == 'pending' %} is-current{% endif %}" data-status="pending">Pending <span class="n">{{ status_counts.pending }}</span></button>
+        </div>
+
+        <div class="table-container">
         <form id="bulkDeleteForm" method="POST" action="{% url 'payments_bulk_delete' %}">
             {% csrf_token %}
             <table id="paymentsTable" class="display" style="width:100%">
             <thead>
                 <tr>
-                    <th class="text-center" style="width: 40px;"><input type="checkbox" id="selectAll"></th>
-                    <th class="sno">S.No</th>
-                    <th>Name</th>
-                    <th>Person Group</th>
-                    <th>Amount</th>
+                    <th class="text-center" style="width:40px;"><input type="checkbox" id="selectAll" aria-label="Select all on this page"></th>
+                    <th>Payer</th>
+                    <th>Source</th>
+                    <th class="num">Amount</th>
                     <th>Status</th>
-                    <th>Paid Date</th>
-                    <th>Actions</th>
+                    <th>Date</th>
+                    <th class="text-right">Actions</th>
                 </tr>
             </thead>
-            <tbody>
-                {% for p in payments %}
-                <tr>
-                    <td class="text-center"><input type="checkbox" name="ids" class="bulk-checkbox" value="{{ p.id }}"></td>
-                    <td>{{ forloop.counter }}</td>
-
-                    <td>
-                        <div style="line-height:1.4;">
-                            <div style="font-weight:600;font-size:15px;color:var(--text-dark);">
-                                {{ p.name }}
-                            </div>
-                            <div style="font-size:13px;color:var(--text-light);">
-                                {{ p.email }}{% if p.phone %} · {{ p.phone }}{% endif %}
-                            </div>
-                        </div>
-                    </td>
-
-                    <td>{{ p.person_group }}</td>
-
-                    <td>
-                        {% if p.amount %}
-                            {{ p.amount|floatformat:2 }}
-                        {% else %}
-                            -
-                        {% endif %}
-                    </td>
-
-                    <td>
-                        {% if p.is_paid %}
-                            <span class="status-badge status-active">Paid</span>
-                        {% elif p.is_proof_pending %}
-                            <span class="status-badge" style="background:#f5f3ff;color:#6d28d9;">{{ p.payment_method_label }} Pending</span>
-                        {% else %}
-                            <span class="status-badge status-inactive">Pending</span>
-                        {% endif %}
-                        {% if p.payment_method %}
-                            <div style="font-size:11px;color:#64748b;margin-top:3px;">{{ p.payment_method_label }}</div>
-                        {% endif %}
-                    </td>
-
-                    <td>
-                        {% if p.is_paid %}
-                            {{ p.updated_at|date:"Y-m-d H:i" }}
-                        {% else %}
-                            -
-                        {% endif %}
-                    </td>
-
-                    <td>
-                        <a href="{% url 'payments_view' p.id %}" class="action-btn view" title="View">
-                            <i class="fas fa-eye"></i>
-                        </a>
-                        <a href="{% url 'payments_delete' p.id %}" class="action-btn delete"
-                           onclick="return confirm('Are you sure you want to delete this payment?')"
-                           title="Delete">
-                            <i class="fas fa-trash"></i>
-                        </a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
+            <tbody></tbody>
         </table>
         </form>
+        </div>
     </div>
 </div>
 
 <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
 <script>
-    $(document).ready(function() {
-        $('#paymentsTable').DataTable({
-            pageLength: 12,
-            lengthMenu: [[12, 24, 48], [12, 24, 48]],
-            order: [],  // newest first, as sent by the view
-            columnDefs: [
-                { searchable: false, targets: [1] },  // S.No
-                { orderable: false, targets: [0, 1, 7] },
-                { width: '60px', targets: 0 },
-                { width: '260px', targets: 1 },
-                { width: '120px', targets: 2 },
-                { width: '120px', targets: 3 },
-                { width: '100px', targets: 4 },
-                { width: '150px', targets: 5 },
-                { width: '110px', targets: 6 }
-            ],
-            language: {
-                search: "Search:",
-                lengthMenu: "Show _MENU_ payments",
-                info: "Showing _START_ to _END_ of _TOTAL_ payments",
-                zeroRecords: "No matching payments found",
-                emptyTable: "No payments available"
-            }
+$(function () {
+    let source = "{{ source_filter|escapejs }}";
+    let status = "{{ status_filter|escapejs }}";
+    const pageLength = 25;
+    const labels = { {% for k in kpis %}"{{ k.key }}": "{{ k.label|escapejs }}"{% if not forloop.last %}, {% endif %}{% endfor %} };
+    const statusLabels = { paid: "paid", verify: "awaiting verification", pending: "pending" };
+    const selected = new Set();   // ticked payment ids, kept across pages
+
+    const table = $('#paymentsTable').DataTable({
+        processing: true,
+        serverSide: true,
+        ajax: {
+            url: "{% url 'payments_datatable' %}",
+            data: d => { d.source = source; d.status = status; },
+        },
+        columns: [
+            { data: 'check', orderable: false, className: 'text-center', width: '40px' },
+            { data: 'payer' },
+            { data: 'source', orderable: false },
+            { data: 'amount', className: 'num' },
+            { data: 'status' },
+            { data: 'date' },
+            { data: 'actions', orderable: false, className: 'text-right', width: '90px' },
+        ],
+        order: [],              // newest first, as sent by the server
+        pageLength: pageLength,
+        displayStart: ({{ start_page }} - 1) * pageLength,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+        searchDelay: 350,
+        language: {
+            search: 'Search:',
+            searchPlaceholder: 'Name, email, phone, student ID…',
+            lengthMenu: 'Show _MENU_',
+            info: 'Showing _START_ to _END_ of _TOTAL_ payments',
+            infoEmpty: 'No payments',
+            infoFiltered: '(filtered from _MAX_)',
+            zeroRecords: 'No matching payments',
+            emptyTable: 'No payments in this view',
+            processing: 'Loading…',
+        },
+        rowCallback: function (row, data) {
+            $('.bulk-checkbox', row).prop('checked', selected.has(String(data.id)));
+        },
+    });
+
+    // Keep filters and page in the address bar so the view can be shared or reloaded
+    function syncUrl() {
+        const url = new URL(window.location);
+        source === 'all' ? url.searchParams.delete('source') : url.searchParams.set('source', source);
+        status === 'all' ? url.searchParams.delete('status') : url.searchParams.set('status', status);
+        const page = table.page() + 1;
+        page === 1 ? url.searchParams.delete('page') : url.searchParams.set('page', page);
+        history.replaceState(null, '', url);
+    }
+    function setTitle() {
+        let title = labels[source] || 'All payments';
+        if (status !== 'all') title += ' · ' + statusLabels[status];
+        $('#payTitle').text(title);
+    }
+    function reload() {
+        selected.clear();
+        setTitle();
+        table.page('first').ajax.reload(null, false);   // filters changed: go back to page 1
+    }
+    setTitle();
+
+    $('.pay-kpis .adm-kpi').on('click', function () {
+        source = this.dataset.source;
+        $('.pay-kpis .adm-kpi').removeClass('is-current').attr('aria-selected', 'false');
+        $(this).addClass('is-current').attr('aria-selected', 'true');
+        reload();
+    });
+    $('.pay-status .pay-chip').on('click', function () {
+        status = this.dataset.status;
+        $('.pay-status .pay-chip').removeClass('is-current');
+        $(this).addClass('is-current');
+        reload();
+    });
+
+    // ---- Selection & bulk delete ----
+    function updateSelectionUi() {
+        const boxes = $('#paymentsTable tbody .bulk-checkbox');
+        const checked = boxes.filter(':checked').length;
+        const el = document.getElementById('selectAll');
+        el.checked = boxes.length > 0 && checked === boxes.length;
+        el.indeterminate = checked > 0 && checked < boxes.length;
+        $('#bulkDeleteBtn').prop('disabled', selected.size === 0);
+        $('#selNote').text(selected.size ? selected.size + ' selected' : '');
+    }
+    $('#selectAll').on('click', function () {
+        const on = this.checked;
+        $('#paymentsTable tbody .bulk-checkbox').each(function () {
+            this.checked = on;
+            on ? selected.add(this.value) : selected.delete(this.value);
+        });
+        updateSelectionUi();
+    });
+    $('#paymentsTable tbody').on('change', '.bulk-checkbox', function () {
+        this.checked ? selected.add(this.value) : selected.delete(this.value);
+        updateSelectionUi();
+    });
+    table.on('draw.dt', function () { updateSelectionUi(); syncUrl(); });
+
+    // Single-row delete: confirm with the payer's name
+    $('#paymentsTable tbody').on('click', '.ra-del', function (e) {
+        if (!confirm('Delete this payment from ' + this.dataset.name + '?')) e.preventDefault();
+    });
+
+    // Bulk delete sends every ticked id, including ones on other pages
+    $('#bulkDeleteForm').on('submit', function (e) {
+        const submitter = e.originalEvent && e.originalEvent.submitter;
+        if (submitter && submitter.classList.contains('ra-del')) return;
+        const form = this;
+        const onPage = new Set($('#paymentsTable tbody .bulk-checkbox:checked').map((_, el) => el.value).get());
+        selected.forEach(id => {
+            if (!onPage.has(id)) $('<input>', { type: 'hidden', name: 'ids', value: id }).appendTo(form);
         });
     });
-</script>
-
-
-<script>
-    $(document).ready(function() {
-        setTimeout(function() {
-            var dt_table = $('#paymentsTable').DataTable();
-            
-            $('#selectAll').on('click', function() {
-                var rows = dt_table.rows({ 'page': 'current' }).nodes();
-                $('input[type="checkbox"].bulk-checkbox', rows).prop('checked', this.checked);
-                updateBulkDeleteButton();
-            });
-
-            $('#paymentsTable tbody').on('change', 'input[type="checkbox"].bulk-checkbox', function() {
-                updateSelectAllCheckbox();
-                updateBulkDeleteButton();
-            });
-            
-            function updateSelectAllCheckbox() {
-                var currentRows = dt_table.rows({ 'page': 'current' }).nodes();
-                var checkboxes = $('input[type="checkbox"].bulk-checkbox', currentRows);
-                var el = $('#selectAll').get(0);
-                if (el) {
-                    if (checkboxes.length === 0) {
-                        el.checked = false;
-                        el.indeterminate = false;
-                    } else if (checkboxes.filter(':checked').length === checkboxes.length) {
-                        el.checked = true;
-                        el.indeterminate = false;
-                    } else if (checkboxes.filter(':checked').length > 0) {
-                        el.checked = false;
-                        el.indeterminate = true;
-                    } else {
-                        el.checked = false;
-                        el.indeterminate = false;
-                    }
-                }
-            }
-
-            function updateBulkDeleteButton() {
-                var anyChecked = dt_table.$('.bulk-checkbox:checked').length > 0;
-                $('#bulkDeleteBtn').prop('disabled', !anyChecked);
-            }
-
-            $('#bulkDeleteForm').on('submit', function(e) {
-                var form = this;
-                dt_table.$('.bulk-checkbox:checked').each(function(){
-                    if(!$.contains(document, this)){
-                        $(form).append(
-                            $('<input>').attr('type', 'hidden').attr('name', this.name).val(this.value)
-                        );
-                    }
-                });
-            });
-
-            dt_table.on('draw.dt', function() {
-                updateSelectAllCheckbox();
-                updateBulkDeleteButton();
-            });
-        }, 500);
-    });
+});
 </script>
 
 {% endblock %}

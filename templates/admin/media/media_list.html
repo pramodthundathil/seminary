@@ -2,6 +2,8 @@
 {% load static %}
 {% block content %}
 
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
+
 
 
 <div class="media-container">
@@ -24,87 +26,85 @@
         </div>
     </div>
 
-    <div class="controls-bar">
-        <div class="search-row">
-            <div class="search-box">
-                <input 
-                    type="text" 
-                    id="searchInput" 
-                    placeholder="Search media files..."
-                    value="{{ current_search }}"
-                >
-            </div>
-            <button class="btn btn-secondary" onclick="applyFilters()">Search</button>
-        </div>
-
-        <div class="filter-tabs">
-            <button class="filter-tab {% if not current_type %}active{% endif %}" data-type="">All</button>
-            <button class="filter-tab {% if current_type == 'image' %}active{% endif %}" data-type="image">Images</button>
-            <button class="filter-tab {% if current_type == 'video' %}active{% endif %}" data-type="video">Videos</button>
-            <button class="filter-tab {% if current_type == 'document' %}active{% endif %}" data-type="document">Documents</button>
-            <button class="filter-tab {% if current_type == 'other' %}active{% endif %}" data-type="other">Other</button>
-        </div>
+    <div class="filter-tabs media-filter-tabs">
+        <button class="filter-tab {% if not current_type %}active{% endif %}" data-type="">All</button>
+        <button class="filter-tab {% if current_type == 'image' %}active{% endif %}" data-type="image">Images</button>
+        <button class="filter-tab {% if current_type == 'video' %}active{% endif %}" data-type="video">Videos</button>
+        <button class="filter-tab {% if current_type == 'audio' %}active{% endif %}" data-type="audio">Audio</button>
+        <button class="filter-tab {% if current_type == 'document' %}active{% endif %}" data-type="document">Documents</button>
+        <button class="filter-tab {% if current_type == 'other' %}active{% endif %}" data-type="other">Other</button>
     </div>
 
-    <div class="media-grid">
-        {% if media_items %}
-            {% for item in media_items %}
-            <div class="media-card">
-                <div class="media-thumbnail">
-                    {% if item.media_type == 'image' %}
-                        <img src="{{ item.thumb_url }}" alt="{{ item.alt_text }}">
-                    {% elif item.media_type == 'video' %}
-                        <svg width="60" height="60" fill="#94A3B8" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                    {% elif item.media_type == 'document' %}
-                        <svg width="60" height="60" fill="#94A3B8" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6z"/></svg>
-                    {% else %}
-                        <svg width="60" height="60" fill="#94A3B8" viewBox="0 0 24 24"><path d="M6 2c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6H6z"/></svg>
-                    {% endif %}
-                    <span class="media-badge">{{ item.media_type }}</span>
+    <div class="table-container">
+        <table id="mediaTable" class="display" style="width:100%">
+            <thead>
+                <tr>
+                    <th class="sno">S.No</th>
+                    <th>Preview</th>
+                    <th>Title</th>
+                    <th>Type</th>
+                    <th>Format</th>
+                    <th>Size</th>
+                    <th>Dimensions</th>
+                    <th>Uploaded</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<style>
+    .media-filter-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    #mediaTable td { vertical-align: middle; }
+    .media-thumb {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 56px; height: 56px; border-radius: 8px; overflow: hidden;
+        background: #F1F5F9; border: 1px solid #E2E8F0; color: #94A3B8; font-size: 22px;
+        text-decoration: none;
+    }
+    .media-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .media-title-cell { font-weight: 600; font-size: 14px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .media-sub { font-size: 12px; color: #64748B; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .media-kind { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #F1F5F9; color: #475569; }
+    .media-kind.kind-image { background: #DCFCE7; color: #166534; }
+    .media-kind.kind-video { background: #EDE9FE; color: #5B21B6; }
+    .media-kind.kind-audio { background: #FEF3C7; color: #92400E; }
+    .media-kind.kind-document { background: #DBEAFE; color: #1E40AF; }
+    .media-thumb { cursor: pointer; }
+    #viewModal .modal-body { background: #0F172A; padding: 0; min-height: 300px; display: flex; align-items: center; justify-content: center; }
+    #viewModal .view-stage { width: 100%; display: flex; align-items: center; justify-content: center; }
+    #viewModal .view-stage img { max-width: 100%; max-height: 75vh; object-fit: contain; display: block; }
+    #viewModal .view-stage video { width: 100%; max-height: 75vh; background: #000; }
+    #viewModal .view-stage audio { width: 90%; margin: 60px auto; }
+    #viewModal .view-stage iframe { width: 100%; height: 75vh; border: 0; background: #fff; }
+    #viewModal .view-empty { color: #CBD5E1; text-align: center; padding: 60px 20px; }
+    #viewModal .view-empty i { font-size: 56px; margin-bottom: 14px; display: block; }
+    #viewModal .view-meta { font-size: 13px; color: #64748B; }
+</style>
+
+<!-- View Modal -->
+<div class="modal fade" id="viewModal" tabindex="-1" style="z-index: 1052;" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div style="min-width:0;">
+                    <h5 class="modal-title text-truncate" id="viewTitle">Preview</h5>
+                    <div class="view-meta" id="viewMeta"></div>
                 </div>
-                <div class="media-body">
-                    <div class="media-title" title="{{ item.title }}">{{ item.title }}</div>
-                    <div class="media-meta">
-                        <span>{{ item.file_size }}</span>
-                        {% if item.dimensions %}<span>{{ item.dimensions }}</span>{% endif %}
-                    </div>
-                    <div class="media-actions">
-                        <button class="btn btn-primary btn-sm" onclick="openEditModal({{ item.id }})">Edit</button>
-                        <button class="btn btn-danger btn-sm" onclick="deleteMedia({{ item.id }})">Delete</button>
-                    </div>
-                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            {% endfor %}
-        {% else %}
-            <div class="empty-state">
-                <svg width="80" height="80" fill="#CBD5E1" viewBox="0 0 24 24" style="margin-bottom: 16px;"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/></svg>
-                <h3 style="margin-bottom: 8px;">No media files found</h3>
-                <p>Upload your first file to get started</p>
+            <div class="modal-body">
+                <div class="view-stage" id="viewStage"></div>
             </div>
-        {% endif %}
+            <div class="modal-footer">
+                <span class="view-meta me-auto text-truncate" id="viewDescription"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="viewCopyBtn"><i class="fas fa-link"></i> Copy URL</button>
+                <a class="btn btn-primary btn-sm" id="viewDownloadBtn" href="#" download target="_blank" rel="noopener"><i class="fas fa-download"></i> Download</a>
+            </div>
+        </div>
     </div>
-
-    {% if paginator.num_pages > 1 %}
-    <div class="pagination">
-        {% if page_obj.has_previous %}
-            <button class="page-link" onclick="goToPage(1)">First</button>
-            <button class="page-link" onclick="goToPage({{ page_obj.previous_page_number }})">Prev</button>
-        {% else %}
-            <button class="page-link" disabled>First</button>
-            <button class="page-link" disabled>Prev</button>
-        {% endif %}
-
-        <span class="page-link active">{{ page_obj.number }} / {{ paginator.num_pages }}</span>
-
-        {% if page_obj.has_next %}
-            <button class="page-link" onclick="goToPage({{ page_obj.next_page_number }})">Next</button>
-            <button class="page-link" onclick="goToPage({{ paginator.num_pages }})">Last</button>
-        {% else %}
-            <button class="page-link" disabled>Next</button>
-            <button class="page-link" disabled>Last</button>
-        {% endif %}
-    </div>
-    {% endif %}
 </div>
 
 <!-- Upload Modal -->
@@ -187,6 +187,146 @@
     </div>
 </div>
 
+<script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script>
+    function esc(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    const KIND_ICONS = { video: 'fa-film', audio: 'fa-music', document: 'fa-file-alt', other: 'fa-file', image: 'fa-image' };
+    function docIcon(row) {
+        const ft = (row.file_type || '').toUpperCase();
+        if (ft === 'PDF') return '<i class="fas fa-file-pdf" style="color:#DC2626;"></i>';
+        if (ft === 'DOC' || ft === 'DOCX' || ft.includes('WORD')) return '<i class="fas fa-file-word" style="color:#2563EB;"></i>';
+        return '<i class="fas ' + KIND_ICONS[row.media_type] + '"></i>';
+    }
+
+    // Rows of the current page, by id, so View/Copy need no extra request
+    const mediaRows = {};
+    let currentType = '{{ current_type|escapejs }}';
+    let mediaTable;
+
+    $(document).ready(function () {
+        mediaTable = $('#mediaTable').DataTable({
+            serverSide: true,
+            processing: true,
+            searchDelay: 400,
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+            order: [],  // newest first by default (server)
+            ajax: {
+                url: '{% url "media_list_data" %}',
+                data: function (d) { d.type = currentType; },
+                dataSrc: function (json) {
+                    json.data.forEach(r => { mediaRows[r.id] = r; });
+                    return json.data;
+                },
+                error: function () { alert('Could not load media. Please refresh the page.'); }
+            },
+            columns: [
+                { data: 'sno' },
+                { data: null, render: function (row) {
+                    let inner;
+                    if (row.media_type === 'image' && row.thumb_url) {
+                        inner = '<img src="' + esc(row.thumb_url) + '" alt="' + esc(row.alt_text || row.title) + '" loading="lazy" data-full="' + esc(row.file_url) + '" onerror="mediaImgError(this)">';
+                    } else if (row.media_type === 'document') {
+                        inner = docIcon(row);
+                    } else {
+                        inner = '<i class="fas ' + (KIND_ICONS[row.media_type] || 'fa-file') + '"></i>';
+                    }
+                    return '<span class="media-thumb" title="Preview" onclick="openViewModal(' + row.id + ')">' + inner + '</span>';
+                } },
+                { data: 'title', render: function (v, t, row) {
+                    let html = '<div class="media-title-cell" title="' + esc(v) + '">' + esc(v) + '</div>';
+                    if (row.file_name && row.file_name !== v) html += '<div class="media-sub">' + esc(row.file_name) + '</div>';
+                    return html;
+                } },
+                { data: 'media_type', render: v => '<span class="media-kind kind-' + esc(v) + '">' + esc(v.charAt(0).toUpperCase() + v.slice(1)) + '</span>' },
+                { data: 'file_type', render: v => esc(v || '-') },
+                { data: 'file_size', render: v => esc(v || '-') },
+                { data: 'dimensions', render: v => esc(v || '-') },
+                { data: 'created_at' },
+                { data: null, render: function (row) {
+                    return '<div class="btn-group" role="group">' +
+                        '<button type="button" class="btn btn-info btn-sm mr-1" title="View" onclick="openViewModal(' + row.id + ')"><i class="fas fa-eye"></i></button>' +
+                        '<button type="button" class="btn btn-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Actions</button>' +
+                        '<div class="dropdown-menu">' +
+                            '<a class="dropdown-item" href="#" onclick="copyMediaUrl(mediaRows[' + row.id + '].file_url); return false;"><i class="fas fa-link mr-2 text-muted"></i> Copy URL</a>' +
+                            '<a class="dropdown-item" href="#" onclick="openEditModal(' + row.id + '); return false;"><i class="fas fa-edit mr-2 text-primary"></i> Edit</a>' +
+                            '<div class="dropdown-divider"></div>' +
+                            '<a class="dropdown-item" href="#" onclick="deleteMedia(' + row.id + '); return false;"><i class="fas fa-trash mr-2 text-danger"></i> <span class="text-danger">Delete</span></a>' +
+                        '</div></div>';
+                } }
+            ],
+            language: {
+                search: "Search:",
+                processing: "Loading...",
+                lengthMenu: "Show _MENU_ files",
+                info: "Showing _START_ to _END_ of _TOTAL_ files",
+                infoEmpty: "Showing 0 to 0 of 0 files",
+                infoFiltered: "(filtered from _MAX_ total files)",
+                zeroRecords: "No matching media found",
+                emptyTable: "No media files found. Upload your first file to get started."
+            },
+            columnDefs: [
+                { searchable: false, orderable: false, targets: [0, 1, 8] },
+                { width: '50px', targets: 0 },
+                { width: '70px', targets: 1 },
+                { width: '150px', targets: 8 }
+            ]
+        });
+    });
+
+    function mediaImgError(img) {
+        if (img.dataset.full && img.src !== img.dataset.full) {
+            img.src = img.dataset.full;
+        } else {
+            img.replaceWith(Object.assign(document.createElement('i'), { className: 'fas fa-image' }));
+        }
+    }
+
+    // In-app preview
+    const OFFICE_TYPES = ['DOC', 'DOCX', 'XLS', 'XLSX', 'PPT', 'PPTX'];
+    function openViewModal(id) {
+        const row = mediaRows[id];
+        if (!row) return;
+        const stage = document.getElementById('viewStage');
+        const url = row.file_url;
+        const ft = (row.file_type || '').toUpperCase();
+        const empty = (icon, msg) => '<div class="view-empty"><i class="fas ' + icon + '"></i>' + msg + '</div>';
+
+        let html;
+        if (!url) {
+            html = empty('fa-exclamation-triangle', 'This file is not available.');
+        } else if (row.media_type === 'image') {
+            html = '<img src="' + esc(url) + '" alt="' + esc(row.alt_text || row.title) + '" onerror="this.outerHTML=\'' +
+                   empty('fa-exclamation-triangle', 'This image could not be loaded.').replace(/'/g, "\\'") + '\'">';
+        } else if (row.media_type === 'video') {
+            html = '<video src="' + esc(url) + '" controls autoplay playsinline></video>';
+        } else if (row.media_type === 'audio') {
+            html = '<audio src="' + esc(url) + '" controls autoplay></audio>';
+        } else if (ft === 'PDF' || ft.includes('PDF')) {
+            html = '<iframe src="' + esc(url) + '#toolbar=1" title="' + esc(row.title) + '"></iframe>';
+        } else if (OFFICE_TYPES.includes(ft)) {
+            html = '<iframe src="https://view.officeapps.live.com/op/embed.aspx?src=' + encodeURIComponent(url) + '" title="' + esc(row.title) + '"></iframe>';
+        } else {
+            html = empty('fa-file', 'No preview available for this file type.<br>Use Download to open it.');
+        }
+        stage.innerHTML = html;
+
+        document.getElementById('viewTitle').textContent = row.title || row.file_name;
+        document.getElementById('viewMeta').textContent =
+            [row.media_type.charAt(0).toUpperCase() + row.media_type.slice(1), ft, row.file_size, row.dimensions, row.created_at].filter(Boolean).join(' · ');
+        document.getElementById('viewDescription').textContent = row.description || '';
+        const dl = document.getElementById('viewDownloadBtn');
+        dl.href = url || '#';
+        dl.classList.toggle('disabled', !url);
+        document.getElementById('viewCopyBtn').onclick = () => copyMediaUrl(url);
+        viewModal.show();
+    }
+</script>
+
 <script>
     function getCookie(name) {
         let cookieValue = null;
@@ -203,54 +343,41 @@
         return cookieValue;
     }
 
-    // Filter tabs
+    // Filter tabs (server-side filter, no page reload)
     document.querySelectorAll('.filter-tab').forEach(btn => {
         btn.addEventListener('click', function() {
-            const type = this.getAttribute('data-type');
+            document.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            currentType = this.getAttribute('data-type') || '';
             const url = new URL(window.location.href);
-            if (type) {
-                url.searchParams.set('type', type);
-            } else {
-                url.searchParams.delete('type');
-            }
-            url.searchParams.delete('page');
-            window.location.href = url.toString();
+            if (currentType) url.searchParams.set('type', currentType); else url.searchParams.delete('type');
+            history.replaceState(null, '', url);
+            mediaTable.ajax.reload();
         });
     });
 
-    // Search
-    function applyFilters() {
-        const searchValue = document.getElementById('searchInput').value.trim();
-        const url = new URL(window.location.href);
-        if (searchValue) {
-            url.searchParams.set('search', searchValue);
-        } else {
-            url.searchParams.delete('search');
-        }
-        url.searchParams.delete('page');
-        window.location.href = url.toString();
-    }
-
-    document.getElementById('searchInput').addEventListener('keypress', function(e) {
-        if (e.key === 'Enter') {
-            applyFilters();
-        }
-    });
-
-    // Pagination
-    function goToPage(page) {
-        const url = new URL(window.location.href);
-        url.searchParams.set('page', page);
-        window.location.href = url.toString();
+    // Copy file URL
+    function copyMediaUrl(url) {
+        if (!url) { alert('No file URL available'); return; }
+        navigator.clipboard.writeText(url).then(
+            () => alert('URL copied to clipboard'),
+            () => prompt('Copy this URL:', url)
+        );
     }
 
     // Modal Instances
     let uploadModal;
     let editModal;
+    let viewModal;
 
     document.addEventListener('DOMContentLoaded', function() {
         uploadModal = new bootstrap.Modal(document.getElementById('uploadModal'));
         editModal = new bootstrap.Modal(document.getElementById('editModal'));
+        viewModal = new bootstrap.Modal(document.getElementById('viewModal'));
+        // stop video/audio/iframe when the preview closes
+        document.getElementById('viewModal').addEventListener('hidden.bs.modal', function () {
+            document.getElementById('viewStage').innerHTML = '';
+        });
     });
 
     // Upload Modal
@@ -377,7 +504,7 @@
             if (data.success) {
                 alert('Upload successful!');
                 closeUploadModal();
-                window.location.reload();
+                mediaTable.ajax.reload();
             } else {
                 alert('Upload failed: ' + data.message);
             }
@@ -472,7 +599,7 @@
             if (data.success) {
                 alert('Updated successfully!');
                 closeEditModal();
-                window.location.reload();
+                mediaTable.ajax.reload(null, false);
             } else {
                 alert('Update failed: ' + data.message);
             }
@@ -507,7 +634,7 @@
         .then(data => {
             if (data.success) {
                 alert('Deleted successfully!');
-                window.location.reload();
+                mediaTable.ajax.reload(null, false);
             } else {
                 alert('Delete failed: ' + data.message);
             }

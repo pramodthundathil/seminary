@@ -189,6 +189,10 @@ X_FRAME_OPTIONS = 'SAMEORIGIN'
 # PayPal checkout opens a popup that must talk back to this page; Django's default
 # "same-origin" COOP severs that link and leaves the PayPal popup blank.
 SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups'
+# YouTube embeds require a Referer header identifying the embedding site; Django's
+# default "same-origin" policy strips it for cross-origin requests and YouTube then
+# shows "Video player configuration error (Error 153)". Send only the origin.
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
 STATICFILES_STORAGE = "whitenoise.storage.CompressedStaticFilesStorage"
 
 ROOT_URLCONF = 'seminary.urls'

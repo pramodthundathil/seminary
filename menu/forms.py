@@ -661,10 +661,15 @@ class UploadForm(forms.ModelForm):
             "youtube",
             "subject",
             "media",
+            "aws_url",
             "status",
         ]
 
         widgets = {
+            "aws_url": forms.TextInput(attrs={
+                "class": "form-control",
+                "placeholder": "https://mytts-media-s3.s3.us-east-2.amazonaws.com/...",
+            }),
             "code": forms.TextInput(attrs={
                 "class": "form-control",
                 "placeholder": "Enter upload code"
@@ -702,6 +707,32 @@ class UploadForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['subject'].queryset = Subjects.objects.all().order_by('subject_name')
+        self.fields['aws_url'].label = "AWS / File URL"
+        self.fields['media'].label = "Thumbnail"
+        self.fields['media'].required = False
+
+    def clean_aws_url(self):
+        url = (self.cleaned_data.get('aws_url') or '').strip()
+        if url.lower().startswith(('javascript:', 'data:', 'vbscript:')):
+            raise forms.ValidationError('Enter a valid file URL (https://...) or storage path.')
+        return url or None
+
+    def clean_media(self):
+        from home.upload_content import _media_is_image
+        media = self.cleaned_data.get('media')
+        if media and not _media_is_image(media):
+            raise forms.ValidationError('The thumbnail must be an image from the media library.')
+        return media
+
+    def clean(self):
+        cleaned = super().clean()
+        chosen = [name for name, label in (('youtube', 'YouTube video'), ('video_id', 'Video'), ('aws_url', 'AWS / file URL'))
+                  if cleaned.get(name)]
+        if not chosen:
+            raise forms.ValidationError('Choose the content for this upload: an AWS / file URL, a Video, or a YouTube video.')
+        if len(chosen) > 1:
+            raise forms.ValidationError('Only one content source is allowed: keep either the AWS / file URL, the Video, or the YouTube video.')
+        return cleaned
 
 from home.models import ChurchLoginCodeSettings, ChurchAdmins
 

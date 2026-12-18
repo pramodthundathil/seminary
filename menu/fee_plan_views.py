@@ -48,16 +48,46 @@ def _account_summary(account, today):
     return row
 
 
+# KPI filters on the plans list: key -> (label, queryset filter)
+PLAN_FILTERS = (
+    ("all", "All plans"),
+    ("active", "Active"),
+    ("overdue", "Overdue"),
+    ("finalized", "Awaiting payment"),
+    ("completed", "Paid in full"),
+    ("draft", "Draft"),
+    ("cancelled", "Cancelled"),
+)
+
+
+def _overdue_q(today):
+    """Active accounts with an installment due on or before today that is not fully paid."""
+    from django.db.models import Exists, F, OuterRef, Q
+    late = Installment.objects.filter(plan__account=OuterRef("pk"), due_date__lte=today, amount_paid__lt=F("amount_due"))
+    return Q(status=StudentFeeAccount.STATUS_ACTIVE) & Q(Exists(late))
+
+
+def _filtered_accounts(key, today):
+    qs = StudentFeeAccount.objects.all()
+    if key == "overdue":
+        return qs.filter(_overdue_q(today))
+    if key in dict(StudentFeeAccount.STATUS_CHOICES):
+        return qs.filter(status=key)
+    return qs
+
+
 @fee_admin_required
 def admin_fee_plan_list(request):
+    from django.db.models import Count
     today = timezone.localdate()
-    status = request.GET.get("status", "")
-    accounts = StudentFeeAccount.objects.select_related("student").prefetch_related("adjustments", "plan__installments")
-    if status in dict(StudentFeeAccount.STATUS_CHOICES):
-        accounts = accounts.filter(status=status)
-    rows = [_account_summary(a, today) for a in accounts[:500]]
-    if request.GET.get("overdue") == "1":
-        rows = [r for r in rows if r["restricted"]]
+    by_status = dict(StudentFeeAccount.objects.values_list("status").annotate(n=Count("id")))
+    counts = {k: by_status.get(k, 0) for k, _ in PLAN_FILTERS}
+    counts["all"] = sum(by_status.values())
+    counts["overdue"] = StudentFeeAccount.objects.filter(_overdue_q(today)).count()
+    # Old links used ?status=... / ?overdue=1
+    current = "overdue" if request.GET.get("overdue") == "1" else (request.GET.get("filter") or request.GET.get("status") or "all")
+    if current not in counts:
+        current = "all"
     pending_proofs = (
         Payments.objects.filter(code=inst.PLAN_PAYMENT_CODE, is_paid=False, deleted_at__isnull=True)
         .exclude(zelle_screenshot__in=("", None))
@@ -65,13 +95,87 @@ def admin_fee_plan_list(request):
         .order_by("-zelle_submitted_at")
     )
     return render(request, "admin/fee_plans/list.html", {
-        "rows": rows,
-        "status": status,
-        "overdue_only": request.GET.get("overdue") == "1",
-        "status_choices": StudentFeeAccount.STATUS_CHOICES,
+        "kpis": [{"key": k, "label": label, "count": counts[k]} for k, label in PLAN_FILTERS],
+        "current_filter": current,
         "pending_proofs": pending_proofs,
-        "overdue_count": sum(1 for r in rows if r["restricted"]),
     })
+
+
+def _money(value):
+    return f"${value:,.2f}"
+
+
+def _datatable_row(r):
+    """One table row as escaped HTML cells, in column order."""
+    from django.urls import reverse
+    from django.utils.html import format_html
+    account, plan, student = r["account"], r["plan"], r["account"].student
+    plan_cell = "—"
+    if plan:
+        plan_cell = format_html("{} mo, {}", plan.plan_months, plan.get_payment_frequency_display().lower())
+        if plan.final_due_date:
+            plan_cell = format_html('{}<div class="small text-muted">ends {}</div>', plan_cell, plan.final_due_date.strftime("%b %d, %Y"))
+    next_cell = "—"
+    if r["next_due"]:
+        next_cell = format_html('{}<div class="small text-muted">{}</div>', r["next_due"].due_date.strftime("%b %d, %Y"), _money(r["next_due"].remaining))
+    url = reverse("admin_student_fee_plan", args=[student.id]) + f"?account={account.id}"
+    return {
+        "DT_RowClass": "fpl-restricted" if r["restricted"] else "",
+        "student": format_html('<a href="{}" class="fw-semibold text-decoration-none">{}</a><div class="small text-muted">{}</div>',
+                               url, student.get_full_name(), student.student_id or ""),
+        "title": format_html("{}", account.title),
+        "status": format_html('<span class="badge-s s-{}">{}</span>', account.status, account.get_status_display()),
+        "plan": plan_cell,
+        "net": _money(account.net_amount),
+        "paid": _money(r["paid"]),
+        "remaining": _money(r["remaining"]),
+        "due_now": format_html('<span class="{}">{}</span>', "text-danger fw-bold" if r["restricted"] else "", _money(r["due_now"])),
+        "next_due": next_cell,
+        "action": format_html('<a href="{}" class="btn-action btn-view" title="View plan" aria-label="View plan for {}"><i class="fas fa-eye"></i></a>', url, student.get_full_name()),
+    }
+
+
+@fee_admin_required
+def admin_fee_plan_datatable(request):
+    """Server-side data for the plans table (DataTables protocol): one page of rows at a time."""
+    from django.db.models import Q
+    from django.http import JsonResponse
+
+    def num(name, default, low, high):
+        try:
+            return min(max(int(request.GET.get(name, default)), low), high)
+        except (TypeError, ValueError):
+            return default
+
+    today = timezone.localdate()
+    draw, start, length = num("draw", 1, 0, 10**9), num("start", 0, 0, 10**9), num("length", 25, 1, 100)
+    key = request.GET.get("filter", "all")
+    qs = _filtered_accounts(key, today)
+    total = qs.count()
+
+    search = (request.GET.get("search[value]") or "").strip()
+    if search:
+        for word in search.split()[:5]:
+            qs = qs.filter(
+                Q(student__first_name__icontains=word) | Q(student__last_name__icontains=word)
+                | Q(student__student_id__icontains=word) | Q(student__email__icontains=word)
+                | Q(title__icontains=word)
+            )
+    filtered = qs.count()
+
+    # Sortable columns (index -> field); amounts are computed per row and are not sortable.
+    order_fields = {0: ("student__first_name", "student__last_name"), 1: ("title",), 2: ("status",),
+                    3: ("plan__final_due_date",)}
+    col = num("order[0][column]", -1, -1, 50)
+    desc = request.GET.get("order[0][dir]") == "desc"
+    if col in order_fields:
+        qs = qs.order_by(*[("-" if desc else "") + f for f in order_fields[col]], "-id")
+    else:
+        qs = qs.order_by("-created_at", "-id")
+
+    page = qs.select_related("student", "plan").prefetch_related("adjustments", "plan__installments")[start:start + length]
+    data = [_datatable_row(_account_summary(account, today)) for account in page]
+    return JsonResponse({"draw": draw, "recordsTotal": total, "recordsFiltered": filtered, "data": data})
 
 
 @fee_admin_required

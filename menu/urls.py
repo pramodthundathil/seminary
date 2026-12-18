@@ -1,6 +1,8 @@
 from django.urls import path, include
 from . import views
 from . import fee_plan_views
+from . import notification_views
+from . import upload_views
 
 
 
@@ -44,6 +46,7 @@ urlpatterns = [
 
     # Media Library Management
     path('admin/media/', views.media_list, name='media_list'),
+    path('admin/media/data/', views.media_list_data, name='media_list_data'),
     path('admin/media/upload/', views.media_upload, name='media_upload'),
     path('admin/media/<int:media_id>/get/', views.media_get, name='media_get'),
     path('admin/media/<int:media_id>/update/', views.media_update, name='media_update'),
@@ -129,6 +132,12 @@ urlpatterns = [
     path('students/manual-mark-paid/<int:student_id>/', views.manual_mark_paid, name='manual_mark_paid'),
     path('students/<int:student_id>/fee-plan/', fee_plan_views.admin_student_fee_plan, name='admin_student_fee_plan'),
     path('fee-plans/', fee_plan_views.admin_fee_plan_list, name='admin_fee_plan_list'),
+    path('admin/notifications/', notification_views.notifications_page, name='admin_notifications'),
+    path('admin/notifications/open/<str:key>/', notification_views.notification_open, name='admin_notification_open'),
+    path('admin/notifications/mark/', notification_views.notification_mark, name='admin_notification_mark'),
+    path('admin/notifications/mark-all/', notification_views.notifications_mark_all, name='admin_notifications_mark_all'),
+    path('admin/quick/<str:section>/', notification_views.quick_access, name='admin_quick_access'),
+    path('fee-plans/data/', fee_plan_views.admin_fee_plan_datatable, name='admin_fee_plan_datatable'),
     path('payments/manual-mark-paid/<int:payment_id>/', views.manual_mark_payment_paid, name='manual_mark_payment_paid'),
     path('students/manual-apply-discount/<int:student_id>/', views.manual_apply_discount, name='manual_apply_discount'),
     path('students/manual-revert-discount/<int:student_id>/<int:payment_id>/', views.manual_revert_discount, name='manual_revert_discount'),
@@ -326,11 +335,15 @@ urlpatterns = [
     path("uploads/<int:id>/", views.uploads_view, name="uploads_view"),
     path("uploads/<int:id>/edit/", views.uploads_edit, name="uploads_edit"),
     path("uploads/<int:id>/delete/", views.uploads_delete, name="uploads_delete"),
+    path("uploads/file/presign/", upload_views.upload_presign, name="upload_presign"),
+    path("uploads/file/server/", upload_views.upload_file_server, name="upload_file_server"),
+    path("uploads/file/media-register/", upload_views.media_register_s3, name="media_register_s3"),
 
 
     #payments 
 
     path("admin/payments/", views.payments_list, name="payments_list"),
+    path("admin/payments/data/", views.payments_datatable, name="payments_datatable"),
     path("admin/payments/dashboard/", views.payment_dashboard, name="payment_dashboard"),
     path("payments/<int:id>/view/", views.payments_view, name="payments_view"),
     path("payments/<int:id>/delete/", views.payments_delete, name="payments_delete"),

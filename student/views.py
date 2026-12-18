@@ -228,6 +228,25 @@ from django.contrib import messages
 #  STUDENT HOMEPAGE VIEWS
 # -------------------------------
 
+
+def _sync_subject_uploads(student, user, subject_ids=None):
+    """Link active uploads of the student's approved subjects that are not yet
+    linked. Uploads added to a subject after enrollment are otherwise never
+    assigned. Existing rows (including ones an admin soft-deleted) are left alone.
+    """
+    from home.models import Uploads
+    approved = StudentsSubjects.objects.filter(
+        student=student, is_approved=True, deleted_at=None
+    ).values_list('subject_id', flat=True)
+    if subject_ids is not None:
+        approved = approved.filter(subject_id__in=subject_ids)
+    linked = StudentsUploads.objects.filter(student=student).values_list('upload_id', flat=True)
+    missing = Uploads.objects.filter(subject_id__in=approved, status=True).exclude(id__in=linked)
+    StudentsUploads.objects.bulk_create([
+        StudentsUploads(student=student, upload=up, created_by=user, updated_by=user)
+        for up in missing
+    ])
+
 @login_required
 @student_or_church_user
 def student_home(request):
@@ -364,9 +383,15 @@ def student_class_recordings(request):
              notifications = []
 
         # ------------------- UPLOADS (StudentsUploads only) -------------------
+        # Link uploads added to the student's subjects after enrollment
+        try:
+            _sync_subject_uploads(student, request.user)
+        except Exception as e:
+            logger.error(f"Failed to sync uploads for student {student_id}: {e}")
+
         # Fetch uploads assigned to this student (Direct assignment)
         student_uploads_qs = StudentsUploads.objects.filter(
-            student=student
+            student=student, deleted_at=None, upload__status=True
         ).select_related('upload', 'upload__youtube', 'upload__media', 'upload__subject', 'upload__video_id', 'upload__video_id__youtube', 'upload__video_id__media') \
          .order_by('-created_at')
 
@@ -645,10 +670,15 @@ def student_subject_detail(request, subject_id):
                 ).select_related('question').order_by('id')
 
         # 5. Fetch Class Recordings (StudentsUploads)
-        from home.models import StudentsUploads
+        try:
+            _sync_subject_uploads(student, request.user, subject_ids=[subject.id])
+        except Exception as e:
+            logger.error(f"Failed to sync uploads for student {student.id}: {e}")
         student_uploads_qs = StudentsUploads.objects.filter(
             student=student,
-            upload__subject=subject
+            upload__subject=subject,
+            upload__status=True,
+            deleted_at=None
         ).select_related(
             'upload',
             'upload__youtube',
@@ -676,50 +706,17 @@ def student_subject_detail(request, subject_id):
                 'thumb': ''
             }
 
-            if upload.youtube:
+            # Media Library item is only the thumbnail; the content is YouTube / Video / AWS URL.
+            content = upload.content
+            item['url'] = content['url']
+            item['thumb'] = content['thumb']
+            if content['kind'] == 'youtube':
                 item['type'] = 'youtube'
-                item['url'] = upload.youtube.file_path
-                regex = r'(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:[^\/\n\s]+\/\S+\/|(?:v|e(?:mbed)?)\/|\S*?[?&]v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})'
-                match = re.search(regex, item['url'])
-                item['youtube_id'] = match.group(1) if match else None
-                item['thumb'] = upload.youtube.thumb_file_path if upload.youtube.thumb_file_path else ''
-            
-            elif upload.media:
-                file_url = upload.media.file_path.url if upload.media.file_path else ''
-                ext = upload.media.file_type.lower() if upload.media.file_type else ''
-                if ext in ['mp4', 'webm', 'ogg', 'mov', 'm4v']:
-                    item['type'] = 'video'
-                    item['url'] = file_url
-                else:
-                    item['type'] = 'file'
-                    item['url'] = file_url
-                    
-            elif upload.aws_url:
-                item['url'] = upload.aws_url
-                ext = upload.aws_url.split('.')[-1].lower() if '.' in upload.aws_url else ''
-                if ext in ['mp4', 'webm', 'ogg', 'mov', 'm4v']:
-                    item['type'] = 'video'
-                else:
-                    item['type'] = 'file'
-
-            elif upload.video_id:
-                video = upload.video_id
-                if video.youtube:
-                    item['type'] = 'youtube'
-                    item['url'] = video.youtube.file_path
-                    regex = r'(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:[^\/\n\s]+\/\S+\/|(?:v|e(?:mbed)?)\/|\S*?[?&]v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})'
-                    match = re.search(regex, item['url'])
-                    item['youtube_id'] = match.group(1) if match else None
-                    item['thumb'] = video.youtube.thumb_file_path if video.youtube.thumb_file_path else ''
-                elif video.media:
-                    file_url = video.media.file_path.url if video.media.file_path else ''
-                    ext = video.media.file_type.lower() if video.media.file_type else ''
-                    if ext in ['mp4', 'webm', 'ogg', 'mov', 'm4v']:
-                        item['type'] = 'video'
-                        item['url'] = file_url
-                    else:
-                        item['type'] = 'file'
-                        item['url'] = file_url
+                item['youtube_id'] = content['youtube_id']
+            elif content['kind'] == 'video':
+                item['type'] = 'video'
+            else:
+                item['type'] = 'file'
             
             recordings.append(item)
 

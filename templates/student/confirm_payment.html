@@ -54,29 +54,27 @@
     <div class="co-grid">
         <div class="co-methods">
             <div class="co-methods-head">
-                <h2>Choose a payment method</h2>
-                <span>Pick one of the two options below</span>
+                <h2>Pay securely</h2>
+                <span>PayPal or debit / credit card</span>
             </div>
 
-            <!-- Option 1: PayPal (instant) -->
+            <!-- PayPal (instant) -->
             <section class="tts-pay-section tts-pay-instant" aria-label="Pay instantly with PayPal or card">
                 {% include 'partials/_instant_pay_header.html' %}
                 <div id="paypal-button-wrapper" class="co-paypal-box">
                     {% if paypal_configured %}
                     <div id="paypal-button-container"></div>
                     <div id="paypalFallbackBanner" class="alert alert-warning mt-2 small d-none" role="alert">
-                        Unable to load PayPal. Please refresh the page, check your connection, or pay by QR code / pay link below.
+                        Unable to load PayPal. Please refresh the page or check your connection. If it still fails, contact admissions.
                     </div>
                     {% else %}
                     <div class="alert alert-warning small mb-0" role="alert">
-                        Online PayPal checkout is currently unavailable. You can pay by QR code / pay link (Zelle, Apple Pay, Venmo) below or contact admissions.
+                        Online PayPal checkout is currently unavailable. Please try again later or contact admissions.
                     </div>
                     {% endif %}
                 </div>
             </section>
 
-            {% url 'confirm_payment_zelle' as confirm_zelle_url %}
-            {% include 'partials/_zelle_payment_box.html' with zelle_form_action=confirm_zelle_url zelle_amount_display=payment.amount|floatformat:2 zelle_existing_screenshot_url=payment_record.get_zelle_screenshot_url zelle_amount_id='zelleConfirmAmount' zelle_form_id='zelleConfirmForm' zelle_file_input_id='zelleConfirmScreenshot' zelle_ref_input_id='zelleConfirmRef' %}
         </div>
 
         <aside class="co-summary" aria-label="Payment summary">

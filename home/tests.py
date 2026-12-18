@@ -2430,15 +2430,12 @@ class ZellePaymentTests(TestCase):
         self.client.force_login(self.student_user)
         inactive_res = self.client.get(reverse("student_inactive"))
         self.assertEqual(inactive_res.status_code, 200)
-        self.assertContains(inactive_res, "Option 2 &middot; QR Code / Pay Link")
-        self.assertContains(inactive_res, "Option 1 &middot; Instant")
+        # Student-side checkout offers PayPal only (the QR code / pay link option is for guests)
+        self.assertContains(inactive_res, "Instant & Secure")
         self.assertContains(inactive_res, "No screenshot upload is needed.")
-        self.assertContains(inactive_res, "must upload a screenshot")
-        self.assertContains(inactive_res, "img/zelle/allpayment.jpeg")
-        self.assertContains(inactive_res, "https://www.paypal.com/ncp/payment/Z7R9L2LC4DWKS")
-        self.assertContains(inactive_res, 'name="proof_method"')
-        self.assertContains(inactive_res, "trinitytheologicalseminary@gmail.com")
-        self.assertContains(inactive_res, "img/zelle/zelle.jpeg")
+        self.assertNotContains(inactive_res, "Option 2 &middot; QR Code / Pay Link")
+        self.assertNotContains(inactive_res, 'name="proof_method"')
+        self.assertNotContains(inactive_res, "img/zelle/zelle.jpeg")
 
         # Reject invalid screenshot file type
         bad_res = self.client.post(
@@ -2509,31 +2506,21 @@ class ZellePaymentTests(TestCase):
     def test_registration_and_confirm_payment_zelle_uploads(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
 
-        # 1. Registration checkout Zelle upload
+        # 1. Registration checkout: PayPal only, no Zelle upload
         session = self.client.session
         session["registration_payment_id"] = self.reg_payment.id
         session.save()
 
         reg_get = self.client.get(reverse("registration_payment"))
         self.assertEqual(reg_get.status_code, 200)
-        self.assertContains(reg_get, "Option 2 &middot; QR Code / Pay Link")
-        self.assertContains(reg_get, "trinitytheologicalseminary@gmail.com")
-        self.assertContains(reg_get, "img/zelle/zelle.jpeg")
+        # The registration checkout offers PayPal only (no QR code / pay link option)
+        self.assertNotContains(reg_get, "Option 2 &middot; QR Code / Pay Link")
+        self.assertNotContains(reg_get, "img/zelle/zelle.jpeg")
 
-        mail.outbox = []
-        reg_post = self.client.post(
-            reverse("submit_registration_zelle"),
-            {
-                "zelle_reference": "REG-ZELLE-101",
-                "zelle_screenshot": SimpleUploadedFile("reg_zelle.jpg", b"\xff\xd8\xff\xe0", content_type="image/jpeg"),
-            },
-            follow=True,
-        )
-        self.assertEqual(reg_post.status_code, 200)
+        # The old registration screenshot upload endpoint is gone
+        self.assertEqual(self.client.post("/register/payment/zelle/").status_code, 404)
         self.reg_payment.refresh_from_db()
-        self.assertEqual(self.reg_payment.payment_method, "zelle")
-        self.assertEqual(self.reg_payment.zelle_reference, "REG-ZELLE-101")
-        self.assertEqual(len(mail.outbox), 1)
+        self.assertFalse(self.reg_payment.zelle_screenshot)
 
         # 2. Confirm-payment Zelle upload for an active student repaying an invoice
         self.student.active = True
@@ -2552,8 +2539,8 @@ class ZellePaymentTests(TestCase):
         self.client.force_login(self.student_user)
         repay_res = self.client.get(reverse("student_repay_invoice", args=[inv.id]), follow=True)
         self.assertEqual(repay_res.status_code, 200)
-        self.assertContains(repay_res, "Option 2 &middot; QR Code / Pay Link")
-        self.assertContains(repay_res, "img/zelle/zelle.jpeg")
+        self.assertNotContains(repay_res, "Option 2 &middot; QR Code / Pay Link")
+        self.assertNotContains(repay_res, "img/zelle/zelle.jpeg")
 
         mail.outbox = []
         confirm_post = self.client.post(

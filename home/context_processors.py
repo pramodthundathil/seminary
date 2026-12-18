@@ -299,7 +299,8 @@ def notifications_context(request):
         recent_paid_payments_count = 0
         recent_paid_payments_notif = []
 
-    new_students_list = Students.objects.filter(status=False).order_by('-created_at')[:5] if has_students else []
+    from home.installments import with_registration_paid
+    new_students_list = with_registration_paid(Students.objects.filter(status=False)).order_by('-created_at')[:5] if has_students else []
     pending_subjects = StudentsSubjects.objects.filter(is_approved=False).select_related('student', 'subject').order_by('-created_at')[:5] if has_subjects else []
     pending_books = StudentsBooks.objects.filter(is_approved=False).select_related('student', 'book').order_by('-created_at')[:5] if has_books else []
     pending_exams = StudentsExams.objects.filter(is_approved=False).select_related('student', 'exam').order_by('-created_at')[:5] if has_exams else []
@@ -319,7 +320,16 @@ def notifications_context(request):
         'pending_zelle_payments_notif': pending_zelle_payments_notif,
         'recent_paid_payments_notif': recent_paid_payments_notif,
     }
-    
+
+    # Bell in the admin top bar: unread count + newest few (read state per admin)
+    if (getattr(request, "path", "") or "").startswith("/menu/"):
+        try:
+            from home.admin_notifications import bell_context
+            context.update(bell_context(user))
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Admin notifications failed")
+
     return context
 
 

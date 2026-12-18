@@ -38,7 +38,6 @@ from home.emails import (
     notify_admin_payment,
     notify_admin_request,
     notify_admin_student_registration,
-    notify_admin_zelle_payment_submitted,
     send_student_registration_email,
     send_payment_receipt_email,
     send_church_user_welcome_email,
@@ -1395,78 +1394,155 @@ def registration_payment(request):
         return redirect("register")
     
     payment = get_object_or_404(Payments, id=payment_id)
-    from home.installments import is_covered_invoice
-    if is_covered_invoice(payment) and payment.fee_account.status in ("finalized", "active") and request.user.is_authenticated:
-        # Moved into an installment plan after this session started
-        request.session.pop("registration_payment_id", None)
-        return redirect("student_inactive")
+    from home import installments as inst
     if payment.is_paid:
         messages.success(request, "This registration fee has already been paid.")
         if request.user.is_authenticated:
             return redirect("student_home")
         return redirect("index")
-        
+
+    iplan = None
+    if inst.is_covered_invoice(payment) or payment.code == inst.PLAN_PAYMENT_CODE:
+        # Registration fee moved into an installment plan: this page takes the plan's first payment.
+        first = _registration_plan_first_payment(payment)
+        if first is None:
+            request.session.pop("registration_payment_id", None)
+            if request.user.is_authenticated:
+                return redirect("student_inactive")
+            messages.info(request, "Your registration fee is on an installment plan. Sign in to see your plan and make payments.")
+            return redirect("signin")
+        if first.id != payment.id:
+            request.session["registration_payment_id"] = first.id
+        payment = first
+        account = payment.fee_account
+        plan = inst.get_plan(account)
+        schedule = inst.projected_rows(plan, account.net_amount)
+        iplan = {
+            "state": "chosen",
+            "account": account,
+            "plan": plan,
+            "net": account.net_amount,
+            "schedule": schedule,
+            "installments": [r for r in schedule if r["sequence"]],
+            "can_undo": inst.is_student_created(account),
+        }
+    else:
+        key = _registration_plan_key(payment)
+        if key:
+            iplan = {"state": "offer", "keys": [key], "key": key}
+
     context = {
         "payment": payment,
+        "iplan": iplan,
         "PAYPAL_CLIENT_ID": settings.PAYPAL_CLIENT_ID,
         **Payments.manual_payment_context(),
     }
     return render(request, "site_pages/registration_payment.html", context)
 
 
-@require_POST
-def submit_registration_zelle(request):
-    """Handle Zelle screenshot upload on the registration checkout page."""
-    from home.logging_utils import log_payment_event
+def _registration_plan_key(payment):
+    """Item key of a student registration invoice that may be paid in installments, or None."""
+    from home import installments as inst
+    student = payment.student
+    if payment.person_group != "student" or payment.church_admin_id or not student or not student.user_id:
+        return None
+    if inst.student_open_account(student):
+        return None
+    try:
+        allowed = {i["key"] for i in inst.student_convertible_items(student)}
+    except Exception:
+        logger.exception("Could not list plan items for registration payment %s", payment.id)
+        return None
+    key = f"payment:{payment.id}"
+    return key if key in allowed else None
 
+
+def _registration_plan_first_payment(payment):
+    """The unpaid first payment of the plan that carries this registration fee, while it can still be paid here."""
+    from home import installments as inst
+    from home.models import InstallmentPlan, StudentFeeAccount
+    account = payment.fee_account
+    if not account or account.status != StudentFeeAccount.STATUS_FINALIZED:
+        return None
+    plan = inst.get_plan(account)
+    first = plan.first_payment if plan and plan.status == InstallmentPlan.STATUS_PENDING else None
+    if not first or first.is_paid or first.deleted_at or first.zelle_screenshot:
+        return None
+    return first
+
+
+def _registration_session_student(request):
+    """(payment, student) for the registration checkout in this session, if it belongs to a student."""
     payment_id = request.session.get("registration_payment_id")
-    if not payment_id:
+    payment = Payments.objects.select_related("student", "fee_account").filter(id=payment_id).first() if payment_id else None
+    student = payment.student if payment else None
+    if not student or not student.user_id or payment.church_admin_id:
+        return None, None
+    if request.user.is_authenticated and request.user.id != student.user_id:
+        return None, None
+    return payment, student
+
+
+@require_POST
+def registration_plan_start(request):
+    """Pay the registration fee in installments: save the plan, then take its first payment on the checkout page."""
+    from home import installments as inst
+    from home.models import StudentFeeAccount
+    payment, student = _registration_session_student(request)
+    if not student or payment.is_paid:
         messages.error(request, "No pending registration payment found.")
         return redirect("registration_payment")
-
-    payment = Payments.objects.select_related("student", "church_admin").filter(
-        id=payment_id,
-        deleted_at__isnull=True,
-    ).first()
-    if not payment:
-        messages.error(request, "Pending registration payment not found.")
-        return redirect("registration_payment")
-
-    if payment.is_paid:
-        messages.success(request, "This registration fee has already been paid.")
-        return redirect("registration_payment")
-
-    screenshot_file = request.FILES.get("zelle_screenshot")
-    zelle_ref = request.POST.get("zelle_reference", "")
-    ok, result = Payments.attach_zelle_proof([payment], screenshot_file, zelle_reference=zelle_ref, method=request.POST.get("proof_method", "zelle"))
-    if not ok:
-        messages.error(request, result)
-        return redirect("registration_payment")
-
-    total_amount = float(payment.amount or 0)
-    log_payment_event(
-        "REG_ZELLE_SUBMITTED",
-        payment_id=payment.id,
-        student_id=payment.student_id,
-        amount=f"{total_amount:.2f}",
-    )
     try:
-        notify_admin_zelle_payment_submitted(
-            [payment],
-            total_amount=total_amount,
-            student=payment.student,
-            payer_name=payment.name,
-            payer_email=payment.email,
-            zelle_reference=payment.zelle_reference,
-        )
-    except Exception as notify_err:
-        logger.error(f"Failed sending admin Zelle notification for registration payment {payment.id}: {notify_err}")
-
-    messages.success(
-        request,
-        f"Your {payment.payment_method_label} payment screenshot (${total_amount:.2f} USD) has been uploaded! Admissions has been notified via email and will verify your payment shortly.",
-    )
+        with transaction.atomic():
+            Students.objects.select_for_update().get(id=student.id)  # a double click must not open two plans
+            account = inst.student_open_account(student)
+            if account is None:
+                key = _registration_plan_key(payment)
+                if not key:
+                    raise inst.PlanError("This registration fee can't be paid in installments. Please pay it in full.")
+                account = inst.student_create_account(student, [key], actor=student.user, source="the registration checkout")
+            elif account.id != payment.fee_account_id or account.status != StudentFeeAccount.STATUS_FINALIZED:
+                raise inst.PlanError("You already have an installment plan open.")
+            _, first = inst.start_plan(
+                account,
+                first_payment=request.POST.get("first_payment"),
+                plan_months=request.POST.get("plan_months"),
+                monthly_amount=request.POST.get("monthly_amount") or None,
+                frequency=request.POST.get("payment_frequency"),
+            )
+    except inst.PlanError as exc:
+        messages.error(request, str(exc))
+        return redirect("registration_payment")
+    except Exception:
+        logger.exception("Student %s could not start an installment plan at registration", student.id)
+        messages.error(request, "We couldn't set up your plan just now. Please try again or contact the office.")
+        return redirect("registration_payment")
+    request.session["registration_payment_id"] = first.id
+    request.session.pop("paypal_expected_order", None)
+    messages.success(request, f"Your plan is saved. Make your first payment of ${first.amount:,.2f} below to start it.")
     return redirect("registration_payment")
+
+
+@require_POST
+def registration_plan_undo(request):
+    """Drop the plan chosen at registration (before its first payment) and go back to paying in full."""
+    from home import installments as inst
+    payment, student = _registration_session_student(request)
+    account = payment.fee_account if payment else None
+    if not account:
+        return redirect("registration_payment")
+    invoice = Payments.objects.filter(fee_account=account, is_paid=False, deleted_at__isnull=True).exclude(code=inst.PLAN_PAYMENT_CODE).first()
+    try:
+        inst.student_undo_account(account, actor=student.user)
+    except inst.PlanError as exc:
+        messages.error(request, str(exc))
+        return redirect("registration_payment")
+    if invoice:
+        request.session["registration_payment_id"] = invoice.id
+    request.session.pop("paypal_expected_order", None)
+    messages.success(request, "Your plan was cancelled. You can pay in full or choose another plan.")
+    return redirect("registration_payment")
+
 
 @csrf_exempt
 @require_POST
@@ -1521,7 +1597,28 @@ def capture_registration_payment(request):
 
             redirect_url = "/"
 
-            if locked_payment.student:
+            if locked_payment.code == "FEE_PLAN":
+                # First payment of an installment plan chosen at registration: the post_save signal
+                # starts the plan. The fee is not fully paid yet, so the student stays unpaid.
+                student = locked_payment.student
+                if not already_paid:
+                    try:
+                        send_payment_receipt_email(locked_payment, student=student)
+                    except Exception as e:
+                        logger.error(f"Failed to send plan first-payment receipt: {e}")
+                    notify_admin_payment(
+                        locked_payment,
+                        payment_status="Paid (Registration Installment Plan, first payment)",
+                        extra_details=[
+                            ("Course", student.course_applied.course_name if student and student.course_applied else "N/A"),
+                        ],
+                    )
+                if request.user.is_authenticated:
+                    redirect_url = "/student/inactive/"
+                elif student:
+                    redirect_url = f"/student/application/success/{student.student_id}/"
+
+            elif locked_payment.student:
                 student = locked_payment.student
                 student.is_paid = True
                 student.save()

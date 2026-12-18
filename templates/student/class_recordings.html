@@ -191,75 +191,15 @@
     {% endif %}
 </div>
 
-<!-- Video Modal -->
-<div class="modal fade" id="videoModal" tabindex="-1" aria-labelledby="videoModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content" style="background-color: #000; color: #fff; border-radius: 12px; overflow: hidden; border: 1px solid #333;">
-      <div class="modal-header" style="border-bottom: 1px solid #222; padding: 12px 20px;">
-        <h5 class="modal-title fs-6" id="videoModalLabel">Video Player</h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body p-0">
-        <div class="ratio ratio-16x9" id="modalVideoContainer">
-            <!-- Content injected via JS -->
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
+{% include 'student/partials/_video_player_modal.html' %}
 
 <script>
-    const videoModal = document.getElementById('videoModal');
-    const modalVideoContainer = document.getElementById('modalVideoContainer');
-    const modalTitle = document.getElementById('videoModalLabel');
-
     function playRecording(element) {
-        const type = element.getAttribute('data-type');
-        let url = element.getAttribute('data-url') || '';
-        const youtubeId = element.getAttribute('data-youtube-id');
-        const title = element.getAttribute('data-title') || 'Class Recording';
-
-        modalTitle.textContent = title;
-        
-        if (type === 'youtube' && youtubeId) {
-            modalVideoContainer.innerHTML = `<iframe src="https://www.youtube.com/embed/${youtubeId}?rel=0&modestbranding=1&autoplay=1" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="width:100%; height:100%; border:0;"></iframe>`;
-        } else if (url) {
-            let cleanUrl = url.trim().replace(/ /g, '%20');
-            modalVideoContainer.innerHTML = `
-                <video id="classVideoPlayer" controls autoplay playsinline preload="auto" controlsList="nodownload" disablePictureInPicture oncontextmenu="return false;" style="width: 100%; height: 100%; object-fit: contain; background: #000;">
-                    <source src="${cleanUrl}" type="video/mp4">
-                    <source src="${cleanUrl}" type="video/webm">
-                    <source src="${cleanUrl}">
-                    Your browser does not support HTML5 video playback.
-                </video>`;
-            
-            const player = document.getElementById('classVideoPlayer');
-            if (player) {
-                let errorHandled = false;
-                player.onerror = function() {
-                    if (!errorHandled) {
-                        errorHandled = true;
-                        console.warn("HTML5 native video decoding failed, switching to embedded player fallback...");
-                        modalVideoContainer.innerHTML = `
-                            <iframe src="${cleanUrl}" style="width:100%; height:100%; border:0; background:#000;" allow="autoplay" allowfullscreen></iframe>
-                        `;
-                    }
-                };
-
-                player.load();
-                player.play().catch(function(e) {
-                    console.log("Autoplay unmuted blocked by browser policy:", e);
-                });
-            }
-        }
-        
-        const modal = new bootstrap.Modal(videoModal);
-        modal.show();
+        openVideoPlayer({
+            title: element.getAttribute('data-title'),
+            youtubeId: element.getAttribute('data-type') === 'youtube' ? element.getAttribute('data-youtube-id') : '',
+            url: element.getAttribute('data-url') || ''
+        });
     }
-
-    // Clear video on modal close to stop playback immediately
-    videoModal.addEventListener('hidden.bs.modal', function () {
-        modalVideoContainer.innerHTML = '';
-    });
 </script>
 {% endblock %}

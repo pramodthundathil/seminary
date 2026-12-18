@@ -314,7 +314,7 @@
                 {% else %}
                 <h2 class="guest-methods-heading"><i class="fas fa-wallet text-primary"></i> Choose How to Pay</h2>
                 <section class="tts-pay-section tts-pay-instant" aria-label="Pay instantly with PayPal or card">
-                    {% include 'partials/_instant_pay_header.html' %}
+                    {% include 'partials/_instant_pay_header.html' with instant_pay_tag='Option 1 · Instant & Recommended' %}
                     {% if paypal_configured %}
                     <div id="paypal-button-container"></div>
                     <div id="paypalFallbackBanner" class="alert alert-warning mb-0 mt-2 small d-none" role="alert">

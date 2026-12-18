@@ -339,7 +339,7 @@ class StudentSelfServicePlanTests(TestCase):
         inv = self.make_invoice("1500")
         self.client.force_login(self.user)
         resp = self.client.get(reverse("student_my_payments"))
-        self.assertContains(resp, "Pay in monthly installments")
+        self.assertContains(resp, "Pay in installments")
         self.assertContains(resp, f'value="payment:{inv.id}"')
 
     def test_student_creates_finalized_account_and_same_rules_apply(self):
@@ -532,3 +532,226 @@ class InactiveScreenPlanTests(TestCase):
         self.assertEqual(Payments.objects.count(), count)  # no duplicate full-fee invoice
         self.student.refresh_from_db()
         self.assertFalse(self.student.is_paid)
+
+
+class RegistrationCheckoutPlanTests(TestCase):
+    """New students can pay the registration fee in installments on /register/payment/ (PayPal only, no QR option)."""
+
+    setUp = InstallmentFlowTests.setUp
+    confirm = InstallmentFlowTests.confirm
+    make_invoice = StudentSelfServicePlanTests.make_invoice
+
+    def begin(self):
+        """Fresh registration: an unpaid fee in the session, not signed in."""
+        self.student.course_applied.fees = 1000
+        self.student.course_applied.save()
+        Students.objects.filter(id=self.student.id).update(is_paid=False, active=False, status=False)
+        self.inv = self.make_invoice("1000", code=None, message="Registration", person_group="student")
+        session = self.client.session
+        session["registration_payment_id"] = self.inv.id
+        session.save()
+        self.url = reverse("registration_payment")
+
+    def start(self, first="200", months="12", **extra):
+        return self.client.post(reverse("registration_plan_start"), {"first_payment": first, "plan_months": months, **extra})
+
+    def test_offers_installments_and_no_qr_option(self):
+        self.begin()
+        resp = self.client.get(self.url)
+        self.assertContains(resp, "Pay in installments")
+        self.assertContains(resp, f'value="payment:{self.inv.id}"')
+        self.assertContains(resp, reverse("registration_plan_start"))
+        self.assertNotContains(resp, "Option 2")
+        self.assertNotContains(resp, "zellePaymentSection")
+
+    def test_plan_then_first_payment_on_this_page(self):
+        self.begin()
+        self.start(first="199.99")  # below 20%
+        self.assertFalse(StudentFeeAccount.objects.filter(status__in=("finalized", "active")).exists())
+
+        self.assertRedirects(self.start(first="250"), self.url, fetch_redirect_response=False)
+        first = Payments.objects.get(code=inst.PLAN_PAYMENT_CODE, deleted_at__isnull=True)
+        self.assertEqual(first.amount, D("250.00"))
+        self.assertEqual(self.client.session["registration_payment_id"], first.id)
+        resp = self.client.get(self.url)
+        self.assertContains(resp, "Your installment plan")
+        self.assertContains(resp, "$250.00")
+        self.assertContains(resp, "Pay in full instead")
+
+        # PayPal capture of the first payment starts the plan but does not mark the fee paid
+        with patch("home.paypal_utils.capture_and_verify_paypal_order", return_value=(True, "CAP1", {}, "")):
+            resp = self.client.post(reverse("capture_registration_payment"), data='{"orderID": "O1"}', content_type="application/json")
+        self.assertEqual(resp.json()["status"], "success")
+        plan = InstallmentPlan.objects.get()
+        self.assertEqual(plan.status, InstallmentPlan.STATUS_ACTIVE)
+        self.student.refresh_from_db()
+        self.assertFalse(self.student.is_paid)
+        self.assertEqual(inst.registration_plan_status(self.student), "active")
+
+    def test_active_plan_counts_as_paid_for_admissions(self):
+        self.begin()
+        in_paid = lambda: Students.objects.filter(inst.registration_paid_q(), id=self.student.id).exists()
+        self.assertFalse(in_paid())
+        self.start(first="250")
+        self.assertFalse(in_paid())  # plan chosen, first payment not confirmed: still unpaid
+        self.confirm(Payments.objects.get(code=inst.PLAN_PAYMENT_CODE, deleted_at__isnull=True))
+        self.student.refresh_from_db()
+        self.assertFalse(self.student.is_paid)
+        self.assertTrue(in_paid())
+        self.assertTrue(inst.registration_on_active_plan(self.student))
+
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("student_detail", args=[self.student.id]))
+        self.assertContains(resp, "Registration Fee on Installment Plan")
+        self.assertNotContains(resp, "Unpaid Registration Request")
+        dash = self.client.get(reverse("admin_index"))
+        self.assertEqual(dash.context["unpaid_students_count"], 0)
+        self.assertEqual(dash.context["new_students_count"], 1)
+        self.assertContains(dash, "Installment Plan")
+        self.assertNotContains(dash, "New Student (Unpaid)")
+        self.assertContains(dash, reverse("admin_fee_plan_list"))  # Installment Plans button (Super Admin)
+        self.assertEqual(dash.context["active_fee_plans_count"], 1)
+
+    def test_cancel_plan_goes_back_to_full_fee(self):
+        self.begin()
+        self.start()
+        self.client.post(reverse("registration_plan_undo"))
+        self.assertEqual(self.client.session["registration_payment_id"], self.inv.id)
+        self.inv.refresh_from_db()
+        self.assertIsNone(self.inv.fee_account_id)
+        resp = self.client.get(self.url)
+        self.assertContains(resp, "Pay $1,000.00 securely")
+        self.assertContains(resp, "Pay in installments")
+
+    def test_church_admin_registration_has_no_plan(self):
+        self.begin()
+        Payments.objects.filter(id=self.inv.id).update(person_group="church_admin")
+        self.assertNotContains(self.client.get(self.url), "Pay in installments")
+        self.start()
+        self.assertFalse(StudentFeeAccount.objects.exists())
+
+
+class FeePlanListTests(TestCase):
+    """Admin plans page: KPI counts, KPI filters and the paged, searchable table."""
+
+    setUp = InstallmentFlowTests.setUp
+    make_account = InstallmentFlowTests.make_account
+    confirm = InstallmentFlowTests.confirm
+    start_24 = InstallmentFlowTests.start_24
+
+    def extra_student(self, n):
+        return Students.objects.create(
+            student_id=f"TTS9{n:02d}", first_name=f"Zed{n}", last_name="Learner", email=f"zed{n}@example.com",
+            timezone="UTC", language=self.student.language, course_applied=self.student.course_applied,
+            country=self.student.country, citizenship=self.student.country, status=True, active=True, is_paid=True,
+        )
+
+    def data(self, **params):
+        resp = self.client.get(reverse("admin_fee_plan_datatable"), {"draw": 3, "start": 0, "length": 10, **params})
+        self.assertEqual(resp.status_code, 200)
+        return resp.json()
+
+    def test_kpis_filters_search_and_paging(self):
+        active = self.start_24(self.make_account()).account          # Jane: active plan
+        for n in range(12):                                          # 12 drafts for other students
+            StudentFeeAccount.objects.create(student=self.extra_student(n), created_by=self.admin, title=f"Fees {n}")
+        self.client.force_login(self.admin)
+
+        page = self.client.get(reverse("admin_fee_plan_list") + "?filter=active")
+        counts = {k["key"]: k["count"] for k in page.context["kpis"]}
+        self.assertEqual((counts["all"], counts["active"], counts["draft"], counts["overdue"]), (13, 1, 12, 0))
+        self.assertEqual(page.context["current_filter"], "active")
+        self.assertEqual(self.client.get(reverse("admin_fee_plan_list") + "?overdue=1").context["current_filter"], "overdue")
+
+        d = self.data()
+        self.assertEqual((d["draw"], d["recordsTotal"], d["recordsFiltered"], len(d["data"])), (3, 13, 13, 10))
+        self.assertEqual(len(self.data(start=10)["data"]), 3)                       # second page
+        self.assertEqual(self.data(filter="active")["recordsTotal"], 1)
+        self.assertIn("Jane", self.data(filter="active")["data"][0]["student"])
+        self.assertEqual(self.data(filter="draft")["recordsTotal"], 12)
+        self.assertEqual(self.data(filter="completed")["recordsTotal"], 0)
+        self.assertEqual(self.data(**{"search[value]": "zed3"})["recordsFiltered"], 1)
+        self.assertEqual(self.data(**{"search[value]": "TTS001"})["recordsFiltered"], 1)
+        names = [r["student"] for r in self.data(**{"order[0][column]": 0, "order[0][dir]": "asc"})["data"]]
+        self.assertIn("Jane", names[0])
+
+        # an installment past due makes the plan overdue
+        Installment.objects.filter(plan__account=active, sequence=1).update(due_date=timezone.localdate() - timedelta(days=1))
+        d = self.data(filter="overdue")
+        self.assertEqual(d["recordsTotal"], 1)
+        self.assertEqual(d["data"][0]["DT_RowClass"], "fpl-restricted")
+
+    def test_only_super_admins(self):
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("admin_fee_plan_datatable"))
+        self.assertEqual(resp.status_code, 302)  # sent away, no plan data
+        self.assertNotIn("recordsTotal", resp.content.decode())
+
+
+class PaymentFrequencyTests(TestCase):
+    """Monthly, quarterly, 6-monthly or yearly installments, always finished within 24 months."""
+
+    setUp = InstallmentFlowTests.setUp
+    make_account = InstallmentFlowTests.make_account
+    confirm = InstallmentFlowTests.confirm
+    go_inactive = InactiveScreenPlanTests.go_inactive
+
+    def test_every_allowed_combination(self):
+        start = date(2026, 12, 31)
+        for months in inst.PLAN_MONTHS:
+            for freq in (1, 3, 6, 12):
+                if freq > months:
+                    with self.assertRaises(inst.PlanError):
+                        inst.build_schedule(D("1000"), months, start, frequency=freq)
+                    continue
+                rows = inst.build_schedule(D("1000"), months, start, frequency=freq)
+                self.assertEqual(len(rows), months // freq)
+                self.assertEqual(sum(r[2] for r in rows), D("1000"))
+                self.assertEqual(rows[0][1], inst.add_months(start, freq))
+                self.assertEqual(rows[-1][1], inst.add_months(start, months))
+
+    def test_24_month_minimum_follows_frequency(self):
+        for freq, minimum in ((1, "80.00"), (3, "240.00"), (6, "480.00"), (12, "960.00")):
+            self.assertEqual(inst.minimum_monthly_for_24(D("1920"), freq), D(minimum))
+            with self.assertRaises(inst.PlanError):
+                inst.validate_plan_request(D("2400"), D("480"), 24, D(minimum) - D("0.01"), freq)
+
+    def test_bad_frequency_rejected(self):
+        account = self.make_account()
+        for bad in ("2", "0", "24", "abc"):
+            with self.assertRaises(inst.PlanError):
+                inst.start_plan(account, D("480"), 12, frequency=bad)
+
+    def check(self, url_name):
+        self.client.post(reverse(url_name), {"first_payment": "480", "plan_months": "24", "payment_frequency": "3", "monthly_amount": "500"})
+        plan = InstallmentPlan.objects.get()
+        self.assertEqual(plan.payment_frequency, 3)
+        self.confirm(plan.first_payment)
+        plan.refresh_from_db()
+        today = timezone.localdate()
+        self.assertEqual(
+            [(i.due_date, i.amount_due) for i in plan.installments.filter(sequence__gt=0)],
+            [(inst.add_months(today, 3), D("500")), (inst.add_months(today, 6), D("500")),
+             (inst.add_months(today, 9), D("500")), (inst.add_months(today, 12), D("420"))],
+        )
+        # still 24 months at most when the fee goes up
+        inst.add_adjustment(plan.account, "charge", "600", "Extra", self.admin)
+        plan.refresh_from_db()
+        self.assertLessEqual(plan.final_due_date, inst.add_months(today, 24))
+        self.assertEqual(inst.plan_remaining(plan), sum(i.remaining for i in plan.installments.all()))
+
+    def test_portal(self):
+        self.make_account()
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("student_fee_plan")), "Quarterly")
+        self.check("student_fee_plan_start")
+        self.assertContains(self.client.get(reverse("student_fee_plan")), "quarterly")
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("admin_student_fee_plan", args=[self.student.id])), "quarterly")
+
+    def test_inactive_screen(self):
+        self.make_account()
+        self.go_inactive()
+        self.assertContains(self.client.get(self.url), "Quarterly")
+        self.check("inactive_plan_start")
+        self.assertContains(self.client.get(self.url), "Quarterly payments")

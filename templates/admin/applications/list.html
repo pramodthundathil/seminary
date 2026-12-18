@@ -712,7 +712,7 @@
                                 <tr><th>Course Applied</th><td>${d.course_applied_name || '-'}</td></tr>
                                 <tr><th>Language</th><td>${d.language_name || '-'}</td></tr>
                                 <tr><th>Status</th><td>${d.status == 1 ? '<span class="badge badge-success">Approved</span>' : '<span class="badge badge-warning">Pending</span>'}</td></tr>
-                                <tr><th>Payment Status</th><td>${d.is_paid ? '<span class="badge bg-success text-white">Paid</span>' : '<span class="badge bg-danger text-white">Not Paid</span>'}</td></tr>
+                                <tr><th>Payment Status</th><td>${d.is_paid ? '<span class="badge bg-success text-white">Paid</span>' : (d.on_installment_plan ? '<span class="badge bg-primary text-white">Installment Plan Active</span>' : '<span class="badge bg-danger text-white">Not Paid</span>')}</td></tr>
                             </tbody>
                         </table>
                     `;

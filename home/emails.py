@@ -1447,6 +1447,7 @@ def send_plan_activated_email(plan):
     details = [
         ("Net fee", f"${plan.account.net_amount:,.2f}"),
         ("First payment", f"${plan.first_payment_amount:,.2f}"),
+        ("Installments", plan.get_payment_frequency_display()),
         ("Final payoff date", plan.final_due_date.strftime("%b %d, %Y") if plan.final_due_date else "N/A"),
     ] + rows
     lead = (

@@ -1240,10 +1240,12 @@
             right: -5px;
             background: #ff4444;
             color: white;
-            border-radius: 50%;
-            width: 18px;
+            border-radius: 999px;
+            min-width: 18px;
             height: 18px;
+            padding: 0 4px;
             font-size: 10px;
+            font-weight: 700;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -4136,13 +4138,11 @@
                     <span>Help</span>
                 </a>
                 <div class="profile-dropdown">
-                    <button class="icon-btn" onclick="toggleNotifications()">
+                    <button class="icon-btn" onclick="toggleNotifications()" aria-label="Notifications{% if admin_notif_unread %}, {{ admin_notif_unread }} unread{% endif %}">
                         <i class="fas fa-bell"></i>
-                        {% with total_notif=new_students_count|add:pending_books_count|add:pending_subjects_count|add:pending_exams_count|add:pending_zelle_count|add:recent_paid_payments_count %}
-                        {% if total_notif > 0 %}
-                        <span class="notification-badge">{{ total_notif }}</span>
+                        {% if admin_notif_unread %}
+                        <span class="notification-badge{% if admin_notif_unread > 9 %} wide{% endif %}">{% if admin_notif_unread > 99 %}99+{% else %}{{ admin_notif_unread }}{% endif %}</span>
                         {% endif %}
-                        {% endwith %}
                     </button>
                     <!-- Notification Dropdown -->
                     <style>
@@ -4151,15 +4151,31 @@
                             position: absolute;
                             top: 50px;
                             right: 80px;
-                            width: 350px;
+                            width: 370px;
+                            max-width: calc(100vw - 24px);
                             background: white;
                             border: 1px solid var(--border);
-                            border-radius: 8px;
-                            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+                            border-radius: 12px;
+                            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
                             z-index: 1000;
-                            max-height: 400px;
-                            overflow-y: auto;
+                            overflow: hidden;
                         }
+                        @media (max-width: 576px) { .notification-dropdown { position: fixed; top: 64px; right: 12px; left: 12px; width: auto; } }
+                        .notification-dropdown .notif-list { max-height: 380px; overflow-y: auto; }
+                        .notif-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+                        .notif-count { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 700; }
+                        .notif-link { border: 0; background: none; padding: 0; color: #0d9488; font-size: 12px; font-weight: 600; cursor: pointer; }
+                        .notif-link:hover { text-decoration: underline; }
+                        .notif-item { position: relative; padding-left: 28px !important; }
+                        .notif-item.unread { background: #f0fdfa; }
+                        .notif-item.unread::before { content: ""; position: absolute; left: 12px; top: 18px; width: 8px; height: 8px; border-radius: 50%; background: #0d9488; }
+                        .notif-item.unread .notif-title { font-weight: 700; }
+                        .notif-item:not(.unread) .notif-title { color: #475569; }
+                        .notif-empty { padding: 28px 16px; text-align: center; color: #94a3b8; font-size: 14px; }
+                        .notif-footer { display: block; padding: 11px 16px; text-align: center; border-top: 1px solid #eee; background: #f8fafc; color: #0d9488; font-weight: 600; font-size: 13px; text-decoration: none; }
+                        .notif-footer:hover { background: #f0fdfa; color: #0f766e; }
+                        .badge-info { background: #ede9fe; color: #6d28d9; }
+                        .badge-ok { background: #d1fae5; color: #047857; }
 
                         .notification-dropdown.show {
                             display: block;
@@ -4229,83 +4245,27 @@
                         }
                     </style>
                     <div class="notification-dropdown" id="notificationDropdown">
-                        <div class="notif-header">Notifications</div>
-                        {% if new_students_list %}
-                        {% for student in new_students_list %}
-                        <a href="{% url 'student_detail' student.id %}" class="notif-item">
-                            {% if not student.is_paid %}
-                            <span class="notif-badge badge-alert">New Student (Unpaid)</span>
-                            {% else %}
-                            <span class="notif-badge badge-new">New Student</span>
+                        <div class="notif-header">
+                            <span>Notifications{% if admin_notif_unread %} <span class="notif-count">{{ admin_notif_unread }} new</span>{% endif %}</span>
+                            {% if admin_notif_unread %}
+                            <form method="post" action="{% url 'admin_notifications_mark_all' %}" class="m-0">
+                                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <button type="submit" class="notif-link">Mark all as read</button>
+                            </form>
                             {% endif %}
-                            <span class="notif-title">New registration: {{ student.first_name }} {{ student.last_name }}</span>
-                                
-                            <span class="notif-meta">{{ student.created_at|date:"M d, H:i" }}</span>
+                        </div>
+                        <div class="notif-list">
+                        {% for n in admin_notif_items %}
+                        <a href="{% url 'admin_notification_open' n.key %}" class="notif-item{% if n.unread %} unread{% endif %}">
+                            <span class="notif-badge {{ n.badge_class }}">{{ n.badge }}</span>
+                            <span class="notif-title">{{ n.title }}</span>
+                            <span class="notif-meta">{{ n.at|timesince }} ago</span>
                         </a>
+                        {% empty %}
+                        <div class="notif-empty"><i class="far fa-bell-slash"></i> You're all caught up</div>
                         {% endfor %}
-                        {% endif %}
-
-                        {% if pending_subjects %}
-                        {% for req in pending_subjects %}
-                        <a href="{% url 'student_subjects_list' %}" class="notif-item">
-                            <span class="notif-badge badge-warn">Subject Request</span>
-                            <span class="notif-title">{{ req.student.first_name }}: Request for {{ eq.subject.subject_name }}</span>
-                                
-
-                            <span class="notif-meta">{{ req.created_at|date:"M d, H:i" }}</span>
-                        </a>
-                        {% endfor %}
-                        {% endif %}
-
-                        {% if pending_books %}
-                        {% for req in pending_books %}
-                        <a href="{% url 'student_books_list' %}" class="notif-item">
-                            <span class="notif-badge badge-warn">Book Request</span>
-                            <span class="notif-title">{{ req.student.first_name }}: Request for {{ req.book.title}}</span>
-                                
-                            <span class="notif-meta">{{ req.created_at|date:"M d, H:i" }}</span>
-                        </a>
-                        {% endfor %}
-                        {% endif %}
-
-                        {% if pending_exams %}
-                        {% for req in pending_exams %}
-                        <a href="{% url 'student_exams_list' %}" class="notif-item">
-                            <span class="notif-badge badge-alert">Exam Request</span>
-                            <span class="notif-title">{{ req.student.first_name }}: Request for {{ req.exam.exam_name }}</span>
-                                
-
-
-                            <span class="notif-meta">{{ req.created_at|date:"M d, H:i" }}</span>
-                        </a>
-                        {% endfor %}
-                        {% endif %}
-
-                        {% if pending_zelle_payments_notif %}
-                        {% for zpay in pending_zelle_payments_notif %}
-                        <a href="{% if zpay.student %}{% url 'student_detail' zpay.student.id %}#fee{% else %}{% url 'payments_view' zpay.id %}{% endif %}" class="notif-item">
-                            <span class="notif-badge badge-warn">{{ zpay.payment_method_label }} Proof Pending</span>
-                            <span class="notif-title">{{ zpay.name }} ({{ zpay.person_group|default:"guest"|title }}): ${{ zpay.amount|floatformat:2 }}</span>
-                            <span class="notif-meta">{{ zpay.zelle_submitted_at|date:"M d, H:i" }}</span>
-                        </a>
-                        {% endfor %}
-                        {% endif %}
-
-                        {% if recent_paid_payments_notif %}
-                        {% for rpay in recent_paid_payments_notif %}
-                        <a href="{% if rpay.student %}{% url 'student_detail' rpay.student.id %}#fee{% else %}{% url 'payments_view' rpay.id %}{% endif %}" class="notif-item">
-                            <span class="notif-badge" style="background: #d1fae5; color: #047857;">Payment Received</span>
-                            <span class="notif-title">{{ rpay.name }} ({{ rpay.person_group|default:"guest"|title }}): ${{ rpay.amount|floatformat:2 }} ({{ rpay.payment_method_label }})</span>
-                            <span class="notif-meta">{{ rpay.updated_at|date:"M d, H:i" }}</span>
-                        </a>
-                        {% endfor %}
-                        {% endif %}
-
-                        {% if not new_students_list and not pending_subjects and not pending_books and not pending_exams and not pending_zelle_payments_notif and not recent_paid_payments_notif %}
-                        
-                        <div class="notif-item" style="text-align: center; color: var(--text-light);">No new
-                            notifications</div>
-                        {% endif %}
+                        </div>
+                        <a href="{% url 'admin_notifications' %}" class="notif-footer">View all notifications{% if admin_notif_total > admin_notif_items|length %} ({{ admin_notif_total }}){% endif %} <i class="fas fa-arrow-right"></i></a>
                     </div>
                 </div>
 
@@ -4326,7 +4286,7 @@
                             <i class="fas fa-user"></i>
                             <span>Profile</span>
                         </a>
-                        {% if request.user.is_superuser or request.user.is_staff or request.user|has_permission:'create-users' %}
+                        {% if request.user|has_permission:'bulk-upload-users' %}
                         <a href="{% url 'bulk_upload_church_users' %}" class="dropdown-item-custom">
                             <i class="fas fa-file-upload"></i>
                             <span>Bulk Upload</span>
@@ -4359,12 +4319,44 @@
                 <h1>Admin Dashboard</h1>
                 <div class="meta">Pending requests, recent activity and students at a glance</div>
             </div>
-            {% if request.user|has_permission:'manage-payments' %}
-            <div class="actions">
+            {% if can_manage_fee_plans or request.user|has_permission:'manage-payments' %}
+            <div class="actions" style="display:flex; flex-wrap:wrap; gap:8px;">
+                {% if can_manage_fee_plans %}
+                <a href="{% url 'admin_fee_plan_list' %}" class="btn btn-outline-primary"><i class="fas fa-calendar-check"></i> Installment Plans{% if active_fee_plans_count %} <span class="badge bg-primary ms-1">{{ active_fee_plans_count }}</span>{% endif %}</a>
+                {% endif %}
+                {% if request.user|has_permission:'manage-payments' %}
                 <a href="{% url 'payment_dashboard' %}" class="btn btn-primary"><i class="fas fa-chart-pie"></i> Payment Dashboard</a>
+                {% endif %}
             </div>
             {% endif %}
         </div>
+
+        {% if quick_access %}
+        <!-- Quick access: the number is what arrived since you last opened that section -->
+        <style>
+            #adminMain .qa-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:18px; }
+            #adminMain .qa-btn { display:flex; align-items:center; gap:12px; padding:14px 16px; background:#fff; border:1px solid var(--line, #e2e8f0); border-radius:12px; color:inherit; text-decoration:none; box-shadow:var(--card-shadow, 0 1px 2px rgba(15,23,42,.05)); transition:border-color .15s, transform .15s; }
+            #adminMain .qa-btn:hover { border-color:#0d9488; transform:translateY(-1px); }
+            #adminMain .qa-ico { width:40px; height:40px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; font-size:16px; flex:none; background:#f0fdfa; color:#0d9488; }
+            #adminMain .qa-students .qa-ico { background:#eff6ff; color:#2563eb; }
+            #adminMain .qa-exams .qa-ico { background:#f5f3ff; color:#7c3aed; }
+            #adminMain .qa-assignments .qa-ico { background:#fff7ed; color:#ea580c; }
+            #adminMain .qa-payments .qa-ico { background:#ecfdf5; color:#059669; }
+            #adminMain .qa-label { font-weight:700; color:var(--navy, #0f172a); font-size:14px; flex:1; }
+            #adminMain .qa-new { background:#ef4444; color:#fff; border-radius:999px; font-size:11px; font-weight:800; padding:3px 9px; white-space:nowrap; }
+            #adminMain .qa-none { color:#94a3b8; font-size:12px; }
+        </style>
+        <h2 class="adm-section">Quick Access</h2>
+        <div class="qa-grid">
+            {% for q in quick_access %}
+            <a href="{{ q.url }}" class="qa-btn qa-{{ q.key }}">
+                <span class="qa-ico"><i class="fas {{ q.icon }}"></i></span>
+                <span class="qa-label">{{ q.label }}</span>
+                {% if q.new %}<span class="qa-new" title="New since your last visit">{% if q.new > 99 %}99+{% else %}{{ q.new }}{% endif %} new</span>{% else %}<span class="qa-none">Up to date</span>{% endif %}
+            </a>
+            {% endfor %}
+        </div>
+        {% endif %}
 
         {% if request.user|has_permission:'manage-applications' and unpaid_students_count > 0 %}
         <div class="adm-card" role="alert" style="border-color:#fecaca; background:#fff7f7;">
@@ -4546,6 +4538,8 @@
                                 <span class="status-badge-sm pending">Pending</span>
                                 {% if app.is_paid %}
                                 <span class="badge bg-success text-white" style="font-size: 0.75rem;">Paid</span>
+                                {% elif app.registration_settled %}
+                                <span class="badge bg-primary text-white" style="font-size: 0.75rem;">Installment Plan</span>
                                 {% else %}
                                 <span class="badge bg-danger text-white" style="font-size: 0.75rem;">Not Paid</span>
                                 {% endif %}

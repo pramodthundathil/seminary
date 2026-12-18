@@ -1,8 +1,8 @@
 {% extends 'admin/index.html' %}
-{% load custom_filters %}
 {% block content %}
+{% with c=upload.content %}
 
-<div class="gallery-container">
+<div class="gallery-container upv">
     <nav aria-label="Breadcrumb">
         <ol class="adm-crumbs">
             <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
@@ -14,131 +14,175 @@
     </nav>
 
     <div class="adm-head">
-        <div class="adm-avatar"><i class="fas fa-cloud-upload-alt"></i></div>
+        <div class="adm-avatar"><i class="{{ c.icon }}"></i></div>
         <div class="adm-head-txt">
-            <h1>Upload Details</h1>
-            <div class="meta">{{ upload.upload_name }}</div>
+            <h1>{{ upload.upload_name }}</h1>
+            <div class="meta">{{ c.label }}{% if upload.subject %} &middot; {{ upload.subject.subject_name }}{% endif %}</div>
         </div>
         <div class="actions">
-            <a href="{% url 'uploads_list' %}" class="btn btn-secondary">
-                <i class="fas fa-arrow-left"></i> Back to Uploads
-            </a>
-            <a href="{% url 'uploads_edit' upload.id %}" class="btn btn-primary">
-                <i class="fas fa-edit"></i> Edit Upload
-            </a>
+            <a href="{% url 'uploads_list' %}" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Back</a>
+            {% if c.url %}<a href="{{ c.url }}" target="_blank" rel="noopener" class="btn btn-outline-secondary"><i class="fas fa-external-link-alt"></i> Open in new tab</a>{% endif %}
+            <a href="{% url 'uploads_edit' upload.id %}" class="btn btn-primary"><i class="fas fa-edit"></i> Edit Upload</a>
         </div>
     </div>
 
+    <!-- Viewer -->
     <div class="adm-card">
-        <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Overview</h2></div>
-        <div class="adm-card-b">
-        <div class="row">
-            <div class="col-md-8">
-                <dl class="row">
-                    <dt class="col-md-3">Upload Name</dt>
-                    <dd class="col-md-9">{{ upload.upload_name }}</dd>
-
-                    <dt class="col-md-3">Code</dt>
-                    <dd class="col-md-9">{{ upload.code }}</dd>
-
-                    <dt class="col-md-3">Description</dt>
-                    <dd class="col-md-9">{{ upload.description|default:"-" }}</dd>
-
-                    <dt class="col-md-3">Format</dt>
-                    <dd class="col-md-9"><span class="badge bg-info text-dark" style="font-size: 0.9rem;">{{ upload.format|upper }}</span></dd>
-
-                    <dt class="col-md-3">Subject</dt>
-                    <dd class="col-md-9">{{ upload.subject|default:"-" }}</dd>
-
-                    <dt class="col-md-3">AWS / File URL</dt>
-                    <dd class="col-md-9">
-                        {% if upload.aws_url %}
-                        <a href="{{ upload.aws_url|media_url }}" target="_blank" class="text-break"><i class="fas fa-external-link-alt me-1"></i> {{ upload.aws_url|media_url }}</a>
-                        {% elif upload.media %}
-                        <a href="{{ upload.media.file_path|media_url }}" target="_blank" class="text-break"><i class="fas fa-external-link-alt me-1"></i> {{ upload.media.file_path|media_url }}</a>
-                        {% else %}
-                        <span class="text-muted">No URL set</span>
-                        {% endif %}
-                    </dd>
-
-                    <dt class="col-md-3">Status</dt>
-                    <dd class="col-md-9">
-                        {% if upload.status %}
-                        <span class="status-badge status-active">Active</span>
-                        {% else %}
-                        <span class="status-badge status-inactive">Inactive</span>
-                        {% endif %}
-                    </dd>
-
-                    <dt class="col-md-3">Created By</dt>
-                    <dd class="col-md-9">{{ upload.created_by|default:"-" }}</dd>
-
-                    <dt class="col-md-3">Created At</dt>
-                    <dd class="col-md-9">{{ upload.created_at|date:"Y-m-d H:i" }}</dd>
-                </dl>
-            </div>
-
-            <div class="col-md-4">
-                <div class="card p-3 bg-light border-0 shadow-sm">
-                    <h5 class="mb-3 fw-bold"><i class="fas fa-play-circle text-primary me-2"></i> Media Preview</h5>
-                    <div style="background: #000; min-height: 240px; display: flex; align-items: center; justify-content: center; border-radius: 8px; overflow: hidden; position: relative;">
-                        
-                        {# 1. Direct Media File attached to Upload #}
-                        {% if upload.media %}
-                            {% if upload.media.media_type == 'image' or upload.format in 'jpg,jpeg,png,gif,webp' %}
-                                <img src="{{ upload.media.file_path|media_url }}" style="max-width: 100%; max-height: 300px; object-fit: contain;">
-                            {% else %}
-                                <video controls style="width: 100%; max-height: 300px;" preload="metadata">
-                                    <source src="{{ upload.media.file_path|media_url }}">
-                                    Your browser does not support the video tag.
-                                </video>
-                            {% endif %}
-
-                        {# 2. AWS / S3 Video URL #}
-                        {% elif upload.aws_url %}
-                            {% if upload.format in 'jpg,jpeg,png,gif,webp' %}
-                                <img src="{{ upload.aws_url|media_url }}" style="max-width: 100%; max-height: 300px; object-fit: contain;">
-                            {% else %}
-                                <video controls style="width: 100%; max-height: 300px;" preload="metadata">
-                                    <source src="{{ upload.aws_url|media_url }}">
-                                    Your browser does not support the video tag.
-                                </video>
-                            {% endif %}
-
-                        {# 3. Linked Video Object #}
-                        {% elif upload.video_id %}
-                            {% if upload.video_id.media %}
-                                <video controls style="width: 100%; max-height: 300px;" preload="metadata">
-                                    <source src="{{ upload.video_id.media.file_path|media_url }}">
-                                    Your browser does not support the video tag.
-                                </video>
-                            {% elif upload.video_id.youtube %}
-                                <iframe width="100%" height="250"
-                                    src="https://www.youtube.com/embed/{{ upload.video_id.youtube.file_path|youtube_id }}"
-                                    frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-                            {% endif %}
-
-                        {# 4. Linked YouTube Video #}
-                        {% elif upload.youtube %}
-                            <iframe width="100%" height="250"
-                                src="https://www.youtube.com/embed/{{ upload.youtube.file_path|youtube_id }}"
-                                frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-
-                        {# 5. No Media Attached State #}
-                        {% else %}
-                            <div class="text-center text-white p-4">
-                                <i class="fas fa-video-slash fa-3x mb-3 text-secondary"></i>
-                                <p class="text-white-50 mb-3 small">No video or media file attached to this record yet.</p>
-                                <a href="{% url 'uploads_edit' upload.id %}" class="btn btn-sm btn-primary rounded-pill px-3">
-                                    <i class="fas fa-plus me-1"></i> Attach Video / Media
-                                </a>
-                            </div>
-                        {% endif %}
+        <div class="adm-card-h">
+            <h2><i class="{{ c.icon }}"></i> {{ c.label }}{% if c.file_name %} <span class="upv-fname" title="{{ c.file_name }}">{{ c.file_name }}</span>{% elif c.title %} <span class="upv-fname">{{ c.title }}</span>{% endif %}</h2>
+            {% if c.kind in 'pdf,office,image,text' %}
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="upvFull"><i class="fas fa-expand"></i> Full screen</button>
+            {% endif %}
+        </div>
+        <div class="adm-card-b upv-body">
+            <div class="upv-stage upv-{{ c.kind }}" id="upvStage">
+                {% if c.kind == 'youtube' %}
+                    <div class="upv-ratio">
+                        <iframe src="{{ c.embed_url }}" title="{{ upload.upload_name }}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
                     </div>
+
+                {% elif c.kind == 'video' %}
+                    <video controls preload="metadata" playsinline {% if c.thumb %}poster="{{ c.thumb }}"{% endif %}>
+                        <source src="{{ c.url }}">
+                        Your browser cannot play this video. <a href="{{ c.url }}" target="_blank" rel="noopener">Open it in a new tab</a>.
+                    </video>
+
+                {% elif c.kind == 'audio' %}
+                    <div class="upv-audio">
+                        {% if c.thumb %}<img src="{{ c.thumb }}" alt="" onerror="this.remove()">{% else %}<div class="upv-audio-ic"><i class="fas fa-music"></i></div>{% endif %}
+                        <audio controls preload="metadata" src="{{ c.url }}"></audio>
+                    </div>
+
+                {% elif c.kind == 'pdf' or c.kind == 'text' %}
+                    <iframe class="upv-doc" src="{{ c.embed_url }}" title="{{ upload.upload_name }}"></iframe>
+
+                {% elif c.kind == 'office' %}
+                    <iframe class="upv-doc" src="{{ c.embed_url }}" title="{{ upload.upload_name }}"></iframe>
+                    <div class="upv-hint"><i class="fas fa-info-circle"></i> Shown with the Microsoft Office online viewer. If it doesn't load, <a href="{{ c.url }}" target="_blank" rel="noopener">open or download the file</a>.</div>
+
+                {% elif c.kind == 'image' %}
+                    <img class="upv-img" src="{{ c.url }}" alt="{{ upload.upload_name }}">
+
+                {% elif c.kind == 'file' %}
+                    <div class="upv-empty">
+                        <i class="fas fa-file"></i>
+                        <p>This file type can't be previewed in the browser.</p>
+                        <a href="{{ c.url }}" target="_blank" rel="noopener" class="btn btn-primary"><i class="fas fa-download"></i> Open / download</a>
+                    </div>
+
+                {% else %}
+                    <div class="upv-empty">
+                        <i class="fas fa-folder-open"></i>
+                        <p>No content is attached to this upload yet. Add an AWS file, a Video or a YouTube video.</p>
+                        <a href="{% url 'uploads_edit' upload.id %}" class="btn btn-primary"><i class="fas fa-plus"></i> Attach content</a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- Details -->
+        <div class="col-lg-8">
+            <div class="adm-card h-100">
+                <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Details</h2></div>
+                <div class="adm-card-b">
+                    <dl class="upv-dl">
+                        <dt>Upload name</dt><dd>{{ upload.upload_name }}</dd>
+                        <dt>Description</dt><dd>{{ upload.description|default:"—"|linebreaksbr }}</dd>
+                        <dt>Subject</dt>
+                        <dd>{% if upload.subject %}{{ upload.subject.subject_name }}{% if upload.subject.branches %} <span class="upv-muted">&middot; {{ upload.subject.branches.branch_name }}</span>{% endif %}{% else %}—{% endif %}</dd>
+                        <dt>Content source</dt>
+                        <dd><span class="upv-pill pill-{{ c.kind }}"><i class="{{ c.icon }}"></i> {{ c.label }}</span> <span class="upv-muted">via {{ c.source_label }}</span></dd>
+                        {% if c.url %}
+                        <dt>{% if c.kind == 'youtube' %}YouTube link{% else %}File URL{% endif %}</dt>
+                        <dd><a href="{{ c.url }}" target="_blank" rel="noopener" class="upv-url">{{ c.url }}</a></dd>
+                        {% endif %}
+                        <dt>Format</dt><dd>{{ c.ext|default:upload.format|upper|default:"—" }}</dd>
+                        <dt>Status</dt>
+                        <dd>{% if upload.status %}<span class="upv-status on">Active</span>{% else %}<span class="upv-status off">Inactive</span>{% endif %}</dd>
+                        <dt>Created</dt><dd>{{ upload.created_at|date:"d M Y, H:i" }}{% if upload.created_by %} <span class="upv-muted">by {{ upload.created_by.name }}</span>{% endif %}</dd>
+                        <dt>Last updated</dt><dd>{{ upload.updated_at|date:"d M Y, H:i" }}{% if upload.updated_by %} <span class="upv-muted">by {{ upload.updated_by.name }}</span>{% endif %}</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <!-- Thumbnail -->
+        <div class="col-lg-4">
+            <div class="adm-card h-100">
+                <div class="adm-card-h"><h2><i class="fas fa-image"></i> Thumbnail</h2></div>
+                <div class="adm-card-b">
+                    {% if c.thumb %}
+                        <a href="{{ c.thumb }}" target="_blank" rel="noopener" class="upv-thumb"><img src="{{ c.thumb }}" alt="Thumbnail"></a>
+                        <div class="upv-muted upv-thumb-cap">{% if upload.media %}Media Library &middot; {{ upload.media.file_name }}{% else %}From YouTube{% endif %}</div>
+                    {% else %}
+                        <div class="upv-thumb is-empty"><i class="fas fa-image"></i><span>No thumbnail</span></div>
+                    {% endif %}
                 </div>
             </div>
         </div>
     </div>
-    </div>
+</div>
 
-    {% endblock %}
+<style>
+    .upv .adm-card-h h2 { min-width:0; }
+    .upv-fname { font-weight:500; color:#64748b; font-size:13px; margin-left:6px; max-width:420px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; vertical-align:bottom; }
+    .upv-body { padding:0 !important; }
+    .upv-stage { background:#0f172a; border-radius:0 0 12px 12px; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+    .upv-stage:fullscreen { border-radius:0; }
+    .upv-ratio { position:relative; width:100%; max-width:1100px; aspect-ratio:16 / 9; }
+    .upv-ratio iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+    .upv-video video { width:100%; max-width:1100px; max-height:70vh; display:block; background:#000; }
+    .upv-pdf, .upv-office, .upv-text { background:#e2e8f0; }
+    .upv-doc { width:100%; height:78vh; min-height:480px; border:0; background:#fff; display:block; }
+    .upv-stage:fullscreen .upv-doc { height:100vh; }
+    .upv-hint { width:100%; font-size:12.5px; color:#475569; background:#f8fafc; padding:8px 14px; border-top:1px solid #e2e8f0; }
+    .upv-image { background:#f8fafc; padding:16px; }
+    .upv-img { max-width:100%; max-height:75vh; object-fit:contain; border-radius:6px; }
+    .upv-audio { display:flex; flex-direction:column; align-items:center; gap:16px; padding:32px 16px; width:100%; }
+    .upv-audio img { max-width:260px; max-height:200px; border-radius:10px; object-fit:cover; }
+    .upv-audio-ic { width:96px; height:96px; border-radius:50%; background:#1e293b; color:#a78bfa; display:flex; align-items:center; justify-content:center; font-size:36px; }
+    .upv-audio audio { width:100%; max-width:560px; }
+    .upv-none, .upv-file { background:#f8fafc; }
+    .upv-empty { text-align:center; padding:48px 16px; color:#64748b; }
+    .upv-empty > i { font-size:44px; color:#cbd5e1; margin-bottom:12px; }
+    .upv-empty p { margin:0 auto 16px; max-width:420px; }
+
+    .upv-dl { display:grid; grid-template-columns:160px 1fr; gap:12px 16px; margin:0; font-size:14px; }
+    .upv-dl dt { font-weight:600; color:#64748b; }
+    .upv-dl dd { margin:0; color:#1e293b; min-width:0; }
+    .upv-url { word-break:break-all; color:#0d9488; }
+    .upv-muted { color:#64748b; font-size:13px; }
+    .upv-pill { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:3px 10px; font-size:12px; font-weight:700; }
+    .upv .pill-video   { background:#e8ecf6; color:#1B2845; }
+    .upv .pill-youtube { background:#fee2e2; color:#b91c1c; }
+    .upv .pill-pdf     { background:#fef2f2; color:#dc2626; }
+    .upv .pill-office  { background:#eff6ff; color:#1d4ed8; }
+    .upv .pill-audio   { background:#f5f3ff; color:#6d28d9; }
+    .upv .pill-image   { background:#e0f7f7; color:#0f766e; }
+    .upv .pill-text, .upv .pill-file { background:#fff4e5; color:#b45309; }
+    .upv .pill-none    { background:#f1f5f9; color:#64748b; }
+    .upv-status { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:3px 10px; font-size:12px; font-weight:700; }
+    .upv-status::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .upv-status.on  { background:#d1fae5; color:#047857; }
+    .upv-status.off { background:#fee2e2; color:#b91c1c; }
+
+    .upv-thumb { display:block; border-radius:10px; overflow:hidden; background:#f1f5f9; aspect-ratio:16 / 10; }
+    .upv-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+    .upv-thumb.is-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#94a3b8; font-size:13px; }
+    .upv-thumb.is-empty i { font-size:32px; }
+    .upv-thumb-cap { margin-top:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    @media (max-width: 576px) { .upv-dl { grid-template-columns:1fr; gap:2px; } .upv-dl dd { margin-bottom:10px; } .upv-doc { height:65vh; } }
+</style>
+
+<script>
+(function () {
+    const btn = document.getElementById('upvFull'), stage = document.getElementById('upvStage');
+    if (!btn || !stage || !stage.requestFullscreen) { if (btn) btn.hidden = true; return; }
+    btn.addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen());
+})();
+</script>
+
+{% endwith %}
+{% endblock %}

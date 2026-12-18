@@ -1,0 +1,223 @@
+{% comment %}
+Shared video player modal for student pages.
+
+Include once per page, then call from JS:
+    openVideoPlayer({ title: 'Week 1', youtubeId: 'abc123xyz00' });
+    openVideoPlayer({ title: 'Week 1', url: 'https://.../lecture.mp4' });
+
+Size modes: "normal" and "theater" (remembered in localStorage), plus the
+browser's full screen. Uses Bootstrap 5 modal + Bootstrap Icons from the base.
+{% endcomment %}
+<style>
+    #vpModal .modal-dialog {
+        /* Never taller than the viewport: width is capped by the 16:9 height budget. */
+        max-width: min(960px, 94vw, calc((100vh - 140px) * 16 / 9));
+        transition: max-width 0.25s ease;
+    }
+    #vpModal.vp-theater .modal-dialog {
+        max-width: min(98vw, calc((100vh - 96px) * 16 / 9));
+    }
+    #vpModal .vp-content {
+        background: #0b0f19;
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .vp-header {
+        display: flex; align-items: center; justify-content: space-between; gap: 16px;
+        padding: 12px 16px 12px 18px;
+        background: linear-gradient(135deg, #1b2845 0%, #0f766e 60%, #0e9fa3 100%);
+        user-select: none;
+    }
+    .vp-title-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .vp-title-icon {
+        flex: 0 0 38px; width: 38px; height: 38px; border-radius: 10px;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: rgba(255, 255, 255, 0.16); font-size: 1.1rem;
+    }
+    .vp-title-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+    .vp-title-text .modal-title {
+        margin: 0; font-size: 1rem; font-weight: 700; color: #ffffff;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .vp-subtitle { font-size: 0.76rem; color: rgba(255, 255, 255, 0.72); margin-top: 2px; }
+    .vp-toolbar { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+    .vp-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+        height: 34px; padding: 0 12px; border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        background: rgba(255, 255, 255, 0.1); color: #ffffff;
+        font-size: 0.82rem; font-weight: 600; line-height: 1; white-space: nowrap;
+        cursor: pointer; transition: background 0.2s, border-color 0.2s;
+    }
+    .vp-btn i { font-size: 0.95rem; line-height: 1; }
+    .vp-btn:hover, .vp-btn:focus-visible { background: rgba(255, 255, 255, 0.24); border-color: rgba(255, 255, 255, 0.6); }
+    .vp-btn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+    .vp-btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.28); border-color: #ffffff; }
+    .vp-icon-btn { width: 34px; padding: 0; border-radius: 50%; }
+    .vp-divider { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.3); margin: 0 4px; }
+    .vp-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+    .vp-stage > iframe, .vp-stage > video {
+        position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; object-fit: contain;
+    }
+    /* Browser full screen: header on top, video fills the rest. */
+    #vpModal .vp-content:fullscreen { width: 100vw; height: 100vh; border-radius: 0; border: 0; display: flex; flex-direction: column; }
+    #vpModal .vp-content:-webkit-full-screen { width: 100vw; height: 100vh; border-radius: 0; border: 0; display: flex; flex-direction: column; }
+    #vpModal .vp-content:fullscreen .vp-stage { flex: 1 1 auto; aspect-ratio: auto; }
+    #vpModal .vp-content:-webkit-full-screen .vp-stage { flex: 1 1 auto; aspect-ratio: auto; }
+    @media (max-width: 768px) {
+        #vpModal .modal-dialog, #vpModal.vp-theater .modal-dialog { max-width: 100vw; margin: 0.5rem; }
+        .vp-theater-toggle { display: none; } /* already full width on phones */
+    }
+    @media (max-width: 576px) {
+        .vp-header { padding: 10px 12px; gap: 10px; }
+        .vp-title-icon, .vp-subtitle, .vp-btn-label, .vp-divider { display: none; }
+        .vp-btn { width: 34px; padding: 0; }
+    }
+</style>
+
+<div class="modal fade" id="vpModal" tabindex="-1" aria-labelledby="vpModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content vp-content">
+            <div class="vp-header" title="Double-click to toggle theater mode">
+                <div class="vp-title-wrap">
+                    <span class="vp-title-icon"><i class="bi bi-play-btn-fill" id="vpTitleIcon"></i></span>
+                    <div class="vp-title-text">
+                        <h5 class="modal-title" id="vpModalTitle">Video Player</h5>
+                        <span class="vp-subtitle" id="vpSubtitle">Class recording</span>
+                    </div>
+                </div>
+                <div class="vp-toolbar">
+                    <button type="button" class="vp-btn vp-theater-toggle" id="vpTheaterBtn" aria-pressed="false" title="Theater mode (bigger player)">
+                        <i class="bi bi-arrows-angle-expand" id="vpTheaterIcon"></i>
+                        <span class="vp-btn-label" id="vpTheaterLabel">Theater</span>
+                    </button>
+                    <button type="button" class="vp-btn" id="vpFullscreenBtn" title="Full screen">
+                        <i class="bi bi-arrows-fullscreen" id="vpFullscreenIcon"></i>
+                        <span class="vp-btn-label" id="vpFullscreenLabel">Full Screen</span>
+                    </button>
+                    <span class="vp-divider" aria-hidden="true"></span>
+                    <button type="button" class="vp-btn vp-icon-btn" data-bs-dismiss="modal" aria-label="Close" title="Close">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="vp-stage" id="vpStage"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    var SIZE_KEY = 'studentVideoPlayerSize';
+    var modalEl = document.getElementById('vpModal');
+    var contentEl = modalEl.querySelector('.vp-content');
+    var stage = document.getElementById('vpStage');
+    var titleEl = document.getElementById('vpModalTitle');
+    var subtitleEl = document.getElementById('vpSubtitle');
+    var titleIcon = document.getElementById('vpTitleIcon');
+    var theaterBtn = document.getElementById('vpTheaterBtn');
+    var fullscreenBtn = document.getElementById('vpFullscreenBtn');
+
+    function readSize() {
+        try { return localStorage.getItem(SIZE_KEY) === 'theater'; } catch (e) { return false; }
+    }
+
+    function setTheater(on) {
+        modalEl.classList.toggle('vp-theater', on);
+        theaterBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        document.getElementById('vpTheaterIcon').className = on ? 'bi bi-arrows-angle-contract' : 'bi bi-arrows-angle-expand';
+        document.getElementById('vpTheaterLabel').textContent = on ? 'Normal' : 'Theater';
+        theaterBtn.title = on ? 'Normal size' : 'Theater mode (bigger player)';
+        try { localStorage.setItem(SIZE_KEY, on ? 'theater' : 'normal'); } catch (e) {}
+    }
+
+    function fullscreenElement() {
+        return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+    function enterFullscreen() {
+        if (contentEl.requestFullscreen) return contentEl.requestFullscreen();
+        if (contentEl.webkitRequestFullscreen) return contentEl.webkitRequestFullscreen();
+    }
+    function exitFullscreen() {
+        if (!fullscreenElement()) return;
+        if (document.exitFullscreen) return document.exitFullscreen();
+        if (document.webkitExitFullscreen) return document.webkitExitFullscreen();
+    }
+    function syncFullscreenButton() {
+        var on = fullscreenElement() === contentEl;
+        document.getElementById('vpFullscreenIcon').className = on ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen';
+        document.getElementById('vpFullscreenLabel').textContent = on ? 'Exit Full Screen' : 'Full Screen';
+        fullscreenBtn.title = on ? 'Exit full screen' : 'Full screen';
+    }
+
+    theaterBtn.addEventListener('click', function () { setTheater(!modalEl.classList.contains('vp-theater')); });
+    modalEl.querySelector('.vp-header').addEventListener('dblclick', function (e) {
+        if (e.target.closest('button') || fullscreenElement()) return;
+        setTheater(!modalEl.classList.contains('vp-theater'));
+    });
+    fullscreenBtn.addEventListener('click', function () {
+        if (fullscreenElement()) exitFullscreen(); else enterFullscreen();
+    });
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (evt) {
+        document.addEventListener(evt, syncFullscreenButton);
+    });
+
+    function makeIframe(src) {
+        var f = document.createElement('iframe');
+        f.src = src;
+        f.title = 'Video player';
+        f.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen';
+        f.allowFullscreen = true;
+        // YouTube refuses to play (Error 153) without a Referer identifying this site.
+        f.referrerPolicy = 'strict-origin-when-cross-origin';
+        return f;
+    }
+
+    function makeVideo(src) {
+        var v = document.createElement('video');
+        v.controls = true;
+        v.autoplay = true;
+        v.playsInline = true;
+        v.preload = 'auto';
+        v.setAttribute('controlsList', 'nodownload');
+        v.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        v.src = src;
+        // Formats the browser can't decode natively: fall back to an embedded viewer.
+        v.addEventListener('error', function () {
+            if (stage.contains(v)) stage.replaceChildren(makeIframe(src));
+        }, { once: true });
+        return v;
+    }
+
+    window.openVideoPlayer = function (opts) {
+        opts = opts || {};
+        var isYoutube = !!opts.youtubeId;
+        titleEl.textContent = opts.title || 'Class Recording';
+        subtitleEl.textContent = opts.subtitle || (isYoutube ? 'YouTube video' : 'Class recording');
+        titleIcon.className = isYoutube ? 'bi bi-youtube' : 'bi bi-play-btn-fill';
+
+        if (isYoutube) {
+            var src = 'https://www.youtube.com/embed/' + encodeURIComponent(opts.youtubeId)
+                + '?rel=0&modestbranding=1&playsinline=1&autoplay=1';
+            stage.replaceChildren(makeIframe(src));
+        } else if (opts.url) {
+            var videoEl = makeVideo(String(opts.url).trim().replace(/ /g, '%20'));
+            stage.replaceChildren(videoEl);
+            var p = videoEl.play && videoEl.play();
+            if (p && p.catch) p.catch(function () { /* autoplay blocked; controls remain */ });
+        } else {
+            return;
+        }
+
+        setTheater(readSize());
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    };
+
+    // Stop playback as soon as the player closes.
+    modalEl.addEventListener('hide.bs.modal', exitFullscreen);
+    modalEl.addEventListener('hidden.bs.modal', function () { stage.replaceChildren(); });
+})();
+</script>

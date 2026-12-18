@@ -1,7 +1,7 @@
 {% extends 'admin/index.html' %}
 {% block content %}
 
-<div class="gallery-container">
+<div class="gallery-container upl-page">
     <nav aria-label="Breadcrumb">
         <ol class="adm-crumbs">
             <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
@@ -16,959 +16,772 @@
         <div class="adm-avatar"><i class="fas fa-cloud-upload-alt"></i></div>
         <div class="adm-head-txt">
             <h1>{{ title }}</h1>
-            <div class="meta">Upload details and linked media</div>
+            <div class="meta">{% if upload %}{{ upload.upload_name }} &middot; {{ upload.code }}{% else %}Add study material and attach its file{% endif %}</div>
         </div>
         <div class="actions">
-            <a href="{% url 'uploads_list' %}" class="btn btn-secondary">
-                <i class="fas fa-arrow-left"></i> Back to Uploads
-            </a>
+            <a href="{% url 'uploads_list' %}" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Back to Uploads</a>
         </div>
     </div>
 
-    <div class="adm-card">
-        <div class="adm-card-h"><h2><i class="fas fa-edit"></i> Upload details</h2></div>
-        <div class="adm-card-b">
-        <form method="post" enctype="multipart/form-data">
-            {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+    {% endif %}
 
-            <div class="row">
-                <div class="col-md-6 mb-3">
-                    <label class="form-label">Code</label>
-                    {{ form.code }}
-                    {% if form.code.errors %}
-                    <div class="text-danger small">{{ form.code.errors }}</div>
-                    {% endif %}
-                </div>
+    <form method="post" id="uploadForm" novalidate>
+        {% csrf_token %}
 
-                <div class="col-md-6 mb-3">
-                    <label class="form-label">Upload Name</label>
-                    {{ form.upload_name }}
-                    {% if form.upload_name.errors %}
-                    <div class="text-danger small">{{ form.upload_name.errors }}</div>
-                    {% endif %}
-                </div>
-
-                <div class="col-md-12 mb-3">
-                    <label class="form-label">Description</label>
-                    {{ form.description }}
-                    {% if form.description.errors %}
-                    <div class="text-danger small">{{ form.description.errors }}</div>
-                    {% endif %}
-                </div>
-
-                <div class="col-md-6 mb-3">
-                    <label class="form-label">Format</label>
-                    {{ form.format }}
-                    {% if form.format.errors %}
-                    <div class="text-danger small">{{ form.format.errors }}</div>
-                    {% endif %}
-                </div>
-
-                <div class="col-md-6 mb-3">
-                    <label class="form-label">Subject</label>
-                    {{ form.subject }}
-                    {% if form.subject.errors %}
-                    <div class="text-danger small">{{ form.subject.errors }}</div>
-                    {% endif %}
-                </div>
-
-                <!-- Media Library Section -->
-                <div class="col-md-4 mb-3">
-                    <label class="form-label">Media Library</label>
-                    <div class="media-selector-container">
-                        <!-- Hidden Input for Form Submission -->
-                        <div style="display:none;">{{ form.media }}</div>
-
-                        <div id="mediaPreview" class="media-preview-box p-2 border rounded text-center mb-2"
-                            style="min-height: 130px; display: flex; align-items: center; justify-content: center; background: #fafafa;">
-                            {% if form.instance.media %}
-                                {% if form.instance.media.media_type == 'image' or 'jpg' in form.instance.media.file_type|lower or 'png' in form.instance.media.file_type|lower or 'jpeg' in form.instance.media.file_type|lower or 'webp' in form.instance.media.file_type|lower %}
-                                <a href="{{ form.instance.media.file_path.url }}" target="_blank" class="w-100 text-decoration-none text-dark d-block">
-                                    <img src="{{ form.instance.media.file_path.url }}" style="max-height: 110px; max-width: 100%; border-radius: 6px; object-fit: contain;">
-                                    <div class="small mt-1 text-break font-weight-bold">{{ form.instance.media.file_name }}</div>
-                                </a>
-                                {% elif form.instance.media.media_type == 'video' or 'mp4' in form.instance.media.file_type|lower or 'webm' in form.instance.media.file_type|lower or 'mov' in form.instance.media.file_type|lower %}
-                                <div class="w-100">
-                                    <video src="{{ form.instance.media.file_path.url }}" controls style="max-height: 120px; max-width: 100%; border-radius: 6px;"></video>
-                                    <div class="small mt-1 text-break font-weight-bold">{{ form.instance.media.file_name }}</div>
-                                </div>
-                                {% elif 'pdf' in form.instance.media.file_name|lower or 'pdf' in form.instance.media.file_type|lower %}
-                                <a href="{{ form.instance.media.file_path.url }}" target="_blank" class="w-100 text-decoration-none text-dark d-block">
-                                    <i class="fas fa-file-pdf fa-3x text-danger"></i>
-                                    <div class="small mt-1 text-break font-weight-bold">{{ form.instance.media.file_name }}</div>
-                                </a>
-                                {% else %}
-                                <a href="{{ form.instance.media.file_path.url }}" target="_blank" class="w-100 text-decoration-none text-dark d-block">
-                                    <i class="fas fa-file fa-3x text-muted"></i>
-                                    <div class="small mt-1 text-break font-weight-bold">{{ form.instance.media.file_name }}</div>
-                                </a>
-                                {% endif %}
-                            {% else %}
-                            <div class="text-center text-muted">
-                                <i class="fas fa-photo-video fa-2x mb-1 text-secondary" style="opacity: 0.5;"></i>
-                                <p class="mb-0 small">No media selected</p>
-                            </div>
-                            {% endif %}
-                        </div>
-                        <button type="button" class="btn btn-outline-primary w-100" onclick="openModal('media')">
-                            <i class="fas fa-image"></i> Select Media
-                        </button>
-                        <button type="button" class="btn btn-outline-danger btn-sm w-100 mt-1"
-                            onclick="clearSelection('media')"
-                            style="{% if not form.instance.media %}display:none;{% endif %}" id="clearMediaBtn">
-                            <i class="fas fa-times"></i> Remove
-                        </button>
+        <!-- Details -->
+        <div class="adm-card">
+            <div class="adm-card-h"><h2><i class="fas fa-edit"></i> Upload details</h2></div>
+            <div class="adm-card-b">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ form.code.id_for_label }}">Code <span class="upl-req">*</span></label>
+                        {{ form.code }}
+                        {% if form.code.errors %}<div class="upl-err">{{ form.code.errors.0 }}</div>{% endif %}
                     </div>
-                    {% if form.media.errors %}
-                    <div class="text-danger small">{{ form.media.errors }}</div>
-                    {% endif %}
-                </div>
-
-                <!-- Video Section -->
-                <div class="col-md-4 mb-3">
-                    <label class="form-label">Video</label>
-                    <div class="media-selector-container">
-                        <div style="display:none;">{{ form.video_id }}</div>
-
-                        <div id="videoPreview" class="media-preview-box p-2 border rounded text-center mb-2"
-                            style="min-height: 130px; display: flex; align-items: center; justify-content: center; background: #fafafa;">
-                            {% if form.instance.video_id %}
-                            <div class="w-100">
-                                {% if form.instance.video_id.media and form.instance.video_id.media.file_path %}
-                                <video src="{{ form.instance.video_id.media.file_path.url }}" controls style="max-height: 120px; max-width: 100%; border-radius: 6px;"></video>
-                                <div class="small mt-1 text-break font-weight-bold">{{ form.instance.video_id.title }}</div>
-                                {% elif form.instance.video_id.youtube %}
-                                <a href="{{ form.instance.video_id.youtube.file_path }}" target="_blank"
-                                    class="text-decoration-none text-dark d-block">
-                                    <img src="{{ form.instance.video_id.youtube.thumb_file_path }}"
-                                        style="max-height: 110px; max-width: 100%; border-radius: 6px;"
-                                        onerror="this.onerror=null; this.src='https://img.youtube.com/vi/placeholder/hqdefault.jpg';">
-                                    <div class="small mt-1 text-break font-weight-bold">{{ form.instance.video_id.title }}</div>
-                                </a>
-                                {% else %}
-                                <i class="fas fa-video fa-2x text-muted"></i>
-                                <div class="small mt-1 text-break font-weight-bold">{{ form.instance.video_id.title }}</div>
-                                {% endif %}
-                            </div>
-                            {% else %}
-                            <div class="text-center text-muted">
-                                <i class="fas fa-video fa-2x mb-1 text-secondary" style="opacity: 0.5;"></i>
-                                <p class="mb-0 small">No video selected</p>
-                            </div>
-                            {% endif %}
-                        </div>
-                        <button type="button" class="btn btn-outline-primary w-100" onclick="openModal('video')">
-                            <i class="fas fa-video"></i> Select Video
-                        </button>
-                        <button type="button" class="btn btn-outline-danger btn-sm w-100 mt-1"
-                            onclick="clearSelection('video')"
-                            style="{% if not form.instance.video_id %}display:none;{% endif %}" id="clearVideoBtn">
-                            <i class="fas fa-times"></i> Remove
-                        </button>
+                    <div class="col-md-6">
+                        <label class="form-label" for="{{ form.upload_name.id_for_label }}">Upload Name <span class="upl-req">*</span></label>
+                        {{ form.upload_name }}
+                        {% if form.upload_name.errors %}<div class="upl-err">{{ form.upload_name.errors.0 }}</div>{% endif %}
                     </div>
-                    {% if form.video_id.errors %}
-                    <div class="text-danger small">{{ form.video_id.errors }}</div>
-                    {% endif %}
-                </div>
-
-                <!-- YouTube Section -->
-                <div class="col-md-4 mb-3">
-                    <label class="form-label">YouTube Video</label>
-                    <div class="media-selector-container">
-                        <div style="display:none;">{{ form.youtube }}</div>
-
-                        <div id="youtubePreview" class="media-preview-box p-2 border rounded text-center mb-2"
-                            style="min-height: 130px; display: flex; align-items: center; justify-content: center; background: #fafafa;">
-                            {% if form.instance.youtube %}
-                            <div class="w-100">
-                                <a href="{{ form.instance.youtube.file_path }}" target="_blank"
-                                    class="text-decoration-none text-dark d-block">
-                                    <img src="{{ form.instance.youtube.thumb_file_path }}"
-                                        style="max-height: 110px; max-width: 100%; border-radius: 6px;"
-                                        onerror="this.onerror=null; this.src='https://img.youtube.com/vi/placeholder/hqdefault.jpg';">
-                                    <div class="small mt-1 text-break font-weight-bold">
-                                        {{ form.instance.youtube.file_path|truncatechars:35 }}
-                                    </div>
-                                </a>
-                            </div>
-                            {% else %}
-                            <div class="text-center text-muted">
-                                <i class="fab fa-youtube fa-2x mb-1 text-danger" style="opacity: 0.5;"></i>
-                                <p class="mb-0 small">No YouTube video selected</p>
-                            </div>
-                            {% endif %}
-                        </div>
-                        <button type="button" class="btn btn-outline-danger w-100" onclick="openModal('youtube')">
-                            <i class="fab fa-youtube"></i> Select YouTube
-                        </button>
-                        <button type="button" class="btn btn-outline-danger btn-sm w-100 mt-1"
-                            onclick="clearSelection('youtube')"
-                            style="{% if not form.instance.youtube %}display:none;{% endif %}" id="clearYoutubeBtn">
-                            <i class="fas fa-times"></i> Remove
-                        </button>
+                    <div class="col-12">
+                        <label class="form-label" for="{{ form.description.id_for_label }}">Description</label>
+                        {{ form.description }}
+                        {% if form.description.errors %}<div class="upl-err">{{ form.description.errors.0 }}</div>{% endif %}
                     </div>
-                    {% if form.youtube.errors %}
-                    <div class="text-danger small">{{ form.youtube.errors }}</div>
-                    {% endif %}
-                </div>
-
-                <div class="col-md-12 mb-3">
-                    <div class="form-check">
-                        {{ form.status }}
-                        <label class="form-check-label">Active</label>
+                    <div class="col-md-4">
+                        <label class="form-label" for="{{ form.format.id_for_label }}">Format <span class="upl-req">*</span></label>
+                        {{ form.format }}
+                        <div class="form-text">Filled in automatically when you attach a file.</div>
+                        {% if form.format.errors %}<div class="upl-err">{{ form.format.errors.0 }}</div>{% endif %}
                     </div>
-                    {% if form.status.errors %}
-                    <div class="text-danger small">{{ form.status.errors }}</div>
-                    {% endif %}
+                    <div class="col-md-5">
+                        <label class="form-label" for="{{ form.subject.id_for_label }}">Subject <span class="upl-req">*</span></label>
+                        {{ form.subject }}
+                        {% if form.subject.errors %}<div class="upl-err">{{ form.subject.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Status</label>
+                        <label class="upl-switch">
+                            {{ form.status }}
+                            <span class="upl-switch-track"></span>
+                            <span class="upl-switch-txt">Active</span>
+                        </label>
+                        {% if form.status.errors %}<div class="upl-err">{{ form.status.errors.0 }}</div>{% endif %}
+                    </div>
                 </div>
             </div>
+        </div>
 
-            <button type="submit" class="btn btn-primary">
-                <i class="fas fa-save"></i> Save
-            </button>
-        </form>
-    </div>
-    </div>
+        <!-- Content: exactly one source -->
+        <div class="adm-card">
+            <div class="adm-card-h">
+                <h2><i class="fas fa-layer-group"></i> Content <span class="upl-req">*</span></h2>
+                <span class="hint">Choose one source: this is what students open or watch</span>
+            </div>
+            <div class="adm-card-b">
+                <div class="upl-src" role="tablist" aria-label="Content source">
+                    <button type="button" class="upl-src-btn" role="tab" data-src="aws"><span class="upl-pick-ic ic-aws"><i class="fab fa-aws"></i></span><span><b>AWS / file URL</b><small>Video, PDF, Word, audio…</small></span></button>
+                    <button type="button" class="upl-src-btn" role="tab" data-src="video"><span class="upl-pick-ic ic-video"><i class="fas fa-video"></i></span><span><b>Video library</b><small>A saved video entry</small></span></button>
+                    <button type="button" class="upl-src-btn" role="tab" data-src="youtube"><span class="upl-pick-ic ic-yt"><i class="fab fa-youtube"></i></span><span><b>YouTube video</b><small>From the YouTube library</small></span></button>
+                </div>
+                <div class="upl-src-note" id="srcNote" hidden><i class="fas fa-info-circle"></i> <span></span></div>
+
+                <div class="upl-src-pane" data-pane="aws" hidden>
+                <div class="upl-drop" id="awsDrop" tabindex="0" role="button" aria-label="Upload a file to AWS S3">
+                    <input type="file" id="awsFileInput" hidden>
+                    <div class="upl-drop-ic"><i class="fas fa-cloud-upload-alt"></i></div>
+                    <div class="upl-drop-t">Drag &amp; drop a file here, or <span class="upl-link">browse</span></div>
+                    <div class="upl-drop-s">Videos, PDFs, audio, documents &middot; up to 5 GB &middot; sent straight to AWS S3</div>
+                </div>
+
+                <div class="upl-prog" id="awsProg" hidden>
+                    <div class="upl-prog-top">
+                        <div class="upl-prog-name"><i class="fas fa-file"></i> <span id="awsProgName"></span></div>
+                        <button type="button" class="btn btn-sm btn-outline-danger" id="awsCancelBtn"><i class="fas fa-times"></i> Cancel</button>
+                    </div>
+                    <div class="upl-bar"><div class="upl-bar-fill" id="awsProgBar"></div></div>
+                    <div class="upl-prog-meta"><span id="awsProgPct">0%</span><span id="awsProgInfo">Preparing…</span></div>
+                </div>
+
+                <div class="upl-url-row">
+                    <label class="form-label" for="{{ form.aws_url.id_for_label }}">AWS / File URL</label>
+                    <div class="upl-url-group">
+                        {{ form.aws_url }}
+                        <a class="btn btn-outline-secondary" id="awsOpenBtn" target="_blank" rel="noopener" title="Open file" {% if not form.instance.aws_url %}hidden{% endif %} href="{{ form.instance.aws_url|default:'#' }}"><i class="fas fa-external-link-alt"></i></a>
+                        <button type="button" class="btn btn-outline-secondary" id="awsCopyBtn" title="Copy URL" {% if not form.instance.aws_url %}hidden{% endif %}><i class="far fa-copy"></i></button>
+                        <button type="button" class="btn btn-outline-danger" id="awsClearBtn" title="Clear URL" {% if not form.instance.aws_url %}hidden{% endif %}><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="form-text">Students open this link. It is filled in when an upload finishes.</div>
+                    {% if form.aws_url.errors %}<div class="upl-err">{{ form.aws_url.errors.0 }}</div>{% endif %}
+                </div>
+                </div>
+                <div class="upl-src-pane upl-src-narrow" data-pane="video" hidden>
+                    <!-- Video -->
+                    <div class="upl-pick">
+                        <div class="upl-pick-h"><span class="upl-pick-ic ic-video"><i class="fas fa-video"></i></span> Video</div>
+                        <div style="display:none;">{{ form.video_id }}</div>
+                        <div id="videoPreview" class="upl-prev">
+                            {% if form.instance.video_id %}
+                                {% with v=form.instance.video_id %}
+                                {% if v.media and v.media.file_path %}
+                                <video src="{{ v.media.file_path.url }}" controls preload="metadata"></video>
+                                {% elif v.youtube %}
+                                <a href="{{ v.youtube.file_path }}" target="_blank" rel="noopener"><img src="{{ v.youtube.thumb_file_path }}" alt=""></a>
+                                {% else %}
+                                <span class="upl-prev-ic"><i class="fas fa-video"></i></span>
+                                {% endif %}
+                                <div class="upl-prev-name">{{ v.title }}</div>
+                                {% endwith %}
+                            {% else %}
+                            <div class="upl-empty"><i class="fas fa-video"></i><span>No video selected</span></div>
+                            {% endif %}
+                        </div>
+                        <div class="upl-pick-actions">
+                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="openPicker('video')"><i class="fas fa-video"></i> Select</button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="clearSelection('video')" id="clearVideoBtn" {% if not form.instance.video_id %}hidden{% endif %}><i class="fas fa-times"></i> Remove</button>
+                        </div>
+                        {% if form.video_id.errors %}<div class="upl-err">{{ form.video_id.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+                <div class="upl-src-pane upl-src-narrow" data-pane="youtube" hidden>
+                    <!-- YouTube -->
+                    <div class="upl-pick">
+                        <div class="upl-pick-h"><span class="upl-pick-ic ic-yt"><i class="fab fa-youtube"></i></span> YouTube Video</div>
+                        <div style="display:none;">{{ form.youtube }}</div>
+                        <div id="youtubePreview" class="upl-prev">
+                            {% if form.instance.youtube %}
+                            <a href="{{ form.instance.youtube.file_path }}" target="_blank" rel="noopener"><img src="{{ form.instance.youtube.thumb_file_path }}" alt=""></a>
+                            <div class="upl-prev-name">{{ form.instance.youtube.file_path|truncatechars:40 }}</div>
+                            {% else %}
+                            <div class="upl-empty"><i class="fab fa-youtube"></i><span>No YouTube video selected</span></div>
+                            {% endif %}
+                        </div>
+                        <div class="upl-pick-actions">
+                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="openPicker('youtube')"><i class="fab fa-youtube"></i> Select</button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="clearSelection('youtube')" id="clearYoutubeBtn" {% if not form.instance.youtube %}hidden{% endif %}><i class="fas fa-times"></i> Remove</button>
+                        </div>
+                        {% if form.youtube.errors %}<div class="upl-err">{{ form.youtube.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Thumbnail -->
+        <div class="adm-card">
+            <div class="adm-card-h">
+                <h2><i class="fas fa-image"></i> Thumbnail</h2>
+                <span class="hint">Optional: an image from the Media Library, shown on the material card</span>
+            </div>
+            <div class="adm-card-b">
+                <div class="upl-src-narrow">
+                    <!-- Thumbnail (Media Library image) -->
+                    <div class="upl-pick">
+                        <div class="upl-pick-h"><span class="upl-pick-ic ic-media"><i class="fas fa-image"></i></span> Thumbnail image</div>
+                        <div style="display:none;">{{ form.media }}</div>
+                        <div id="mediaPreview" class="upl-prev">
+                            {% if form.instance.media %}
+                                {% with m=form.instance.media %}
+                                <a href="{{ m.file_path.url }}" target="_blank" rel="noopener"><img src="{{ m.file_path.url }}" alt="Thumbnail"></a>
+                                <div class="upl-prev-name">{{ m.file_name }}</div>
+                                {% endwith %}
+                            {% else %}
+                            <div class="upl-empty"><i class="fas fa-image"></i><span>No thumbnail selected</span></div>
+                            {% endif %}
+                        </div>
+                        <div class="upl-pick-actions">
+                            <button type="button" class="btn btn-outline-primary btn-sm" onclick="openPicker('media')"><i class="fas fa-image"></i> Choose image</button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="clearSelection('media')" id="clearMediaBtn" {% if not form.instance.media %}hidden{% endif %}><i class="fas fa-times"></i> Remove</button>
+                        </div>
+                        {% if form.media.errors %}<div class="upl-err">{{ form.media.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+            </div>
+            <div class="adm-card-f">
+                <span class="form-text" id="saveHint"></span>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'uploads_list' %}" class="btn btn-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-primary" id="saveBtn"><i class="fas fa-save"></i> Save Upload</button>
+                </div>
+            </div>
+        </div>
+    </form>
 </div>
 
-<!-- Unified Selector Modal -->
-<div id="selectorModal" class="modal">
-    <div class="modal-content modal-xl">
-        <div class="modal-header">
-            <h2 id="modalTitle"><i class="fas fa-images"></i> Select Item</h2>
-            <button class="close-modal" type="button" onclick="closeModal()">&times;</button>
+<!-- Library selector (own classes: Bootstrap's .modal styles would otherwise clash) -->
+<div id="pickerModal" class="upl-modal" aria-hidden="true">
+    <div class="upl-modal-panel" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+        <div class="upl-modal-h">
+            <h2 id="pickerTitle">Select Item</h2>
+            <button type="button" class="upl-x" onclick="closePicker()" aria-label="Close">&times;</button>
         </div>
-        <div class="modal-body" style="padding: 0;">
-            <div class="media-tabs">
-                <button type="button" class="media-tab active" onclick="switchTab('library')">Library</button>
-                <button type="button" class="media-tab" onclick="switchTab('create')">Create New</button>
-            </div>
+        <div class="upl-tabs">
+            <button type="button" class="upl-tab active" data-tab="library" onclick="switchTab('library')"><i class="fas fa-th"></i> Library</button>
+            <button type="button" class="upl-tab" data-tab="create" onclick="switchTab('create')"><i class="fas fa-plus"></i> Create New</button>
+        </div>
 
-            <!-- Library Tab -->
-            <div id="libraryTab" class="media-tab-content active">
-                <div class="library-controls p-3 border-bottom">
-                    <input type="text" id="searchInput" placeholder="Search..." class="form-control"
-                        style="width: 300px;">
-                </div>
-                <div id="itemsGrid" class="media-grid p-3">
-                    <div class="loading-spinner">Loading...</div>
-                </div>
-                <div class="pagination-controls p-3 border-top text-center">
-                    <button type="button" id="prevPageBtn" class="btn btn-sm btn-secondary" disabled>Previous</button>
-                    <span id="pageIndicator" class="mx-2">Page 1</span>
-                    <button type="button" id="nextPageBtn" class="btn btn-sm btn-secondary" disabled>Next</button>
+        <div class="upl-modal-b">
+            <div id="libraryTab" class="upl-tabpane active">
+                <div class="upl-search"><i class="fas fa-search"></i><input type="text" id="searchInput" class="form-control" placeholder="Search…"></div>
+                <div id="itemsGrid" class="upl-grid"></div>
+                <div class="upl-pager">
+                    <button type="button" id="prevPageBtn" class="btn btn-sm btn-outline-secondary" disabled><i class="fas fa-chevron-left"></i> Previous</button>
+                    <span id="pageIndicator">Page 1</span>
+                    <button type="button" id="nextPageBtn" class="btn btn-sm btn-outline-secondary" disabled>Next <i class="fas fa-chevron-right"></i></button>
                 </div>
             </div>
 
-            <!-- Create Tab -->
-            <div id="createTab" class="media-tab-content p-4">
-                <!-- Dynamic Create Form Content will be injected here or toggled -->
-
-                <!-- Media Upload Form -->
-                <div id="createMediaForm" class="create-form" style="display:none;">
-                    <div class="upload-area" id="uploadArea">
-                        <i class="fas fa-cloud-upload-alt fa-3x"></i>
-                        <h3>Drag & Drop files here</h3>
-                        <p>or</p>
-                        <input type="file" id="mediaUploadInput" hidden>
-                        <button type="button" class="btn btn-primary"
-                            onclick="document.getElementById('mediaUploadInput').click()">Browse Files</button>
+            <div id="createTab" class="upl-tabpane">
+                <div id="createMediaForm" class="create-form" hidden>
+                    <div class="upl-drop" id="mediaDrop" tabindex="0" role="button">
+                        <input type="file" id="mediaUploadInput" accept="image/*" hidden>
+                        <div class="upl-drop-ic"><i class="fas fa-cloud-upload-alt"></i></div>
+                        <div class="upl-drop-t">Drag &amp; drop a file, or <span class="upl-link">browse</span></div>
+                        <div class="upl-drop-s">Thumbnail image (JPG, PNG, WebP) &middot; saved to the media library on AWS S3</div>
                     </div>
                 </div>
 
-                <!-- Video Create Form -->
-                <div id="createVideoForm" class="create-form" style="display:none;">
+                <div id="createVideoForm" class="create-form" hidden>
                     <div class="mb-3">
-                        <label class="form-label">Video Title *</label>
+                        <label class="form-label" for="newVideoTitle">Video Title *</label>
                         <input type="text" class="form-control" id="newVideoTitle">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Description</label>
+                        <label class="form-label" for="newVideoDesc">Description</label>
                         <textarea class="form-control" id="newVideoDesc" rows="2"></textarea>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Source Type</label>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="videoSourceType" value="media" checked
-                                onchange="toggleVideoSource('media')">
-                            <label class="form-check-label">Upload File</label>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" name="videoSourceType" value="youtube"
-                                onchange="toggleVideoSource('youtube')">
-                            <label class="form-check-label">YouTube URL</label>
+                        <div class="d-flex gap-4">
+                            <label class="form-check"><input class="form-check-input" type="radio" name="videoSourceType" value="media" checked onchange="toggleVideoSource('media')"> <span class="form-check-label">Upload File</span></label>
+                            <label class="form-check"><input class="form-check-input" type="radio" name="videoSourceType" value="youtube" onchange="toggleVideoSource('youtube')"> <span class="form-check-label">YouTube URL</span></label>
                         </div>
                     </div>
-
                     <div id="videoSourceMedia" class="mb-3">
-                        <label class="form-label">Video File *</label>
+                        <label class="form-label" for="newVideoFile">Video File *</label>
                         <input type="file" class="form-control" id="newVideoFile" accept="video/*">
                     </div>
-
-                    <div id="videoSourceYoutube" class="mb-3" style="display:none;">
-                        <label class="form-label">YouTube URL *</label>
-                        <input type="text" class="form-control" id="newVideoYoutubeUrl"
-                            placeholder="https://www.youtube.com/watch?v=...">
+                    <div id="videoSourceYoutube" class="mb-3" hidden>
+                        <label class="form-label" for="newVideoYoutubeUrl">YouTube URL *</label>
+                        <input type="text" class="form-control" id="newVideoYoutubeUrl" placeholder="https://www.youtube.com/watch?v=...">
                     </div>
-
-                    <button type="button" class="btn btn-success" onclick="createVideo()">Create Video</button>
+                    <button type="button" class="btn btn-primary" onclick="createVideo()"><i class="fas fa-plus"></i> Create Video</button>
                 </div>
 
-                <!-- YouTube Create Form -->
-                <div id="createYoutubeForm" class="create-form" style="display:none;">
+                <div id="createYoutubeForm" class="create-form" hidden>
                     <div class="mb-3">
-                        <label class="form-label">YouTube URL *</label>
-                        <input type="text" class="form-control" id="newYoutubeUrl"
-                            placeholder="https://www.youtube.com/watch?v=...">
+                        <label class="form-label" for="newYoutubeUrl">YouTube URL *</label>
+                        <input type="text" class="form-control" id="newYoutubeUrl" placeholder="https://www.youtube.com/watch?v=...">
                     </div>
-                    <button type="button" class="btn btn-success" onclick="createYoutube()">Add YouTube Video</button>
+                    <button type="button" class="btn btn-primary" onclick="createYoutube()"><i class="fab fa-youtube"></i> Add YouTube Video</button>
                 </div>
 
-                <!-- Progress Bar -->
-                <div id="uploadProgress" style="display: none; margin-top: 20px;">
-                    <div class="progress-bar-container">
-                        <div class="progress-bar" id="uploadProgressBar" style="width: 0%"></div>
-                    </div>
-                    <p id="uploadStatusText">Uploading...</p>
+                <div class="upl-prog" id="modalProg" hidden>
+                    <div class="upl-prog-top"><div class="upl-prog-name"><i class="fas fa-file"></i> <span id="modalProgName">Uploading…</span></div></div>
+                    <div class="upl-bar"><div class="upl-bar-fill" id="modalProgBar"></div></div>
+                    <div class="upl-prog-meta"><span id="modalProgPct">0%</span><span id="modalProgInfo"></span></div>
                 </div>
-
             </div>
         </div>
-        <div class="modal-footer">
-            <div class="selected-media-info mr-auto" id="selectedInfo" style="display: none;">
-                Selected: <span id="selectedName" class="font-weight-bold"></span>
-            </div>
-            <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-            <button type="button" class="btn btn-primary" id="useBtn" onclick="useSelection()" disabled>Use
-                Selected</button>
+
+        <div class="upl-modal-f">
+            <div class="upl-selected" id="selectedInfo" hidden>Selected: <strong id="selectedName"></strong></div>
+            <button type="button" class="btn btn-secondary" onclick="closePicker()">Cancel</button>
+            <button type="button" class="btn btn-primary" id="useBtn" onclick="useSelection()" disabled>Use Selected</button>
         </div>
     </div>
 </div>
 
 <style>
-    /* Modal Styles */
-    .modal {
-        display: none;
-        position: fixed;
-        z-index: 1000;
-        left: 0;
-        top: 0;
-        width: 100%;
-        height: 100%;
-        background-color: rgba(0, 0, 0, 0.5);
-        overflow-y: auto;
-    }
+    .upl-page { --navy:#1B2845; --cyan:#00CED1; --teal:#0d9488; --line:#e2e8f0; --soft:#f8fafc; --muted:#64748b; }
+    .upl-req { color:#dc2626; }
+    .upl-err { color:#dc2626; font-size:12px; margin-top:4px; }
+    .upl-page .row.g-3 > [class*="col-"] { margin-bottom:0; }
 
-    .modal-content {
-        background-color: #fefefe;
-        margin: 50px auto;
-        padding: 0;
-        border-radius: 8px;
-        width: 90%;
-        max-width: 800px;
-        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    }
+    /* status switch */
+    .upl-switch { display:inline-flex; align-items:center; gap:10px; height:38px; cursor:pointer; margin:0; user-select:none; }
+    .upl-switch input { position:absolute; opacity:0; width:1px; height:1px; }
+    .upl-switch-track { width:42px; height:24px; border-radius:999px; background:#cbd5e1; position:relative; transition:background .15s; flex:none; }
+    .upl-switch-track::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(15,23,42,.25); transition:transform .15s; }
+    .upl-switch input:checked + .upl-switch-track { background:var(--teal); }
+    .upl-switch input:checked + .upl-switch-track::after { transform:translateX(18px); }
+    .upl-switch input:focus-visible + .upl-switch-track { box-shadow:0 0 0 3px rgba(13,148,136,.25); }
+    .upl-switch-txt { font-size:14px; font-weight:600; color:#334155; }
 
-    .modal-header {
-        padding: 15px 20px;
-        border-bottom: 1px solid #eee;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
+    /* drop zone */
+    .upl-drop { border:2px dashed #cbd5e1; border-radius:12px; background:var(--soft); padding:28px 20px; text-align:center; cursor:pointer; transition:border-color .15s, background .15s; outline:none; }
+    .upl-drop:hover, .upl-drop:focus-visible, .upl-drop.is-over { border-color:var(--cyan); background:#effcfc; }
+    .upl-drop.is-busy { pointer-events:none; opacity:.55; }
+    .upl-drop-ic { width:52px; height:52px; margin:0 auto 10px; border-radius:50%; background:#e0f7f7; color:var(--teal); display:flex; align-items:center; justify-content:center; font-size:22px; }
+    .upl-drop-t { font-size:15px; font-weight:600; color:var(--navy); }
+    .upl-drop-s { font-size:12.5px; color:var(--muted); margin-top:4px; }
+    .upl-link { color:var(--teal); text-decoration:underline; }
 
-    .close-modal {
-        background: none;
-        border: none;
-        font-size: 24px;
-        cursor: pointer;
-        color: #666;
-    }
+    /* progress */
+    .upl-prog { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:14px; background:#fff; }
+    .upl-prog-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+    .upl-prog-name { font-size:14px; font-weight:600; color:var(--navy); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .upl-prog-name i { color:var(--teal); margin-right:4px; }
+    .upl-bar { height:8px; border-radius:999px; background:#e2e8f0; overflow:hidden; }
+    .upl-bar-fill { height:100%; width:0; border-radius:999px; background:linear-gradient(90deg, var(--cyan), var(--teal)); transition:width .2s; }
+    .upl-bar-fill.is-error { background:#dc2626; }
+    .upl-bar-fill.is-done { background:#10b981; }
+    .upl-prog-meta { display:flex; justify-content:space-between; gap:12px; font-size:12.5px; color:var(--muted); margin-top:6px; font-variant-numeric:tabular-nums; }
 
-    .media-tabs {
-        display: flex;
-        border-bottom: 1px solid #ddd;
-        padding: 0 20px;
-    }
+    /* URL row */
+    .upl-url-row { margin-top:18px; }
+    .upl-url-group { display:flex; gap:8px; }
+    .upl-url-group .form-control { flex:1 1 auto; min-width:0; }
+    .upl-url-group .btn { flex:none; width:38px; padding:0; }
 
-    .media-tab {
-        padding: 15px 20px;
-        background: none;
-        border: none;
-        border-bottom: 2px solid transparent;
-        cursor: pointer;
-        font-weight: 500;
-        color: #666;
-    }
+    /* pickers */
+    .upl-pickers { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:16px; }
+    .upl-pick { border:1px solid var(--line); border-radius:12px; padding:14px; background:#fff; display:flex; flex-direction:column; gap:10px; }
+    .upl-pick-h { display:flex; align-items:center; gap:10px; font-size:14px; font-weight:700; color:var(--navy); }
+    .upl-pick-ic { width:30px; height:30px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; font-size:13px; }
+    .ic-media { background:#e0f7f7; color:var(--teal); }
+    .ic-video { background:#e8ecf6; color:var(--navy); }
+    .ic-yt { background:#fee2e2; color:#dc2626; }
+    .ic-aws { background:#fff4e5; color:#b45309; }
 
-    .media-tab.active {
-        color: var(--primary-color, #007bff);
-        border-bottom-color: var(--primary-color, #007bff);
-    }
+    /* content source switch */
+    .upl-src { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-bottom:18px; }
+    .upl-src-btn { display:flex; align-items:center; gap:12px; text-align:left; border:1.5px solid var(--line); border-radius:12px; background:#fff; padding:12px 14px; cursor:pointer; transition:border-color .15s, box-shadow .15s, background .15s; position:relative; }
+    .upl-src-btn:hover { border-color:#94a3b8; }
+    .upl-src-btn b { display:block; font-size:14px; color:var(--navy); }
+    .upl-src-btn small { display:block; font-size:12px; color:var(--muted); margin-top:1px; }
+    .upl-src-btn.active { border-color:var(--teal); background:#f0fdfa; box-shadow:0 0 0 3px rgba(13,148,136,.15); }
+    .upl-src-btn.active::after { content:"\f00c"; font-family:"Font Awesome 6 Free"; font-weight:900; position:absolute; top:8px; right:8px; width:20px; height:20px; border-radius:50%; background:var(--teal); color:#fff; font-size:10px; display:flex; align-items:center; justify-content:center; }
+    .upl-src-btn:focus-visible { outline:none; box-shadow:0 0 0 3px rgba(13,148,136,.35); }
+    .upl-src-btn .upl-pick-ic { flex:none; width:36px; height:36px; font-size:15px; }
+    .upl-src-note { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:10px; padding:10px 14px; font-size:13px; margin-bottom:16px; }
+    .upl-src-narrow { max-width:420px; }
+    @media (max-width: 768px) { .upl-src { grid-template-columns:1fr; } }
+    .upl-prev { height:150px; border-radius:10px; background:var(--soft); border:1px solid #f1f5f9; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:8px; overflow:hidden; text-align:center; }
+    .upl-prev img, .upl-prev video { max-width:100%; max-height:110px; border-radius:6px; object-fit:contain; display:block; background:#0f172a; }
+    .upl-prev img { background:transparent; }
+    .upl-prev a { display:block; color:inherit; text-decoration:none; }
+    .upl-prev-ic { font-size:40px; color:#94a3b8; line-height:1; }
+    .upl-prev-name { font-size:12px; font-weight:600; color:#334155; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .upl-empty { display:flex; flex-direction:column; align-items:center; gap:6px; color:#94a3b8; font-size:12.5px; }
+    .upl-empty i { font-size:24px; opacity:.7; }
+    .upl-pick-actions { display:flex; gap:8px; }
+    .upl-pick-actions .btn { flex:1; }
 
-    .media-tab-content {
-        display: none;
-    }
-
-    .media-tab-content.active {
-        display: block;
-    }
-
-    .media-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-        gap: 15px;
-        max-height: 450px;
-        overflow-y: auto;
-    }
-
-    .media-item {
-        border: 2px solid #e9ecef;
-        border-radius: 8px;
-        cursor: pointer;
-        overflow: hidden;
-        transition: all 0.2s ease-in-out;
-        position: relative;
-        background: #fff;
-    }
-
-    .media-item:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-        border-color: #007bff;
-    }
-
-    .media-item.selected {
-        border-color: #007bff;
-        box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.3);
-    }
-
-    .media-thumb-box {
-        width: 100%;
-        height: 110px;
-        background: #f8f9fa;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        position: relative;
-        overflow: hidden;
-    }
-
-    .media-thumb-box img, .media-thumb-box video {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-
-    .blank-thumb-fallback {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: #f1f3f5;
-    }
-
-    .blank-thumb-fallback.dark-fallback {
-        background: #1a1e21;
-    }
-
-    .video-thumb-box .play-badge {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        width: 38px;
-        height: 38px;
-        background: rgba(0, 0, 0, 0.65);
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: #fff;
-        font-size: 14px;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-        pointer-events: none;
-    }
-
-    .video-thumb-box .play-badge.youtube-badge {
-        background: rgba(220, 53, 69, 0.9);
-    }
-
-    .media-name {
-        padding: 8px 10px;
-        font-size: 0.8rem;
-        font-weight: 500;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        background: #fff;
-        text-align: center;
-        color: #333;
-        border-top: 1px solid #f0f0f0;
-    }
-
-    .upload-area {
-        border: 2px dashed #ddd;
-        border-radius: 8px;
-        padding: 40px;
-        text-align: center;
-        cursor: pointer;
-        transition: border-color 0.2s;
-    }
-
-    .upload-area:hover {
-        border-color: var(--primary-color, #007bff);
-        background: #f8faff;
-    }
-
-    .progress-bar-container {
-        width: 100%;
-        height: 10px;
-        background-color: #f0f0f0;
-        border-radius: 5px;
-        overflow: hidden;
-    }
-
-    .progress-bar {
-        height: 100%;
-        background-color: var(--primary-color, #007bff);
-        width: 0%;
-        transition: width 0.3s;
-    }
+    /* modal */
+    .upl-modal { position:fixed; inset:0; z-index:1060; display:none; align-items:flex-start; justify-content:center; padding:48px 16px; background:rgba(15,23,42,.55); overflow-y:auto; }
+    .upl-modal.open { display:flex; }
+    body.upl-modal-open { overflow:hidden; }
+    .upl-modal-panel { width:100%; max-width:980px; background:#fff; border-radius:14px; border:1px solid #e2e8f0; box-shadow:0 20px 60px rgba(15,23,42,.25); display:flex; flex-direction:column; color:#0f172a; }
+    .upl-modal-h { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; border-bottom:1px solid #e2e8f0; }
+    .upl-modal-h h2 { font-size:16px; font-weight:700; color:#1B2845; margin:0; }
+    .upl-x { border:0; background:none; font-size:26px; line-height:1; color:#64748b; cursor:pointer; padding:0 4px; }
+    .upl-x:hover { color:#0f172a; }
+    .upl-tabs { display:flex; gap:4px; padding:0 20px; border-bottom:1px solid #e2e8f0; }
+    .upl-tab { border:0; background:none; padding:12px 14px; font-size:14px; font-weight:600; color:#64748b; border-bottom:2px solid transparent; margin-bottom:-1px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; }
+    .upl-tab.active { color:#0d9488; border-bottom-color:#0d9488; }
+    .upl-modal-b { padding:18px 20px; }
+    .upl-tabpane { display:none; }
+    .upl-tabpane.active { display:block; }
+    .upl-search { position:relative; max-width:320px; margin-bottom:14px; }
+    .upl-search i { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#94a3b8; font-size:13px; }
+    .upl-search .form-control { padding-left:34px !important; }
+    .upl-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; max-height:430px; overflow-y:auto; padding:2px; min-height:120px; }
+    .upl-grid .upl-msg { grid-column:1 / -1; text-align:center; color:#64748b; padding:36px 0; font-size:14px; }
+    .upl-item { border:1px solid #e2e8f0; border-radius:10px; overflow:hidden; cursor:pointer; background:#fff; transition:border-color .15s, box-shadow .15s; position:relative; }
+    .upl-item:hover { border-color:#94a3b8; }
+    .upl-item.selected { border-color:#0d9488; box-shadow:0 0 0 3px rgba(13,148,136,.25); }
+    .upl-item.selected::after { content:"\f00c"; font-family:"Font Awesome 6 Free"; font-weight:900; position:absolute; top:6px; right:6px; width:22px; height:22px; border-radius:50%; background:#0d9488; color:#fff; font-size:11px; display:flex; align-items:center; justify-content:center; }
+    .upl-thumb { height:100px; background:#f1f5f9; display:flex; align-items:center; justify-content:center; position:relative; overflow:hidden; }
+    .upl-thumb img, .upl-thumb video { width:100%; height:100%; object-fit:cover; pointer-events:none; }
+    .upl-thumb.dark { background:#1e293b; }
+    .upl-thumb > i { font-size:30px; color:#94a3b8; }
+    .upl-play { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:34px; height:34px; border-radius:50%; background:rgba(15,23,42,.7); color:#fff; display:flex; align-items:center; justify-content:center; font-size:12px; }
+    .upl-play.yt { background:rgba(220,38,38,.9); }
+    .upl-item-name { padding:7px 10px; font-size:12px; font-weight:600; color:#334155; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-top:1px solid #f1f5f9; }
+    .upl-pager { display:flex; align-items:center; justify-content:center; gap:12px; padding-top:14px; margin-top:14px; border-top:1px solid #e2e8f0; font-size:13px; color:#64748b; }
+    .upl-modal-f { display:flex; align-items:center; justify-content:flex-end; gap:8px; padding:14px 20px; border-top:1px solid #e2e8f0; background:#fcfdfe; border-radius:0 0 14px 14px; }
+    .upl-selected { margin-right:auto; font-size:13px; color:#334155; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .upl-modal .btn { height:38px; padding:0 16px; border-radius:8px; font-size:14px; font-weight:600; display:inline-flex; align-items:center; gap:8px; }
+    .upl-modal .btn-sm { height:32px; padding:0 12px; font-size:13px; }
+    .upl-modal .form-control { border:1px solid #cbd5e1; border-radius:8px; font-size:14px; }
+    .upl-modal input.form-control:not([type=file]) { height:38px; }
+    .upl-modal .form-label { font-size:12px; font-weight:600; color:#334155; margin-bottom:6px; display:block; }
+    @media (max-width: 576px) { .upl-modal { padding:16px 8px; } .upl-url-group { flex-wrap:wrap; } }
 </style>
 
 <script>
-    let currentMode = ''; // media, video, youtube
-    let currentPage = 1;
-    let selectedItem = null;
-
-    // Config for endpoints
-    const config = {
-        media: {
-            listUrl: '/menu/admin/media/json/',
-            createUrl: '/menu/admin/media/upload/json/',
-            title: 'Media Library',
-            inputId: 'id_media',
-            previewId: 'mediaPreview',
-            clearBtnId: 'clearMediaBtn',
-            formatPrefix: ''
-        },
-        video: {
-            listUrl: '/menu/admin/videos/json/',
-            createUrl: '/menu/admin/videos/create/json/',
-            title: 'Video Library',
-            inputId: 'id_video_id',
-            previewId: 'videoPreview',
-            clearBtnId: 'clearVideoBtn',
-            formatPrefix: 'video'
-        },
-        youtube: {
-            listUrl: '/menu/admin/youtube/json/',
-            createUrl: '/menu/admin/youtube/create/json/',
-            title: 'YouTube Library',
-            inputId: 'id_youtube',
-            previewId: 'youtubePreview',
-            clearBtnId: 'clearYoutubeBtn',
-            formatPrefix: 'youtube'
-        }
+(function () {
+    const CSRF = document.querySelector('#uploadForm [name=csrfmiddlewaretoken]').value;
+    const URLS = {
+        presign: "{% url 'upload_presign' %}",
+        server: "{% url 'upload_file_server' %}",
+        mediaRegister: "{% url 'media_register_s3' %}"
     };
+    const MAX_BYTES = 5 * 1024 * 1024 * 1024;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const $ = id => document.getElementById(id);
+    const fmtBytes = b => { const u = ['B','KB','MB','GB']; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return b.toFixed(i ? 1 : 0) + ' ' + u[i]; };
+    const fmtTime = s => !isFinite(s) ? '' : s < 60 ? Math.ceil(s) + 's left' : Math.floor(s / 60) + 'm ' + Math.ceil(s % 60) + 's left';
+    const extOf = name => { const seg = String(name || '').split('?')[0].split('/').pop(); const m = seg.match(/\.([a-z0-9]{1,5})$/i); return m ? m[1].toLowerCase() : ''; };
+    const IMG = /\.(jpe?g|png|gif|webp)(\?|$)/i, VID = /\.(mp4|webm|mov|avi|mkv|m4v)(\?|$)/i, PDF = /\.pdf(\?|$)/i;
 
-    function openModal(mode) {
-        currentMode = mode;
-        document.getElementById('selectorModal').style.display = 'block';
-        document.getElementById('modalTitle').textContent = config[mode].title;
-        switchTab('library'); // Reset to library tab
-
-        // Setup Create Forms Visibility
-        document.querySelectorAll('.create-form').forEach(el => el.style.display = 'none');
-        if (mode === 'media') document.getElementById('createMediaForm').style.display = 'block';
-        if (mode === 'video') document.getElementById('createVideoForm').style.display = 'block';
-        if (mode === 'youtube') document.getElementById('createYoutubeForm').style.display = 'block';
-
-        loadItems(1);
+    // ---------- direct-to-S3 upload with server fallback ----------
+    function xhrSend(method, url, body, headers, onProgress, track) {
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            track && track(xhr);
+            xhr.open(method, url, true);
+            Object.entries(headers || {}).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+            xhr.upload.onprogress = e => e.lengthComputable && onProgress && onProgress(e.loaded, e.total);
+            xhr.onload = () => resolve(xhr);
+            xhr.onerror = () => resolve(xhr);           // status 0: network / CORS
+            xhr.onabort = () => reject(new Error('cancelled'));
+            xhr.send(body);
+        });
     }
-
-    function closeModal() {
-        document.getElementById('selectorModal').style.display = 'none';
-        selectedItem = null;
-        updateSelectedInfo();
+    async function postJSON(url, payload) {
+        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF }, body: JSON.stringify(payload), credentials: 'same-origin' });
+        if (r.redirected || !r.ok && r.status !== 400) throw new Error('Request failed (' + r.status + ')');
+        return r.json();
     }
+    function parse(xhr) { try { return JSON.parse(xhr.responseText); } catch (e) { return null; } }
 
-    function switchTab(tab) {
-        document.querySelectorAll('.media-tab').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.media-tab-content').forEach(c => c.classList.remove('active'));
+    async function uploadFile(file, purpose, onProgress, track) {
+        if (file.size > MAX_BYTES) throw new Error('File is larger than the 5 GB limit.');
+        const sign = await postJSON(URLS.presign, { filename: file.name, size: file.size, content_type: file.type || 'application/octet-stream', purpose });
+        if (!sign.success) throw new Error(sign.message || 'Could not start the upload.');
 
-        // Find the button that triggered this (if click) or find by text? 
-        // Simplification: based on index or logic.
-        const tabs = document.querySelectorAll('.media-tab');
-        if (tab === 'library') { tabs[0].classList.add('active'); document.getElementById('libraryTab').classList.add('active'); }
-        else { tabs[1].classList.add('active'); document.getElementById('createTab').classList.add('active'); }
-    }
-
-    async function loadItems(page) {
-        currentPage = page;
-        const search = document.getElementById('searchInput').value;
-        const grid = document.getElementById('itemsGrid');
-        grid.innerHTML = '<div class="loading-spinner">Loading...</div>';
-
-        const url = `${config[currentMode].listUrl}?page=${page}&search=${search}`;
-        try {
-            const res = await fetch(url);
-            const data = await res.json();
-            if (data.success) {
-                renderGrid(data.data);
-                updatePagination(data.has_next, data.next_page);
-            } else {
-                grid.innerHTML = '<p class="text-center">Error loading items.</p>';
+        if (sign.mode === 's3') {
+            onProgress(0, file.size, 'Uploading to AWS S3…');
+            const xhr = await xhrSend('PUT', sign.upload_url, file, { 'Content-Type': sign.content_type }, (l, t) => onProgress(l, t, 'Uploading to AWS S3…'), track);
+            if (xhr.status >= 200 && xhr.status < 300) {
+                if (purpose !== 'media') return { file_url: sign.file_url, key: sign.key };
+                const reg = await postJSON(URLS.mediaRegister, { key: sign.key, name: file.name, size: file.size });
+                if (!reg.success) throw new Error(reg.message || 'Upload finished but could not be saved to the library.');
+                return { file_url: sign.file_url, key: sign.key, media: reg.media };
             }
-        } catch (e) {
-            console.error(e);
-            grid.innerHTML = '<p class="text-center">Error loading items.</p>';
+            console.warn('Direct S3 upload failed (status ' + xhr.status + '); retrying through the server.');
         }
+
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('purpose', purpose);
+        onProgress(0, file.size, 'Uploading via server…');
+        const xhr = await xhrSend('POST', URLS.server, fd, { 'X-CSRFToken': CSRF }, (l, t) => onProgress(l, t, 'Uploading via server…'), track);
+        const res = parse(xhr);
+        if (xhr.status === 413) throw new Error('The server rejected the file as too large.');
+        if (!res || !res.success) throw new Error((res && res.message) || 'Upload failed (status ' + xhr.status + ').');
+        return res;
     }
 
-    function renderGrid(items) {
-        const grid = document.getElementById('itemsGrid');
-        grid.innerHTML = '';
-        if (!items || items.length === 0) {
-            grid.innerHTML = '<p class="text-center w-100 text-muted p-4">No items found.</p>';
+    function progressUI(prefix) {
+        let start = 0;
+        return {
+            show(name) { start = Date.now(); $(prefix + 'Prog').hidden = false; $(prefix + 'ProgName').textContent = name; this.bar(0, ''); $(prefix + 'ProgBar').className = 'upl-bar-fill'; },
+            bar(pct, info) { $(prefix + 'ProgBar').style.width = pct + '%'; $(prefix + 'ProgPct').textContent = Math.floor(pct) + '%'; $(prefix + 'ProgInfo').textContent = info; },
+            update(loaded, total, label) {
+                const secs = (Date.now() - start) / 1000, rate = secs > 0.5 ? loaded / secs : 0;
+                const info = [label, fmtBytes(loaded) + ' / ' + fmtBytes(total), rate ? fmtBytes(rate) + '/s' : '', rate ? fmtTime((total - loaded) / rate) : ''].filter(Boolean).join(' · ');
+                this.bar(total ? loaded / total * 100 : 0, info);
+            },
+            done(msg) { $(prefix + 'ProgBar').classList.add('is-done'); this.bar(100, msg); },
+            fail(msg) { $(prefix + 'ProgBar').classList.add('is-error'); $(prefix + 'ProgInfo').textContent = msg; },
+            hide() { $(prefix + 'Prog').hidden = true; }
+        };
+    }
+
+    function bindDrop(zone, input, onFile) {
+        zone.addEventListener('click', () => input.click());
+        zone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+        input.addEventListener('change', () => { if (input.files.length) onFile(input.files[0]); input.value = ''; });
+        ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.add('is-over'); }));
+        ['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.remove('is-over'); }));
+        zone.addEventListener('drop', e => { if (e.dataTransfer.files.length) onFile(e.dataTransfer.files[0]); });
+    }
+
+    // ---------- AWS S3 section ----------
+    const awsInput = $('id_aws_url'), formatInput = $('id_format');
+    let awsXhr = null, busy = false;
+    const awsUI = progressUI('aws');
+
+    function syncUrlButtons() {
+        const v = awsInput.value.trim();
+        ['awsOpenBtn', 'awsCopyBtn', 'awsClearBtn'].forEach(id => $(id).hidden = !v);
+        if (/^https?:\/\//i.test(v)) $('awsOpenBtn').href = v; else $('awsOpenBtn').hidden = true;
+    }
+    function setBusy(on) {
+        busy = on;
+        $('awsDrop').classList.toggle('is-busy', on);
+        $('saveBtn').disabled = on;
+        $('saveHint').textContent = on ? 'Wait for the upload to finish before saving.' : '';
+    }
+    awsInput.addEventListener('input', syncUrlButtons);
+    awsInput.addEventListener('change', () => { const e = extOf(awsInput.value); if (e && !formatInput.value) formatInput.value = e; });
+    $('awsClearBtn').addEventListener('click', () => { awsInput.value = ''; syncUrlButtons(); });
+    $('awsCopyBtn').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(awsInput.value); } catch (e) { awsInput.select(); document.execCommand('copy'); }
+        const i = $('awsCopyBtn').querySelector('i'); i.className = 'fas fa-check'; setTimeout(() => i.className = 'far fa-copy', 1200);
+    });
+    $('awsCancelBtn').addEventListener('click', () => awsXhr && awsXhr.abort());
+
+    bindDrop($('awsDrop'), $('awsFileInput'), async file => {
+        if (busy) return;
+        setBusy(true);
+        awsUI.show(file.name + ' (' + fmtBytes(file.size) + ')');
+        $('awsCancelBtn').hidden = false;
+        try {
+            const res = await uploadFile(file, 'material', (l, t, label) => awsUI.update(l, t, label), x => awsXhr = x);
+            awsInput.value = res.file_url;
+            const e = extOf(file.name); if (e) formatInput.value = e;
+            syncUrlButtons();
+            awsUI.done('Uploaded · ' + fmtBytes(file.size) + ' · remember to Save');
+        } catch (err) {
+            awsUI.fail(err.message === 'cancelled' ? 'Upload cancelled.' : err.message);
+        } finally {
+            awsXhr = null; setBusy(false); $('awsCancelBtn').hidden = true;
+        }
+    });
+    window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+    $('uploadForm').addEventListener('submit', e => { if (busy) e.preventDefault(); });
+    syncUrlButtons();
+    if (!formatInput.value.trim() && awsInput.value.trim()) { const e = extOf(awsInput.value.trim()); if (e) formatInput.value = e; }
+
+    // ---------- content source: exactly one of AWS URL / Video / YouTube ----------
+    const SRC = {
+        aws:     { label: 'AWS / file URL', has: () => !!awsInput.value.trim(), clear: () => { awsInput.value = ''; syncUrlButtons(); } },
+        video:   { label: 'Video',          has: () => !!$('id_video_id').value, clear: () => clearSelection('video') },
+        youtube: { label: 'YouTube video',  has: () => !!$('id_youtube').value,  clear: () => clearSelection('youtube') }
+    };
+    let source = ['youtube', 'video', 'aws'].find(k => SRC[k].has()) || 'aws';
+    function setSource(s) {
+        source = s;
+        document.querySelectorAll('.upl-src-btn').forEach(b => {
+            const on = b.dataset.src === s;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', on);
+        });
+        document.querySelectorAll('.upl-src-pane').forEach(p => p.hidden = p.dataset.pane !== s);
+        updateSourceNote();
+    }
+    window.updateSourceNote = function () {
+        const others = Object.keys(SRC).filter(k => k !== source && SRC[k].has()).map(k => SRC[k].label);
+        $('srcNote').hidden = !others.length;
+        if (others.length) $('srcNote').querySelector('span').textContent =
+            'Only one source is kept. Saving will remove the ' + others.join(' and ') + ' set on the other tab' + (others.length > 1 ? 's' : '') + '.';
+    };
+    document.querySelectorAll('.upl-src-btn').forEach(b => b.addEventListener('click', () => setSource(b.dataset.src)));
+    awsInput.addEventListener('input', updateSourceNote);
+    $('uploadForm').addEventListener('submit', e => {
+        if (busy) return;
+        if (!SRC[source].has()) {
+            e.preventDefault();
+            $('srcNote').hidden = false;
+            $('srcNote').querySelector('span').textContent = 'Add the ' + SRC[source].label + ' for this upload before saving.';
+            $('srcNote').scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
         }
+        Object.keys(SRC).forEach(k => { if (k !== source && SRC[k].has()) SRC[k].clear(); });
+        if (source === 'youtube') formatInput.value = 'url';
+        else if (source === 'aws' && !formatInput.value.trim()) formatInput.value = extOf(awsInput.value) || 'url';
+        else if (!formatInput.value.trim()) formatInput.value = 'video';
+    });
+    setSource(source);
 
+    // ---------- library picker ----------
+    const config = {
+        media:   { listUrl: '/menu/admin/media/json/?kind=image',   createUrl: '/menu/admin/media/upload/json/',   title: 'Choose thumbnail image', inputId: 'id_media',    previewId: 'mediaPreview',   clearBtnId: 'clearMediaBtn',   form: 'createMediaForm' },
+        video:   { listUrl: '/menu/admin/videos/json/',  createUrl: '/menu/admin/videos/create/json/', title: 'Video Library',   inputId: 'id_video_id', previewId: 'videoPreview',   clearBtnId: 'clearVideoBtn',   form: 'createVideoForm' },
+        youtube: { listUrl: '/menu/admin/youtube/json/', createUrl: '/menu/admin/youtube/create/json/', title: 'YouTube Library', inputId: 'id_youtube',  previewId: 'youtubePreview', clearBtnId: 'clearYoutubeBtn', form: 'createYoutubeForm' }
+    };
+    const EMPTY = { media: ['fas fa-image', 'No thumbnail selected'], video: ['fas fa-video', 'No video selected'], youtube: ['fab fa-youtube', 'No YouTube video selected'] };
+    let mode = '', page = 1, selected = null, searchTimer = null, loadSeq = 0;
+    const modalUI = progressUI('modal');
+
+    function kind(item) {
+        const u = item.url || '', n = item.name || '';
+        if (item.type === 'youtube' || /youtube\.com|youtu\.be/i.test(u)) return 'youtube';
+        if (item.type === 'video' || VID.test(n) || VID.test(u)) return 'video';
+        if (item.type === 'image' || IMG.test(n) || IMG.test(u)) return 'image';
+        if (PDF.test(n) || PDF.test(u)) return 'pdf';
+        return 'file';
+    }
+
+    window.openPicker = function (m) {
+        mode = m; selected = null; updateSelectedInfo();
+        $('pickerTitle').textContent = config[m].title;
+        document.querySelectorAll('.create-form').forEach(el => el.hidden = true);
+        $(config[m].form).hidden = false;
+        modalUI.hide();
+        $('searchInput').value = '';
+        switchTab('library');
+        $('pickerModal').classList.add('open');
+        document.body.classList.add('upl-modal-open');
+        loadItems(1);
+        setTimeout(() => $('searchInput').focus(), 50);
+    };
+    window.closePicker = function () {
+        $('pickerModal').classList.remove('open');
+        document.body.classList.remove('upl-modal-open');
+        selected = null; updateSelectedInfo();
+    };
+    window.switchTab = function (tab) {
+        document.querySelectorAll('.upl-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+        $('libraryTab').classList.toggle('active', tab === 'library');
+        $('createTab').classList.toggle('active', tab === 'create');
+    };
+    $('pickerModal').addEventListener('click', e => { if (e.target.id === 'pickerModal') closePicker(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('pickerModal').classList.contains('open')) closePicker(); });
+
+    async function loadItems(p) {
+        page = p;
+        const seq = ++loadSeq, grid = $('itemsGrid');
+        grid.innerHTML = '<div class="upl-msg"><i class="fas fa-spinner fa-spin"></i> Loading…</div>';
+        try {
+            const lu = config[mode].listUrl;
+            const res = await fetch(`${lu}${lu.includes('?') ? '&' : '?'}page=${p}&search=${encodeURIComponent($('searchInput').value)}`, { credentials: 'same-origin' });
+            const data = await res.json();
+            if (seq !== loadSeq) return;
+            if (!data.success) throw new Error();
+            renderGrid(data.data || []);
+            $('pageIndicator').textContent = 'Page ' + page;
+            $('prevPageBtn').disabled = page === 1;
+            $('nextPageBtn').disabled = !data.has_next;
+            $('prevPageBtn').onclick = () => loadItems(page - 1);
+            $('nextPageBtn').onclick = () => loadItems(data.next_page);
+        } catch (e) {
+            if (seq === loadSeq) grid.innerHTML = '<div class="upl-msg">Could not load items.</div>';
+        }
+    }
+    $('searchInput').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadItems(1), 250); });
+
+    function thumbHTML(item) {
+        const k = kind(item), u = esc(item.url || ''), t = esc(item.thumb || '');
+        if (k === 'image' && (t || u)) return `<div class="upl-thumb"><img src="${t || u}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'fas fa-image'}))"></div>`;
+        if (k === 'youtube') return `<div class="upl-thumb dark">${t ? `<img src="${t}" alt="" loading="lazy" onerror="this.remove()">` : ''}<span class="upl-play yt"><i class="fab fa-youtube"></i></span></div>`;
+        if (k === 'video') {
+            const inner = t && IMG.test(t) ? `<img src="${t}" alt="" loading="lazy">` : (u && u !== '#' ? `<video src="${u}#t=0.5" preload="metadata" muted></video>` : '');
+            return `<div class="upl-thumb dark">${inner}<span class="upl-play"><i class="fas fa-play"></i></span></div>`;
+        }
+        if (k === 'pdf') return '<div class="upl-thumb"><i class="fas fa-file-pdf" style="color:#dc2626"></i></div>';
+        return '<div class="upl-thumb"><i class="fas fa-file"></i></div>';
+    }
+    function renderGrid(items) {
+        const grid = $('itemsGrid');
+        grid.innerHTML = '';
+        if (!items.length) { grid.innerHTML = '<div class="upl-msg">No items found.</div>'; return; }
         items.forEach(item => {
             const el = document.createElement('div');
-            const isSelected = selectedItem && selectedItem.id === item.id;
-            el.className = `media-item ${isSelected ? 'selected' : ''}`;
-            
-            const titleOrName = item.title || item.name || 'Untitled';
-            const itemUrl = item.url || '';
-            const thumbUrl = item.thumb || '';
-            
-            // Detect type
-            let isVideo = item.type === 'video' || (item.name && /\.(mp4|webm|mov|avi|mkv)$/i.test(item.name)) || (itemUrl && /\.(mp4|webm|mov|avi|mkv)$/i.test(itemUrl));
-            let isImage = item.type === 'image' || (item.name && /\.(jpg|jpeg|png|gif|webp)$/i.test(item.name)) || (itemUrl && /\.(jpg|jpeg|png|gif|webp)$/i.test(itemUrl));
-            let isYoutube = item.type === 'youtube' || /youtube\.com|youtu\.be/i.test(itemUrl);
-            let isPdf = (item.name && /\.(pdf)$/i.test(item.name)) || (itemUrl && /\.(pdf)$/i.test(itemUrl));
-
-            let thumbContent = '';
-
-            if (isImage) {
-                if (thumbUrl || itemUrl) {
-                    thumbContent = `
-                        <div class="media-thumb-box">
-                            <img src="${thumbUrl || itemUrl}" alt="${titleOrName}" onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'blank-thumb-fallback\\'><i class=\\'fas fa-image fa-2x text-muted\\'></i></div>';">
-                        </div>`;
-                } else {
-                    thumbContent = `
-                        <div class="media-thumb-box">
-                            <div class="blank-thumb-fallback"><i class="fas fa-image fa-2x text-muted"></i></div>
-                        </div>`;
-                }
-            } else if (isVideo) {
-                if (thumbUrl && /\.(jpg|jpeg|png|gif|webp)$/i.test(thumbUrl)) {
-                    thumbContent = `
-                        <div class="media-thumb-box video-thumb-box">
-                            <img src="${thumbUrl}" alt="${titleOrName}" onerror="this.onerror=null; this.parentElement.innerHTML='<video src=\\'${itemUrl}#t=0.5\\' preload=\\'metadata\\' muted style=\\'width:100%;height:100%;object-fit:cover;\\'></video>';">
-                            <div class="play-badge"><i class="fas fa-play"></i></div>
-                        </div>`;
-                } else if (itemUrl && itemUrl !== '#') {
-                    thumbContent = `
-                        <div class="media-thumb-box video-thumb-box">
-                            <video src="${itemUrl}#t=0.5" preload="metadata" muted style="width:100%; height:100%; object-fit:cover; pointer-events:none;"></video>
-                            <div class="play-badge"><i class="fas fa-play"></i></div>
-                        </div>`;
-                } else {
-                    thumbContent = `
-                        <div class="media-thumb-box video-thumb-box">
-                            <div class="blank-thumb-fallback dark-fallback"><i class="fas fa-video fa-2x text-light"></i></div>
-                            <div class="play-badge"><i class="fas fa-play"></i></div>
-                        </div>`;
-                }
-            } else if (isYoutube) {
-                thumbContent = `
-                    <div class="media-thumb-box video-thumb-box">
-                        <img src="${thumbUrl || 'https://img.youtube.com/vi/placeholder/hqdefault.jpg'}" alt="${titleOrName}" onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'blank-thumb-fallback dark-fallback\\'><i class=\\'fab fa-youtube fa-2x text-danger\\'></i></div>';">
-                        <div class="play-badge youtube-badge"><i class="fab fa-youtube"></i></div>
-                    </div>`;
-            } else if (isPdf) {
-                thumbContent = `
-                    <div class="media-thumb-box">
-                        <div class="blank-thumb-fallback"><i class="fas fa-file-pdf fa-3x text-danger"></i></div>
-                    </div>`;
-            } else {
-                thumbContent = `
-                    <div class="media-thumb-box">
-                        <div class="blank-thumb-fallback"><i class="fas fa-file fa-3x text-muted"></i></div>
-                    </div>`;
-            }
-
-            el.innerHTML = `
-                ${thumbContent}
-                <div class="media-name" title="${titleOrName}">${titleOrName}</div>
-            `;
-            el.onclick = (e) => selectItem(item, el);
+            const name = item.title || item.name || 'Untitled';
+            el.className = 'upl-item' + (selected && selected.id === item.id ? ' selected' : '');
+            el.innerHTML = thumbHTML(item) + `<div class="upl-item-name" title="${esc(name)}">${esc(name)}</div>`;
+            el.onclick = () => selectItem(item, el);
+            el.ondblclick = () => { selectItem(item, el); useSelection(); };
             grid.appendChild(el);
         });
     }
-
-    function selectItem(item, element) {
-        selectedItem = item;
-        document.querySelectorAll('.media-item').forEach(el => el.classList.remove('selected'));
-        if (element) {
-            element.classList.add('selected');
-        }
+    function selectItem(item, el) {
+        selected = item;
+        document.querySelectorAll('.upl-item').forEach(x => x.classList.remove('selected'));
+        el && el.classList.add('selected');
         updateSelectedInfo();
     }
-
     function updateSelectedInfo() {
-        const info = document.getElementById('selectedInfo');
-        const btn = document.getElementById('useBtn');
-        if (selectedItem) {
-            info.style.display = 'block';
-            document.getElementById('selectedName').textContent = selectedItem.title || selectedItem.name;
-            btn.disabled = false;
+        $('selectedInfo').hidden = !selected;
+        $('selectedName').textContent = selected ? (selected.title || selected.name || '') : '';
+        $('useBtn').disabled = !selected;
+    }
+
+    function previewHTML(m, item) {
+        const k = kind(item), name = esc(item.title || item.name || 'Selected item'), u = esc(item.url || '#'), t = esc(item.thumb || '');
+        let body;
+        if (k === 'image') body = `<a href="${u}" target="_blank" rel="noopener"><img src="${t || u}" alt=""></a>`;
+        else if (k === 'video' && u !== '#') body = `<video src="${u}" controls preload="metadata"></video>`;
+        else if (k === 'youtube' || m !== 'media') body = `<a href="${u}" target="_blank" rel="noopener">${t ? `<img src="${t}" alt="" onerror="this.remove()">` : '<span class="upl-prev-ic"><i class="fas fa-video"></i></span>'}</a>`;
+        else if (k === 'pdf') body = `<a href="${u}" target="_blank" rel="noopener" class="upl-prev-ic"><i class="fas fa-file-pdf" style="color:#dc2626"></i></a>`;
+        else body = `<a href="${u}" target="_blank" rel="noopener" class="upl-prev-ic"><i class="fas fa-file"></i></a>`;
+        return body + `<div class="upl-prev-name">${name}</div>`;
+    }
+    window.useSelection = function () {
+        if (!selected) return;
+        const c = config[mode];
+        $(c.inputId).value = selected.id;
+        $(c.previewId).innerHTML = previewHTML(mode, selected);
+        $(c.clearBtnId).hidden = false;
+        if (mode === 'youtube') formatInput.value = 'url';
+        else if (mode === 'video') formatInput.value = kind(selected) === 'youtube' ? 'url' : (extOf(selected.url) || 'mp4');
+        updateSourceNote();
+        closePicker();
+    };
+    window.clearSelection = function (m) {
+        const c = config[m];
+        $(c.inputId).value = '';
+        setTimeout(updateSourceNote);
+        $(c.previewId).innerHTML = `<div class="upl-empty"><i class="${EMPTY[m][0]}"></i><span>${EMPTY[m][1]}</span></div>`;
+        $(c.clearBtnId).hidden = true;
+    };
+
+    // ---------- create new (inside picker) ----------
+    function afterCreate(item) {
+        switchTab('library');
+        loadItems(1);
+        if (item) selectItem(item, null);
+    }
+    bindDrop($('mediaDrop'), $('mediaUploadInput'), async file => {
+        $('mediaDrop').classList.add('is-busy');
+        modalUI.show(file.name + ' (' + fmtBytes(file.size) + ')');
+        try {
+            const res = await uploadFile(file, 'media', (l, t, label) => modalUI.update(l, t, label));
+            modalUI.done('Uploaded');
+            afterCreate(res.media);
+        } catch (err) {
+            modalUI.fail(err.message);
+        } finally {
+            $('mediaDrop').classList.remove('is-busy');
+        }
+    });
+
+    async function postForm(url, fd, label) {
+        modalUI.show(label);
+        const xhr = await xhrSend('POST', url, fd, { 'X-CSRFToken': CSRF }, (l, t) => modalUI.update(l, t, 'Uploading…'));
+        const res = parse(xhr);
+        if (!res || !res.success) { modalUI.fail((res && res.message) || 'Failed (status ' + xhr.status + ').'); return null; }
+        modalUI.done('Created');
+        return res;
+    }
+    window.createYoutube = async function () {
+        const url = $('newYoutubeUrl').value.trim();
+        if (!url) return alert('YouTube URL is required.');
+        const fd = new FormData(); fd.append('url', url);
+        const res = await postForm(config.youtube.createUrl, fd, 'Adding YouTube video…');
+        if (res) { $('newYoutubeUrl').value = ''; afterCreate(res.youtube); }
+    };
+    window.toggleVideoSource = function (type) {
+        $('videoSourceMedia').hidden = type !== 'media';
+        $('videoSourceYoutube').hidden = type === 'media';
+    };
+    window.createVideo = async function () {
+        const title = $('newVideoTitle').value.trim();
+        const source = document.querySelector('input[name="videoSourceType"]:checked').value;
+        if (!title) return alert('Title is required.');
+        const fd = new FormData();
+        fd.append('title', title);
+        fd.append('description', $('newVideoDesc').value);
+        fd.append('upload_type', source);
+        if (source === 'media') {
+            const file = $('newVideoFile').files[0];
+            if (!file) return alert('Video file is required.');
+            fd.append('video_file', file);
         } else {
-            info.style.display = 'none';
-            btn.disabled = true;
+            const url = $('newVideoYoutubeUrl').value.trim();
+            if (!url) return alert('YouTube URL is required.');
+            fd.append('youtube_url', url);
         }
-    }
-
-    function useSelection() {
-        if (!selectedItem) return;
-
-        const input = document.getElementById(config[currentMode].inputId);
-        input.value = selectedItem.id;
-
-        const preview = document.getElementById(config[currentMode].previewId);
-        let previewHtml = '';
-        const titleOrName = selectedItem.title || selectedItem.name || 'Selected Item';
-        const itemUrl = selectedItem.url || '#';
-        const thumbUrl = selectedItem.thumb || '';
-
-        const isVideo = selectedItem.type === 'video' || (selectedItem.name && /\.(mp4|webm|mov|avi|mkv)$/i.test(selectedItem.name)) || (itemUrl && /\.(mp4|webm|mov|avi|mkv)$/i.test(itemUrl));
-        const isImage = selectedItem.type === 'image' || (selectedItem.name && /\.(jpg|jpeg|png|gif|webp)$/i.test(selectedItem.name)) || (itemUrl && /\.(jpg|jpeg|png|gif|webp)$/i.test(itemUrl));
-        const isYoutube = selectedItem.type === 'youtube' || /youtube\.com|youtu\.be/i.test(itemUrl);
-        const isPdf = (selectedItem.name && /\.(pdf)$/i.test(selectedItem.name)) || (itemUrl && /\.(pdf)$/i.test(itemUrl));
-
-        if (currentMode === 'media') {
-            if (isImage) {
-                previewHtml = `
-                <a href="${itemUrl}" target="_blank" class="w-100 text-decoration-none text-dark d-block">
-                    <img src="${thumbUrl || itemUrl}" style="max-height: 110px; max-width: 100%; border-radius: 6px; object-fit: contain;">
-                    <div class="small mt-1 text-break font-weight-bold">${titleOrName}</div>
-                </a>`;
-            } else if (isVideo) {
-                previewHtml = `
-                <div class="w-100">
-                    <video src="${itemUrl}" controls style="max-height: 120px; max-width: 100%; border-radius: 6px;"></video>
-                    <div class="small mt-1 text-break font-weight-bold">${titleOrName}</div>
-                </div>`;
-            } else if (isPdf) {
-                previewHtml = `
-                <a href="${itemUrl}" target="_blank" class="w-100 text-decoration-none text-dark d-block">
-                    <i class="fas fa-file-pdf fa-3x text-danger"></i>
-                    <div class="small mt-1 text-break font-weight-bold">${titleOrName}</div>
-                </a>`;
-            } else {
-                previewHtml = `
-                <a href="${itemUrl}" target="_blank" class="w-100 text-decoration-none text-dark d-block">
-                    <i class="fas fa-file fa-3x text-muted"></i>
-                    <div class="small mt-1 text-break font-weight-bold">${titleOrName}</div>
-                </a>`;
-            }
-        } else if (currentMode === 'video') {
-            if (isVideo && itemUrl && itemUrl !== '#') {
-                previewHtml = `
-                <div class="w-100">
-                    <video src="${itemUrl}" controls style="max-height: 120px; max-width: 100%; border-radius: 6px;"></video>
-                    <div class="small mt-1 text-break font-weight-bold">${titleOrName}</div>
-                </div>`;
-            } else {
-                previewHtml = `
-                <a href="${itemUrl}" target="_blank" class="w-100 text-decoration-none text-dark d-block">
-                    <img src="${thumbUrl || 'https://img.youtube.com/vi/placeholder/hqdefault.jpg'}" style="max-height: 110px; max-width: 100%; border-radius: 6px;" onerror="this.onerror=null; this.src='https://img.youtube.com/vi/placeholder/hqdefault.jpg';">
-                    <div class="small mt-1 text-break font-weight-bold">${titleOrName}</div>
-                </a>`;
-            }
-        } else if (currentMode === 'youtube') {
-            previewHtml = `
-            <a href="${itemUrl}" target="_blank" class="w-100 text-decoration-none text-dark d-block">
-                <img src="${thumbUrl}" style="max-height: 110px; max-width: 100%; border-radius: 6px;" onerror="this.onerror=null; this.src='https://img.youtube.com/vi/placeholder/hqdefault.jpg';">
-                <div class="small mt-1 text-break font-weight-bold">${titleOrName}</div>
-            </a>`;
-        }
-
-        preview.innerHTML = previewHtml;
-        document.getElementById(config[currentMode].clearBtnId).style.display = 'block';
-
-        autoDetectFormat(selectedItem);
-        closeModal();
-    }
-
-    function autoDetectFormat(item) {
-        const formatInput = document.getElementById('id_format');
-        let ext = '';
-
-        if (currentMode === 'media') {
-            // Try to get extension from name or url
-            const name = item.name || item.title || '';
-            const parts = name.split('.');
-            if (parts.length > 1) {
-                ext = parts.pop().toLowerCase();
-            }
-        } else if (currentMode === 'video') {
-            ext = 'mp4'; // Default to mp4 for created videos, or try to detect
-            if (item.url && item.url.includes('youtube')) ext = 'youtube';
-        } else if (currentMode === 'youtube') {
-            ext = 'youtube';
-        }
-
-        if (ext) {
-            formatInput.value = ext;
-        }
-    }
-
-    function clearSelection(mode) {
-        document.getElementById(config[mode].inputId).value = '';
-        document.getElementById(config[mode].previewId).innerHTML = '<p class="text-muted mb-0">No selection</p>';
-        document.getElementById(config[mode].clearBtnId).style.display = 'none';
-        // Optional: clear format? No, better keep it.
-    }
-
-    function updatePagination(hasNext, nextPage) {
-        document.getElementById('pageIndicator').textContent = `Page ${currentPage}`;
-        document.getElementById('prevPageBtn').disabled = currentPage === 1;
-        document.getElementById('prevPageBtn').onclick = () => loadItems(currentPage - 1);
-        document.getElementById('nextPageBtn').disabled = !hasNext;
-        document.getElementById('nextPageBtn').onclick = () => loadItems(nextPage);
-    }
-
-    document.getElementById('searchInput').addEventListener('input', (e) => loadItems(1));
-
-    // --- Creation Handling ---
-
-    function getCookie(name) {
-        let cookieValue = null;
-        if (document.cookie && document.cookie !== '') {
-            const cookies = document.cookie.split(';');
-            for (let i = 0; i < cookies.length; i++) {
-                const cookie = cookies[i].trim();
-                if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                    break;
-                }
-            }
-        }
-        return cookieValue;
-    }
-
-    // Media Upload
-    const uploadArea = document.getElementById('uploadArea');
-    const fileInput = document.getElementById('mediaUploadInput');
-
-    uploadArea.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', (e) => { if (e.target.files.length) handleMediaUpload(e.target.files[0]); });
-
-    // Drag & Drop
-    uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.style.borderColor = '#007bff'; uploadArea.style.backgroundColor = '#f0f7ff'; });
-    uploadArea.addEventListener('dragleave', (e) => { e.preventDefault(); uploadArea.style.borderColor = '#ddd'; uploadArea.style.backgroundColor = 'transparent'; });
-    uploadArea.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer.files.length) handleMediaUpload(e.dataTransfer.files[0]); });
-
-    async function handleMediaUpload(file) {
-        const formData = new FormData();
-        formData.append('file', file);
-        performUpload(config.media.createUrl, formData);
-    }
-
-    async function createYoutube() {
-        const url = document.getElementById('newYoutubeUrl').value;
-        if (!url) { alert('URL is required'); return; }
-        const formData = new FormData();
-        formData.append('url', url);
-        performUpload(config.youtube.createUrl, formData);
-    }
-
-    function toggleVideoSource(type) {
-        if (type === 'media') {
-            document.getElementById('videoSourceMedia').style.display = 'block';
-            document.getElementById('videoSourceYoutube').style.display = 'none';
-        } else {
-            document.getElementById('videoSourceMedia').style.display = 'none';
-            document.getElementById('videoSourceYoutube').style.display = 'block';
-        }
-    }
-
-    async function createVideo() {
-        const title = document.getElementById('newVideoTitle').value;
-        const sourceType = document.querySelector('input[name="videoSourceType"]:checked').value;
-
-        if (!title) { alert('Title is required'); return; }
-
-        const formData = new FormData();
-        formData.append('title', title);
-        formData.append('description', document.getElementById('newVideoDesc').value);
-        formData.append('upload_type', sourceType); // 'media' or 'youtube'
-
-        if (sourceType === 'media') {
-            const file = document.getElementById('newVideoFile').files[0];
-            if (!file) { alert('File is required'); return; }
-            formData.append('video_file', file);
-        } else {
-            const url = document.getElementById('newVideoYoutubeUrl').value;
-            if (!url) { alert('URL is required'); return; }
-            formData.append('youtube_url', url);
-        }
-
-        performUpload(config.video.createUrl, formData);
-    }
-
-    function performUpload(url, formData) {
-        document.getElementById('uploadProgress').style.display = 'block';
-        document.getElementById('uploadProgressBar').style.width = '0%';
-
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', url, true);
-        xhr.setRequestHeader('X-CSRFToken', getCookie('csrftoken'));
-
-        xhr.upload.onprogress = (e) => {
-            if (e.lengthComputable) {
-                const p = (e.loaded / e.total) * 100;
-                document.getElementById('uploadProgressBar').style.width = p + '%';
-            }
-        };
-
-        xhr.onload = () => {
-            document.getElementById('uploadProgress').style.display = 'none';
-            if (xhr.status === 200) {
-                try {
-                    const res = JSON.parse(xhr.responseText);
-                    if (res.success) {
-                        alert('Created successfully!');
-                        // Switch to library and select the new item
-                        switchTab('library');
-                        // Reload items
-                        loadItems(1).then(() => {
-                            // Try to select if returned
-                            if (res.media) selectItem(res.media);
-                            else if (res.video) selectItem(res.video);
-                            else if (res.youtube) selectItem(res.youtube);
-                        });
-
-                        // Reset forms
-                        document.getElementById('newVideoTitle').value = '';
-                        document.getElementById('newYoutubeUrl').value = '';
-                    } else {
-                        alert('Error: ' + res.message);
-                    }
-                } catch (e) { alert('Invalid response'); }
-            } else {
-                alert('Upload failed');
-            }
-        };
-
-        xhr.send(formData);
-    }
+        const res = await postForm(config.video.createUrl, fd, title);
+        if (res) { $('newVideoTitle').value = ''; $('newVideoDesc').value = ''; $('newVideoFile').value = ''; afterCreate(res.video); }
+    };
+})();
 </script>
 
 {% endblock %}

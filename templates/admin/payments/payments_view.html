@@ -1,116 +1,216 @@
 {% extends 'admin/index.html' %}
 {% block content %}
+<style>
+    .pv .pv-grid { display:grid; grid-template-columns:minmax(0, 2fr) minmax(280px, 1fr); gap:18px; align-items:start; }
+    @media (max-width: 1100px) { .pv .pv-grid { grid-template-columns:1fr; } }
 
-<div class="gallery-container">
+    /* Summary banner */
+    .pv .pv-hero { display:flex; flex-wrap:wrap; align-items:center; gap:18px 32px; padding:20px 22px; }
+    .pv .pv-amount { font-size:30px; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums; line-height:1; }
+    .pv .pv-amount small { display:block; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+    .pv .pv-hero-meta { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    .pv .pv-hero .actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+
+    .pv .st { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:700; white-space:nowrap; }
+    .pv .st::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+    .pv .st-paid { background:#D1FAE5; color:#065F46; } .pv .st-verify { background:#EDE9FE; color:#5B21B6; } .pv .st-pending { background:#FEF3C7; color:#92400E; }
+    .pv .chip { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:600; background:#f1f5f9; color:#334155; }
+
+    /* Detail list */
+    .pv .pv-dl { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); margin:0; }
+    @media (max-width: 700px) { .pv .pv-dl { grid-template-columns:1fr; } }
+    .pv .pv-dl > div { padding:12px 22px; border-bottom:1px solid #f1f5f9; min-width:0; }
+    .pv .pv-dl dt { font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); margin:0 0 4px; }
+    .pv .pv-dl dd { margin:0; font-size:14px; color:var(--ink); word-break:break-word; }
+    .pv .pv-dl .full { grid-column:1 / -1; }
+    .pv .pv-dl .mono { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:13px; }
+
+    /* Linked student card */
+    .pv .pv-person { display:flex; gap:14px; align-items:center; padding:18px 20px; }
+    .pv .pv-person .av { width:46px; height:46px; border-radius:50%; background:#EFF6FF; color:#1D4ED8; display:flex; align-items:center; justify-content:center; font-size:18px; flex:none; }
+    .pv .pv-person .nm { font-weight:700; color:var(--ink); font-size:15px; }
+    .pv .pv-person .sm { font-size:12.5px; color:var(--muted); }
+    .pv .pv-links { display:flex; flex-direction:column; gap:8px; padding:0 20px 18px; }
+    .pv .pv-links .btn { width:100%; justify-content:flex-start; }
+    .pv .pv-empty { padding:18px 20px; font-size:13px; color:var(--muted); }
+
+    .pv .pv-mini { list-style:none; margin:0; padding:0; }
+    .pv .pv-mini li a { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 20px; border-top:1px solid #f1f5f9; text-decoration:none; color:var(--ink); font-size:13px; }
+    .pv .pv-mini li a:hover { background:var(--soft); }
+    .pv .pv-mini .amt { font-weight:700; font-variant-numeric:tabular-nums; }
+    .pv .pv-mini .sm { font-size:12px; color:var(--muted); }
+
+    .pv .pv-proof { padding:16px 22px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; border-top:1px solid #f1f5f9; }
+    .pv .pv-foot { padding:16px 22px; border-top:1px solid var(--line); display:flex; gap:10px; flex-wrap:wrap; }
+</style>
+
+<div class="pv adm-page">
     <nav aria-label="Breadcrumb">
         <ol class="adm-crumbs">
             <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
             <li class="sep"><i class="fas fa-chevron-right"></i></li>
             <li><a href="{% url 'payments_list' %}">Payments</a></li>
             <li class="sep"><i class="fas fa-chevron-right"></i></li>
-            <li class="current" aria-current="page">Payment Details</li>
+            <li class="current" aria-current="page">Payment #{{ payment.id }}</li>
         </ol>
     </nav>
 
     <div class="adm-head">
-        <div class="adm-avatar"><i class="fas fa-credit-card"></i></div>
+        <div class="adm-avatar"><i class="fas fa-receipt"></i></div>
         <div class="adm-head-txt">
-            <h1>Payment Details</h1>
-            <div class="meta">#{{ payment.id }} · {{ payment.name }}</div>
+            <h1>Payment #{{ payment.id }}</h1>
+            <div class="meta">{{ payment.name }} · {{ source_label }}{% if type_label %} · {{ type_label }}{% endif %}</div>
         </div>
         <div class="actions">
-            <a href="{% url 'payments_list' %}" class="btn btn-secondary">
-                <i class="fas fa-arrow-left"></i> Back to Payments
-            </a>
+            <a href="{% url 'payments_list' %}" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> Back to Payments</a>
         </div>
     </div>
 
+    <!-- Summary -->
     <div class="adm-card">
-        <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Overview</h2></div>
-        <div class="adm-card-b">
-        <dl class="row">
-            <dt class="col-md-3">ID</dt>
-            <dd class="col-md-9">{{ payment.id }}</dd>
-
-            <dt class="col-md-3">Name</dt>
-            <dd class="col-md-9">{{ payment.name }}</dd>
-
-            <dt class="col-md-3">Email</dt>
-            <dd class="col-md-9">{{ payment.email }}</dd>
-
-            <dt class="col-md-3">Phone</dt>
-            <dd class="col-md-9">{{ payment.phone|default:"-" }}</dd>
-
-            <dt class="col-md-3">Person Group</dt>
-            <dd class="col-md-9">{{ payment.person_group }}</dd>
-
-            <dt class="col-md-3">Amount</dt>
-            <dd class="col-md-9">
-                {% if payment.amount %}{{ payment.amount|floatformat:2 }}{% else %}-{% endif %}
-            </dd>
-
-            <dt class="col-md-3">Status</dt>
-            <dd class="col-md-9">
-                {% if payment.is_paid %}
-                    <span class="status-badge status-active">Paid</span>
-                {% else %}
-                    <span class="status-badge status-inactive">Pending</span>
+        <div class="pv-hero">
+            <div class="pv-amount"><small>Amount</small>{% if payment.amount %}${{ payment.amount|floatformat:2 }}{% else %}—{% endif %}</div>
+            <div class="pv-hero-meta">
+                {% if status_key == 'paid' %}<span class="st st-paid">Paid</span>
+                {% elif status_key == 'verify' %}<span class="st st-verify">{{ payment.payment_method_label }} proof awaiting verification</span>
+                {% else %}<span class="st st-pending">Pending</span>{% endif %}
+                <span class="chip"><i class="fas fa-wallet"></i> {{ payment.payment_method_label }}</span>
+                <span class="chip"><i class="fas fa-tag"></i> {{ source_label }}</span>
+                {% if paid_date %}<span class="chip"><i class="fas fa-calendar-check"></i> Paid {{ paid_date|date:"M d, Y H:i" }}</span>{% endif %}
+            </div>
+            <div class="actions">
+                {% if not payment.is_paid %}
+                <form action="{% url 'manual_mark_payment_paid' payment.id %}" method="POST" onsubmit="return confirm('Mark this payment of ${{ payment.amount|floatformat:2 }} as Paid?')">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-success"><i class="fas fa-check-circle"></i> Mark Payment as Paid</button>
+                </form>
                 {% endif %}
-            </dd>
+                <a href="{% url 'payments_delete' payment.id %}" class="btn btn-outline-danger" onclick="return confirm('Delete this payment?')"><i class="fas fa-trash"></i> Delete</a>
+            </div>
+        </div>
+    </div>
 
-            <dt class="col-md-3">Paid Date</dt>
-            <dd class="col-md-9">
-                {% if payment.is_paid %}
-                    {{ payment.updated_at|date:"Y-m-d H:i" }}
-                {% else %}
-                    -
-                {% endif %}
-            </dd>
+    <div class="pv-grid">
+        <div>
+            <!-- Details -->
+            <div class="adm-card">
+                <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Payment details</h2></div>
+                <dl class="pv-dl">
+                    <div><dt>Payer name</dt><dd>{{ payment.name|default:"—" }}</dd></div>
+                    <div><dt>Person group</dt><dd>{{ payment.person_group|default:"—" }}</dd></div>
+                    <div><dt>Email</dt><dd>{% if payment.email %}<a href="mailto:{{ payment.email }}">{{ payment.email }}</a>{% else %}—{% endif %}</dd></div>
+                    <div><dt>Phone</dt><dd>{{ payment.phone|default:"—" }}</dd></div>
+                    <div><dt>Payment method</dt><dd>{{ payment.payment_method_label }}</dd></div>
+                    <div><dt>Reference code</dt><dd class="mono">{{ payment.code|default:"—" }}</dd></div>
+                    <div><dt>Created</dt><dd>{{ payment.created_at|date:"M d, Y H:i"|default:"—" }}</dd></div>
+                    <div><dt>Paid date</dt><dd>{% if paid_date %}{{ paid_date|date:"M d, Y H:i" }}{% else %}—{% endif %}</dd></div>
+                    {% if payment.subjects_id %}
+                    <div class="full"><dt>Subject</dt><dd>{{ payment.subjects_id }}</dd></div>
+                    {% endif %}
+                    <div class="full"><dt>Message</dt><dd>{{ payment.message|default:"—"|linebreaksbr }}</dd></div>
+                </dl>
 
-            <dt class="col-md-3">Message</dt>
-            <dd class="col-md-9">{{ payment.message|default:"-" }}</dd>
-
-            <dt class="col-md-3">Payment Method</dt>
-            <dd class="col-md-9">{{ payment.payment_method_label }}</dd>
-
-            {% if payment.zelle_reference or payment.zelle_submitted_at or payment.get_zelle_screenshot_url %}
-            <dt class="col-md-3">Proof Reference</dt>
-            <dd class="col-md-9">{{ payment.zelle_reference|default:"-" }}</dd>
-
-            <dt class="col-md-3">Proof Submitted At</dt>
-            <dd class="col-md-9">{{ payment.zelle_submitted_at|date:"Y-m-d H:i"|default:"-" }}</dd>
-
-            <dt class="col-md-3">Payment Screenshot</dt>
-            <dd class="col-md-9">
+                {% if payment.zelle_reference or payment.zelle_submitted_at or payment.get_zelle_screenshot_url %}
+                <div class="adm-card-h" style="border-top:1px solid var(--line);"><h2><i class="fas fa-file-image"></i> Payment proof</h2></div>
+                <dl class="pv-dl">
+                    <div><dt>Proof reference</dt><dd class="mono">{{ payment.zelle_reference|default:"—" }}</dd></div>
+                    <div><dt>Proof submitted</dt><dd>{{ payment.zelle_submitted_at|date:"M d, Y H:i"|default:"—" }}</dd></div>
+                </dl>
                 {% if payment.get_zelle_screenshot_url %}
-                    <a href="{{ payment.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">
+                <div class="pv-proof">
+                    <a href="{{ payment.get_zelle_screenshot_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                         <i class="fas fa-image"></i> View {{ payment.payment_method_label }} Screenshot
                     </a>
-                {% else %}
-                    -
+                </div>
                 {% endif %}
-            </dd>
+                {% endif %}
+            </div>
+
+            {% if line_items %}
+            <div class="adm-card">
+                <div class="adm-card-h"><h2><i class="fas fa-book"></i> Subjects paid for</h2></div>
+                <table class="adm-table">
+                    <thead><tr><th>Subject</th><th class="num">Amount</th></tr></thead>
+                    <tbody>
+                    {% for li in line_items %}
+                    <tr><td>{{ li.subject }}</td><td class="num">${{ li.amount|floatformat:2 }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
             {% endif %}
 
-            <dt class="col-md-3">Student</dt>
-            <dd class="col-md-9">{{ payment.student|default:"-" }}</dd>
-
-            <dt class="col-md-3">Created At</dt>
-            <dd class="col-md-9">{{ payment.created_at|date:"Y-m-d H:i" }}</dd>
-        </dl>
-
-        {% if not payment.is_paid %}
-        <div class="mt-3 pt-3 border-top">
-            <form action="{% url 'manual_mark_payment_paid' payment.id %}" method="POST" onsubmit="return confirm('Mark this payment of ${{ payment.amount|floatformat:2 }} as Paid?')">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-success">
-                    <i class="fas fa-check-circle"></i> Mark Payment as Paid
-                </button>
-            </form>
+            {% if allocations %}
+            <div class="adm-card">
+                <div class="adm-card-h"><h2><i class="fas fa-calendar-check"></i> Applied to installments</h2></div>
+                <table class="adm-table">
+                    <thead><tr><th>Installment</th><th>Due date</th><th class="num">Due</th><th class="num">Applied</th></tr></thead>
+                    <tbody>
+                    {% for a in allocations %}
+                    <tr>
+                        <td>{% if a.installment.sequence == 0 %}First payment{% else %}Installment {{ a.installment.sequence }}{% endif %}</td>
+                        <td>{{ a.installment.due_date|date:"M d, Y" }}</td>
+                        <td class="num">${{ a.installment.amount_due|floatformat:2 }}</td>
+                        <td class="num">${{ a.amount|floatformat:2 }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
         </div>
-        {% endif %}
-    </div>
+
+        <div>
+            <!-- Linked student -->
+            <div class="adm-card">
+                <div class="adm-card-h"><h2><i class="fas fa-link"></i> Linked records</h2></div>
+                {% if student %}
+                <div class="pv-person">
+                    <div class="av"><i class="fas fa-user-graduate"></i></div>
+                    <div>
+                        <div class="nm">{{ student }}</div>
+                        <div class="sm">{% if student.student_id %}{{ student.student_id }} · {% endif %}{{ student.email|default:"" }}</div>
+                    </div>
+                </div>
+                <div class="pv-links">
+                    <a href="{% url 'student_detail' student.id %}" class="btn btn-primary"><i class="fas fa-id-card"></i> Open student profile</a>
+                    {% if payment.fee_account_id %}
+                    <a href="{% url 'admin_student_fee_plan' student.id %}" class="btn btn-secondary"><i class="fas fa-calendar-check"></i> Open installment plan</a>
+                    {% endif %}
+                </div>
+                {% elif payment.church_admin %}
+                <div class="pv-person">
+                    <div class="av" style="background:#FDF2F8;color:#BE185D;"><i class="fas fa-church"></i></div>
+                    <div>
+                        <div class="nm">{{ payment.church_admin.name_of_church|default:"Church" }}</div>
+                        <div class="sm">{% if payment.church_admin.name_of_paster %}Pastor {{ payment.church_admin.name_of_paster }} · {% endif %}Code {{ payment.church_admin.code }}</div>
+                    </div>
+                </div>
+                <div class="pv-links">
+                    <a href="{% url 'church_admin_list' %}" class="btn btn-secondary"><i class="fas fa-church"></i> Church admins</a>
+                </div>
+                {% else %}
+                <div class="pv-empty">Not linked to a student account. This payment was made through the {{ source_label|lower }} form.</div>
+                {% endif %}
+            </div>
+
+            {% if related_payments %}
+            <div class="adm-card">
+                <div class="adm-card-h"><h2><i class="fas fa-history"></i> Other payments by this student</h2></div>
+                <ul class="pv-mini">
+                    {% for rp in related_payments %}
+                    <li><a href="{% url 'payments_view' rp.id %}">
+                        <span>#{{ rp.id }} <span class="sm">· {{ rp.created_at|date:"M d, Y" }}</span></span>
+                        <span>
+                            <span class="amt">{% if rp.amount %}${{ rp.amount|floatformat:2 }}{% else %}—{% endif %}</span>
+                            {% if rp.is_paid %}<span class="st st-paid" style="margin-left:6px;">Paid</span>{% elif rp.is_proof_pending %}<span class="st st-verify" style="margin-left:6px;">Verify</span>{% else %}<span class="st st-pending" style="margin-left:6px;">Pending</span>{% endif %}
+                        </span>
+                    </a></li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
     </div>
 </div>
-
 {% endblock %}

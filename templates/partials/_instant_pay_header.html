@@ -1,6 +1,24 @@
-{% comment %}Heading for "Option 1 · Instant" (integrated PayPal checkout). Styles live in _zelle_payment_box.html.{% endcomment %}
+{% comment %}
+Heading of the integrated PayPal checkout section (.tts-pay-section.tts-pay-instant). Carries its own styles.
+Student-side checkouts offer PayPal only; the guest checkout adds the QR code / pay link box
+(_zelle_payment_box.html) as a second option and passes instant_pay_tag="Option 1 · ...".
+{% endcomment %}
+<style>
+    .tts-pay-section { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 22px; margin-top: 18px; text-align: left; box-sizing: border-box; max-width: 100%; min-width: 0; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05); }
+    .tts-pay-section:first-child { margin-top: 0; }
+    .tts-pay-instant { border-top: 4px solid #16a34a; }
+    .tts-pay-section-head { margin-bottom: 16px; }
+    .tts-pay-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 10px; border-radius: 999px; margin-bottom: 8px; }
+    .tts-pay-tag-instant { background: #dcfce7; color: #166534; }
+    .tts-pay-title { font-size: 1.12rem; font-weight: 800; color: #0f172a; margin: 0 0 6px 0; line-height: 1.35; }
+    .tts-pay-subtitle { font-size: 0.9rem; color: #475569; margin: 0; line-height: 1.55; }
+    .tts-pay-note { display: flex; align-items: flex-start; gap: 10px; font-size: 0.88rem; line-height: 1.55; border-radius: 10px; padding: 12px 14px; margin: 12px 0 0 0; }
+    .tts-pay-note i { margin-top: 3px; flex: 0 0 auto; }
+    .tts-pay-note-success { background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; }
+    @media (max-width: 480px) { .tts-pay-section { padding: 16px 14px; } }
+</style>
 <div class="tts-pay-section-head">
-    <span class="tts-pay-tag tts-pay-tag-instant"><i class="fas fa-bolt"></i> Option 1 &middot; Instant &amp; Recommended</span>
+    <span class="tts-pay-tag tts-pay-tag-instant"><i class="fas fa-bolt"></i> {{ instant_pay_tag|default:"Instant & Secure" }}</span>
     <h3 class="tts-pay-title">Pay Online with PayPal or Debit / Credit Card</h3>
     <p class="tts-pay-subtitle">Click a button below and complete the payment in the secure PayPal window.</p>
     <div class="tts-pay-note tts-pay-note-success" role="note">

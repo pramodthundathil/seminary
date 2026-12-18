@@ -37,6 +37,7 @@
     .fp-plan { border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px 14px 14px 40px; cursor: pointer; transition: border-color .15s, box-shadow .15s; position: relative; margin:0; }
     .fp-plan::before { content:""; position:absolute; left:14px; top:17px; width:16px; height:16px; border-radius:50%; border:2px solid #cbd5e1; background:#fff; }
     .fp-plan:hover { border-color: #94a3b8; }
+    .fp-plan.off { opacity:.45; cursor:not-allowed; }
     .fp-plan input { position: absolute; opacity: 0; pointer-events:none; }
     .fp-plan.selected { border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13,148,136,.12); }
     .fp-plan.selected::before { border-color:#0d9488; background: radial-gradient(circle, #0d9488 0 4px, #fff 5px); }
@@ -119,7 +120,7 @@
         <div class="ic"><i class="bi bi-calendar2-check"></i></div>
         <div>
             <h1 class="fp-title">My Installment Plan</h1>
-            <p class="fp-sub">Pay your fees in monthly installments at 0% interest.</p>
+            <p class="fp-sub">Pay your fees in installments at 0% interest, within 24 months.</p>
         </div>
     </div>
 
@@ -181,14 +182,21 @@
                     </div>
 
                     <div id="planSection" class="fp-section">
-                        <div class="fp-step"><span class="n">2</span> Monthly plan for the remaining <span id="balanceLabel"></span></div>
+                        <div class="fp-step"><span class="n">2</span> How often would you like to pay?</div>
+                        <div class="fp-plans" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));">
+                            <label class="fp-plan"><input type="radio" name="payment_frequency" value="1" checked><div class="name">Monthly</div></label>
+                            <label class="fp-plan"><input type="radio" name="payment_frequency" value="3"><div class="name">Quarterly</div></label>
+                            <label class="fp-plan"><input type="radio" name="payment_frequency" value="6"><div class="name">Every 6 months</div></label>
+                            <label class="fp-plan"><input type="radio" name="payment_frequency" value="12"><div class="name">Yearly</div></label>
+                        </div>
+                        <div class="fp-step mt-3"><span class="n">3</span> Plan length for the remaining <span id="balanceLabel"></span></div>
                         <div class="fp-plans">
-                            <label class="fp-plan" data-months="6"><input type="radio" name="plan_months" value="6"><div class="name">6 months</div><div class="amt" id="amt6"></div><div class="note">6 equal payments</div></label>
-                            <label class="fp-plan" data-months="12"><input type="radio" name="plan_months" value="12"><div class="name">12 months</div><div class="amt" id="amt12"></div><div class="note">12 equal payments</div></label>
-                            <label class="fp-plan" data-months="24"><input type="radio" name="plan_months" value="24"><div class="name">Up to 24 months</div><div class="amt" id="amt24"></div><div class="note">You choose the monthly amount</div></label>
+                            <label class="fp-plan" data-months="6"><input type="radio" name="plan_months" value="6"><div class="name">6 months</div><div class="amt" id="amt6"></div><div class="note" id="note6"></div></label>
+                            <label class="fp-plan" data-months="12"><input type="radio" name="plan_months" value="12"><div class="name">12 months</div><div class="amt" id="amt12"></div><div class="note" id="note12"></div></label>
+                            <label class="fp-plan" data-months="24"><input type="radio" name="plan_months" value="24"><div class="name">Up to 24 months</div><div class="amt" id="amt24"></div><div class="note">You choose the installment amount</div></label>
                         </div>
                         <div id="monthlyBox" class="mt-2" style="display:none">
-                            <label class="fw-bold" for="monthlyAmount" style="font-size:14px">Monthly amount</label>
+                            <label class="fw-bold" for="monthlyAmount" style="font-size:14px">Amount of each installment</label>
                             <div class="fp-help mb-1">Minimum allowed: <strong id="minMonthly"></strong>. A higher amount clears the balance sooner.</div>
                             <div class="input-group fp-input"><span class="input-group-text">$</span><input type="number" step="0.01" class="form-control" id="monthlyAmount" name="monthly_amount"></div>
                         </div>
@@ -196,8 +204,8 @@
                     <div class="fp-error mt-2" id="planError"></div>
 
                     <div class="fp-section">
-                        <div class="fp-step"><span class="n">3</span> Review your schedule</div>
-                        <div class="fp-help mb-2">Dates assume your first payment is confirmed today. Installment 1 is due one month after your first payment is confirmed.</div>
+                        <div class="fp-step"><span class="n">4</span> Review your schedule</div>
+                        <div class="fp-help mb-2">Dates assume your first payment is confirmed today. <span id="firstDueNote"></span></div>
                         <div class="fp-table-wrap"><table class="fp-table">
                             <thead><tr><th>#</th><th>Due date</th><th class="num">Amount</th><th class="num">Balance after</th></tr></thead>
                             <tbody id="scheduleBody"></tbody>
@@ -225,7 +233,7 @@
             {% elif next_due %}<div class="val">${{ next_due.remaining|floatformat:2 }}</div><div class="fp-help">due {{ next_due.due_date|date:"M d, Y" }}</div>
             {% else %}<div class="val">—</div>{% endif %}
         </div>
-        <div class="fp-stat"><div class="lbl">Final payoff date</div><div class="val" style="font-size:18px">{{ plan.final_due_date|date:"M d, Y" }}</div><div class="fp-help">{{ plan.get_plan_months_display }} plan</div></div>
+        <div class="fp-stat"><div class="lbl">Final payoff date</div><div class="val" style="font-size:18px">{{ plan.final_due_date|date:"M d, Y" }}</div><div class="fp-help">{{ plan.get_plan_months_display }} plan, {{ plan.get_payment_frequency_display|lower }}</div></div>
     </div>
 
     {% if plan.status == "completed" %}
@@ -319,10 +327,13 @@
         if (last <= 0) { base = Math.floor(total / n); last = total - base * (n - 1); }
         return Array(n - 1).fill(base).concat([last]).filter((a) => a > 0);
     }
-    function minMonthly(bal) { return Math.floor((bal + 23) / 24); }
+    const UNIT = { 1: "/mo", 3: "/quarter", 6: "/6 months", 12: "/year" };
+    const EVERY = { 1: "one month", 3: "three months", 6: "six months", 12: "one year" };
+    function freq() { return parseInt(document.querySelector('input[name="payment_frequency"]:checked').value, 10); }
+    function minMonthly(bal) { const n = 24 / freq(); return Math.floor((bal + n - 1) / n); }
     function schedule(bal, months, m) {
         if (bal <= 0) return [];
-        if (months !== 24) return equalSplit(bal, months);
+        if (months !== 24) return equalSplit(bal, months / freq());
         m = Math.min(Math.max(m, minMonthly(bal)), bal);
         const count = Math.ceil(bal / m);
         return Array(count - 1).fill(m).concat([bal - m * (count - 1)]);
@@ -340,9 +351,20 @@
         $("planSection").style.display = bal > 0 ? "" : "none";
         $("balanceLabel").textContent = fmt(Math.max(bal, 0));
         const b = Math.max(bal, 0);
-        $("amt6").textContent = b ? fmt(equalSplit(b, 6)[0]) + "/mo" : "";
-        $("amt12").textContent = b ? fmt(equalSplit(b, 12)[0]) + "/mo" : "";
-        $("amt24").textContent = b ? "from " + fmt(minMonthly(b)) + "/mo" : "";
+        const q = freq();
+        $("firstDueNote").textContent = "Installment 1 is due " + EVERY[q] + " after your first payment is confirmed.";
+        document.querySelectorAll(".fp-plan[data-months]").forEach((el) => {
+            // an interval can't be longer than the plan (yearly needs 12 months or more)
+            const inp = el.querySelector("input"), off = q > parseInt(el.dataset.months, 10);
+            inp.disabled = off; if (off) inp.checked = false;
+            el.classList.toggle("off", off);
+        });
+        [6, 12].forEach((len) => {
+            const n = len / q;
+            $("amt" + len).textContent = !b ? "" : n < 1 ? "Not available" : fmt(equalSplit(b, n)[0]) + (n > 1 ? UNIT[q] : "");
+            $("note" + len).textContent = n < 1 ? "Needs a longer plan" : n === 1 ? "1 payment after " + len + " months" : n + " equal payments";
+        });
+        $("amt24").textContent = b ? "from " + fmt(minMonthly(b)) + UNIT[q] : "";
         $("minMonthly").textContent = fmt(minMonthly(b));
         document.querySelectorAll(".fp-plan").forEach((el) => el.classList.toggle("selected", el.querySelector("input").checked));
         const months = selectedMonths();
@@ -350,7 +372,7 @@
         if (months === 24) {
             monthly.min = (minMonthly(b) / 100).toFixed(2);
             if (!monthly.value) monthly.value = (minMonthly(b) / 100).toFixed(2);
-            if (cents(monthly.value) < minMonthly(b)) { err.textContent = "The monthly amount must be at least " + fmt(minMonthly(b)) + "."; ok = false; }
+            if (cents(monthly.value) < minMonthly(b)) { err.textContent = "Each installment must be at least " + fmt(minMonthly(b)) + "."; ok = false; }
         }
         if (b > 0 && !months) ok = false;
 
@@ -358,7 +380,7 @@
         let running = b, lastDate = "today";
         if (ok && b > 0) {
             schedule(b, months, cents(monthly.value)).forEach((amt, i) => {
-                running -= amt; lastDate = addMonths(i + 1);
+                running -= amt; lastDate = addMonths((i + 1) * q);
                 rows.push(`<tr><td>${i + 1}</td><td>${lastDate}</td><td class="num">${fmt(amt)}</td><td class="num">${fmt(running)}</td></tr>`);
             });
         }
@@ -369,8 +391,10 @@
     first.addEventListener("input", render);
     monthly.addEventListener("input", render);
     document.querySelectorAll('input[name="plan_months"]').forEach((r) => r.addEventListener("change", render));
+    document.querySelectorAll('input[name="payment_frequency"]').forEach((r) => r.addEventListener("change", () => { monthly.value = ""; render(); }));
     $("payFull").addEventListener("click", (e) => { e.preventDefault(); first.value = (NET / 100).toFixed(2); render(); });
     {% if plan_choice and plan_choice.status == "pending" %}
+    const prevFreq = document.querySelector('input[name="payment_frequency"][value="{{ plan_choice.payment_frequency }}"]'); if (prevFreq) prevFreq.checked = true;
     const prev = document.querySelector('input[name="plan_months"][value="{{ plan_choice.plan_months }}"]'); if (prev) prev.checked = true;
     {% if plan_choice.monthly_amount %}monthly.value = "{{ plan_choice.monthly_amount|stringformat:'s' }}";{% endif %}
     {% endif %}

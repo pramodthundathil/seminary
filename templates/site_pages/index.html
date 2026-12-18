@@ -753,6 +753,29 @@
     </section>
 
     <!-- About Section -->
+    <style>
+        .about-section .who-we-are { align-items: center; gap: 56px; margin-bottom: 40px; }
+        .about-section .who-we-are-image { flex: 0 0 214px; align-self: center; margin: 0 !important; }
+        .about-section .who-we-are-image img {
+            width: 100% !important; max-width: none !important; height: auto; aspect-ratio: 1; object-fit: cover;
+            border: 12px solid #fff; border-radius: 25px; box-shadow: 0 10px 30px rgba(0, 0, 0, .1);
+        }
+        .about-section .our-aim-section { align-items: center; gap: 56px; margin-top: 0; }
+        .about-section .our-aim-section .church-card { margin: 0 !important; transform: none !important; }
+        .about-section .church-card-inner { padding: 12px; }
+        .about-section .church-image { width: 190px; height: 190px; border-radius: 16px; }
+        .about-section .church-image img { width: 100%; height: 100%; display: block; }
+        @media (max-width: 992px) {
+            .about-section .who-we-are, .about-section .our-aim-section { gap: 28px; flex-wrap: nowrap; }
+            .about-section .who-we-are-image { flex: none; width: 100% !important; max-width: 214px; }
+        }
+        @media (max-width: 768px) {
+            .about-section .who-we-are, .about-section .our-aim-section { flex-direction: column; }
+            .about-section .who-we-are-content, .about-section .our-aim-content { flex: none; }
+            .about-section .who-we-are-image { flex: none; width: 100% !important; max-width: 194px; }
+            .about-section .church-image { width: 170px; height: 170px; }
+        }
+    </style>
     <section class="about-section">
         <!-- Decorative dots -->
         <div class="dot-decoration dot-cyan"></div>
@@ -772,7 +795,8 @@
                     </p>
                 </div>
                 <div class="who-we-are-image">
-                    <img src="{% static 'img/group.png' %}" alt="Team Discussion">
+                    <img src="{% static 'img/about-seminary-graduation.jpg' %}" width="680" height="680" loading="lazy"
+                        alt="Seminary graduates celebrating in front of the campus">
                 </div>
             </div>
 
@@ -782,7 +806,8 @@
                     <div class="dot-green"></div>
                     <div class="church-card-inner">
                         <div class="church-image">
-                            <img src="{% static 'img/church.jpg' %}" alt="Church">
+                            <img src="{% static 'img/about-faith-foundation.jpg' %}" width="640" height="640" loading="lazy"
+                                alt="Hand resting on an open Bible during study">
                         </div>
                     </div>
                 </div>
@@ -815,7 +840,7 @@
                 <div class="col-md-3">
                     <h3>Reach Us</h3>
                     <p><i class="fas fa-map-marker-alt"></i> PO Box 308<br>Buford, GA 30515-0308</p>
-                    <p><i class="fas fa-envelope"></i> trinitytheologicalseminary@gmail.com</p>
+                    <p><i class="fas fa-envelope"></i> info@mytts.org</p>
                     <p><i class="fas fa-phone"></i> 678-856-1076</p>
                 </div>
                 <div class="col-md-3">
@@ -839,7 +864,7 @@
                 </div>
                 <div class="col-md-3">
                     <h3>Contact Us</h3>
-                    <p><i class="fas fa-envelope"></i> trinitytheologicalseminary@gmail.com</p>
+                    <p><i class="fas fa-envelope"></i> info@mytts.org</p>
                     <div class="social-icons">
                         <a href="#"><i class="fab fa-facebook-f"></i></a>
                         <a href="#"><i class="fab fa-twitter"></i></a>

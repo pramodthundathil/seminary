@@ -53,9 +53,9 @@ class PermissionAccessMiddleware:
                         'users_edit': 'manage-users',
                         'users_delete': 'manage-users',
                         'church_students_list': 'manage-users',
-                        'bulk_upload_church_users': 'manage-users',
-                        'download_bulk_template': 'manage-users',
-                        'download_failed_rows': 'manage-users',
+                        'bulk_upload_church_users': 'bulk-upload-users',
+                        'download_bulk_template': 'bulk-upload-users',
+                        'download_failed_rows': 'bulk-upload-users',
                         
                         # Students
                         'student_list': 'list-students',

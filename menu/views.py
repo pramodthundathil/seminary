@@ -16,7 +16,7 @@ import os
 import json
 from pathlib import Path
 from django.core.paginator import Paginator
-from django.db.models import Q, Count, Sum
+from django.db.models import Q, Count, Sum, F
 from io import BytesIO
 from django.core.files.uploadedfile import InMemoryUploadedFile
 import sys
@@ -147,6 +147,29 @@ def admin_help(request):
         'page_title': 'Admin Help & Documentation'
     })
 
+def _quick_access_buttons(user):
+    """Dashboard quick-access buttons with "new since last visit" counts (never break the dashboard)."""
+    try:
+        from home.admin_notifications import quick_access
+        return quick_access(user)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("Quick access counts failed")
+        return []
+
+
+def _fee_plan_dashboard_context(user):
+    """Installment plans shortcut on the dashboard: Super Admins only, like the plans page itself."""
+    role_user = user.user_roles.select_related("role").first() if hasattr(user, "user_roles") else None
+    if not (user.is_superuser or (role_user and role_user.role and role_user.role.name == "Admin")):
+        return {"can_manage_fee_plans": False}
+    from home.models import StudentFeeAccount
+    return {
+        "can_manage_fee_plans": True,
+        "active_fee_plans_count": StudentFeeAccount.objects.filter(status=StudentFeeAccount.STATUS_ACTIVE).count(),
+    }
+
+
 @role_redirection
 @login_required
 def admin_index(request):
@@ -221,8 +244,11 @@ def admin_index(request):
     attendance_percentage = round((attended_classes / total_classes) * 100) if total_classes > 0 else 0
     
     # ---------------- DASHBOARD NEW METRICS ----------------
-    new_students_count = Students.objects.filter(status=False, active=False, is_paid=True).count()
-    unpaid_students_count = Students.objects.filter(status=False, active=False, is_paid=False).count()
+    # Registration fee paid in full, or on an installment plan whose 20% first payment is confirmed
+    from home.installments import registration_paid_q, with_registration_paid
+    applicants = Students.objects.filter(status=False, active=False)
+    new_students_count = applicants.filter(registration_paid_q()).count()
+    unpaid_students_count = applicants.exclude(registration_paid_q()).count()
     pending_subjects_count = StudentsSubjects.objects.filter(is_approved=False, deleted_at__isnull=True).count()
     pending_books_count = StudentsBooks.objects.filter(is_approved=False, deleted_at__isnull=True).count()
     # -------------------------------------------------------
@@ -246,16 +272,18 @@ def admin_index(request):
         'admin_pages': admin_pages,  # Dynamic navigation pages
         'new_students_count': new_students_count,
         'unpaid_students_count': unpaid_students_count,
+        **_fee_plan_dashboard_context(request.user),
+        'quick_access': _quick_access_buttons(request.user),
         'pending_subjects_count': pending_subjects_count,
         'pending_books_count': pending_books_count,
         # Notifications Data
-        'new_students_list': Students.objects.filter(status=False).order_by('-created_at')[:5],
+        'new_students_list': with_registration_paid(Students.objects.filter(status=False)).order_by('-created_at')[:5],
         'pending_subjects': StudentsSubjects.objects.filter(is_approved=False, deleted_at__isnull=True).select_related('student', 'subject').order_by('-created_at')[:5],
         'pending_books': StudentsBooks.objects.filter(is_approved=False, deleted_at__isnull=True).select_related('student', 'book').order_by('-created_at')[:5],
         'pending_exams': StudentsExams.objects.filter(is_approved=False, deleted_at__isnull=True).select_related('student', 'exam').order_by('-created_at')[:5],
         
         # New Dashboard Tables Data
-        'pending_applications': Students.objects.filter(status=False, active = False).order_by('-created_at')[:5],
+        'pending_applications': with_registration_paid(Students.objects.filter(status=False, active=False)).order_by('-created_at')[:5],
         'contact_requests': Contacts.objects.filter(deleted_at__isnull=True).order_by('-created_at')[:5],
         'submitted_assignments': StudentsAssignment.objects.filter(submitted_on__isnull=False, deleted_at__isnull=True).select_related('student', 'assignment').order_by('-submitted_on')[:5],
         'support_requests': Support.objects.filter(deleted_at__isnull=True).select_related('student').order_by('-updated_at')[:5],
@@ -1111,80 +1139,178 @@ def news_toggle_status(request, news_id):
             'message': str(e)
         }, status=400)
 
-# media library 
+# media library
+
+MEDIA_KIND_ALIASES = {
+    'image': ['image', 'images', 'photo'],
+    'video': ['video', 'videos'],
+    'audio': ['audio'],
+    'document': ['document', 'documents', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt'],
+}
+MEDIA_KIND_EXTENSIONS = {
+    'image': {'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'heic'},
+    'video': {'mp4', 'avi', 'mov', 'wmv', 'flv', 'webm', 'mkv', 'm4v'},
+    'audio': {'mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'},
+    'document': {'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv'},
+}
+
+
+def _media_kind(media):
+    """Normalise the many legacy media_type values ('Image', 'PDF', 'DOCX', ...)
+    into one of image / video / audio / document / other."""
+    mt = (media.media_type or '').strip().lower()
+    for kind, aliases in MEDIA_KIND_ALIASES.items():
+        if mt in aliases:
+            return kind
+    ext = os.path.splitext(str(media.file_path or media.file_name or ''))[1].lstrip('.').lower()
+    for kind, exts in MEDIA_KIND_EXTENSIONS.items():
+        if ext in exts:
+            return kind
+    ft = (media.file_type or '').lower()  # e.g. 'image/png', 'application/pdf'
+    for kind in ('image', 'video', 'audio'):
+        if ft.startswith(kind):
+            return kind
+    if 'pdf' in ft or 'word' in ft or 'document' in ft:
+        return 'document'
+    return 'other'
+
+
+def _media_file_url(media):
+    try:
+        return media.file_path.url if media.file_path else ''
+    except Exception:
+        return ''
+
+
+def _media_thumb_url(media, file_url, kind):
+    """Thumbnail URL that actually resolves. Legacy rows store thumbs as
+    storage-relative paths ('uploads/media/thumb/x.png'), stale local paths
+    ('/media/x.jpg') or bucket-root URLs that don't exist; only the first kind
+    is usable, everything else falls back to the original file."""
+    if kind != 'image':
+        return ''
+    thumb = (media.thumb_file_path or '').strip()
+    if thumb.startswith('uploads/'):
+        try:
+            return default_storage.url(thumb)
+        except Exception:
+            pass
+    return file_url
+
+
+def _media_type_filter_q(kind):
+    if kind in MEDIA_KIND_ALIASES:
+        return Q(media_type__iregex=r'^(%s)$' % '|'.join(MEDIA_KIND_ALIASES[kind]))
+    if kind == 'other':
+        known = [a for aliases in MEDIA_KIND_ALIASES.values() for a in aliases]
+        return ~Q(media_type__iregex=r'^(%s)$' % '|'.join(known))
+    return Q()
+
 
 @login_required
 def media_list(request):
-    """Display media library with pagination"""
-    # Get filter and search parameters
-    media_type_filter = request.GET.get('type', '')
-    search_query = request.GET.get('search', '')
-    page = request.GET.get('page', 1)
-    
-    # Base query
-    media_query = MediaLibrary.objects.filter(deleted_at__isnull=True)
-    
-    # Apply filters
-    if media_type_filter:
-        media_query = media_query.filter(media_type=media_type_filter)
-    
-    # Apply search
-    if search_query:
-        media_query = media_query.filter(
-            Q(title__icontains=search_query) |
-            Q(file_name__icontains=search_query) |
-            Q(description__icontains=search_query) |
-            Q(file_type__icontains=search_query)
-        )
-    
-    # Order by newest first
-    media_query = media_query.order_by('-created_at')
-    
-    # Paginate
-    paginator = Paginator(media_query, 12)  # 12 items per page
-    
-    try:
-        media_items = paginator.page(page)
-    except PageNotAnInteger:
-        media_items = paginator.page(1)
-    except EmptyPage:
-        media_items = paginator.page(paginator.num_pages)
-    
-    # Process media items for safe display
-    processed_items = []
-    for media in media_items:
-        try:
-            file_url = media.file_path.url if media.file_path else ''
-        except:
-            file_url = ''
-        
-        thumb_url = media.thumb_file_path if media.thumb_file_path else file_url
-        
-        processed_items.append({
-            'id': media.id,
-            'file_name': media.file_name,
-            'file_url': file_url,
-            'thumb_url': thumb_url,
-            'file_type': media.file_type,
-            'file_size': media.file_size,
-            'dimensions': media.dimensions,
-            'media_type': media.media_type,
-            'title': media.title or media.file_name,
-            'description': media.description or '',
-            'alt_text': media.alt_text or '',
-            'created_at': media.created_at
-        })
-    
+    """Media library page; rows are loaded page by page from media_list_data."""
     context = {
         'page_title': 'Media Library',
-        'media_items': processed_items,
-        'paginator': paginator,
-        'page_obj': media_items,
-        'current_type': media_type_filter,
-        'current_search': search_query,
+        'current_type': request.GET.get('type', '').strip().lower(),
     }
-    
     return render(request, 'admin/media/media_list.html', context)
+
+
+def _media_row(media):
+    file_url = _media_file_url(media)
+    kind = _media_kind(media)
+    file_type = (media.file_type or '').split('/')[-1] or os.path.splitext(media.file_name or '')[1].lstrip('.')
+    return {
+        'id': media.id,
+        'file_name': media.file_name or '',
+        'file_url': file_url,
+        'thumb_url': _media_thumb_url(media, file_url, kind),
+        'file_type': file_type.upper(),
+        'file_size': media.file_size or '',
+        'dimensions': media.dimensions or '',
+        'media_type': kind,
+        'title': media.title or media.file_name or '',
+        'description': media.description or '',
+        'alt_text': media.alt_text or '',
+        'created_at': timezone.localtime(media.created_at).strftime('%d %b %Y') if media.created_at else '',
+    }
+
+
+# DataTables column index -> model field used for ordering
+MEDIA_ORDER_COLUMNS = {
+    2: 'title',
+    3: 'media_type',
+    4: 'file_type',
+    5: 'file_size',
+    6: 'dimensions',
+    7: 'created_at',
+}
+
+
+@login_required
+@require_http_methods(["GET"])
+def media_list_data(request):
+    """Server-side DataTables endpoint: filters, searches, orders and pages in the DB."""
+    def _int(name, default):
+        try:
+            return int(request.GET.get(name, default))
+        except (TypeError, ValueError):
+            return default
+
+    draw = _int('draw', 1)
+    start = max(_int('start', 0), 0)
+    length = _int('length', 25)
+    if length <= 0 or length > 100:
+        length = 100
+
+    base = MediaLibrary.objects.filter(deleted_at__isnull=True)
+    records_total = base.count()
+
+    qs = base
+    media_type_filter = request.GET.get('type', '').strip().lower()
+    if media_type_filter:
+        qs = qs.filter(_media_type_filter_q(media_type_filter))
+
+    search = request.GET.get('search[value]', '').strip()
+    if search:
+        qs = qs.filter(
+            Q(title__icontains=search) |
+            Q(file_name__icontains=search) |
+            Q(description__icontains=search) |
+            Q(file_type__icontains=search) |
+            Q(media_type__icontains=search)
+        )
+    records_filtered = qs.count()
+
+    order_field = MEDIA_ORDER_COLUMNS.get(_int('order[0][column]', -1))
+    if order_field:
+        from django.db.models.functions import Lower, Coalesce, NullIf
+        from django.db.models import Value
+        if order_field == 'created_at':
+            expr = F(order_field)
+        elif order_field == 'title':
+            # rows without a title are shown by file name, so sort by that
+            expr = Lower(Coalesce(NullIf('title', Value('')), 'file_name'))
+        else:
+            expr = Lower(order_field)
+        desc = request.GET.get('order[0][dir]') == 'desc'
+        qs = qs.order_by(expr.desc() if desc else expr.asc(), '-id')
+    else:
+        qs = qs.order_by('-created_at', '-id')
+
+    data = []
+    for i, media in enumerate(qs[start:start + length], start=start + 1):
+        row = _media_row(media)
+        row['sno'] = i
+        data.append(row)
+
+    return JsonResponse({
+        'draw': draw,
+        'recordsTotal': records_total,
+        'recordsFiltered': records_filtered,
+        'data': data,
+    })
 
 @login_required
 @require_POST
@@ -1315,7 +1441,7 @@ def media_get(request, media_id):
         except:
             file_url = ''
         
-        thumb_url = media.thumb_file_path if media.thumb_file_path else file_url
+        thumb_url = _media_thumb_url(media, file_url, _media_kind(media)) or file_url
         slider_url = media.slider_file_path if media.slider_file_path else file_url
         
         data = {
@@ -2667,12 +2793,14 @@ def student_datatable(request):
         # Filter by Type (Student vs Applicant)
         if list_type == 'applicant':
             # Applicants are those with status=False and active=False
+            # "Paid" includes a registration fee on an active installment plan (first payment confirmed)
+            from home.installments import registration_paid_q
             if payment_status_filter == 'unpaid':
-                students = students.filter(status=False, active=False, is_paid=False)
+                students = students.filter(status=False, active=False).exclude(registration_paid_q())
             elif payment_status_filter == 'all':
                 students = students.filter(status=False, active=False)
             else: # Default or 'paid'
-                students = students.filter(status=False, active=False, is_paid=True)
+                students = students.filter(status=False, active=False).filter(registration_paid_q())
         else:
             # Students list should show ALL records to allow filtering by Pending/Approved
             # Previously: students = students.filter(approve_date__isnull=False)
@@ -2722,8 +2850,15 @@ def student_datatable(request):
             )
 
         # Pagination
-        students = students[start:start + length]
-        
+        students = list(students[start:start + length])
+
+        # Registration fee on an active installment plan (first payment confirmed): shown as "Installment Plan"
+        from home.installments import registration_paid_q
+        unpaid_ids = [st.id for st in students if not st.is_paid]
+        on_plan_ids = set(
+            Students.objects.filter(id__in=unpaid_ids).filter(registration_paid_q()).values_list('id', flat=True)
+        ) if unpaid_ids else set()
+
         # Format data
         data = []
         for student in students:
@@ -2778,9 +2913,10 @@ def student_datatable(request):
             '''
             
             # Payment Badge
-            payment_status_class = 'approved' if student.is_paid else 'inactive'
-            payment_status_text = 'Paid' if student.is_paid else 'Unpaid'
-            payment_icon = 'credit-card' if student.is_paid else 'exclamation-circle'
+            on_plan = student.id in on_plan_ids
+            payment_status_class = 'approved' if (student.is_paid or on_plan) else 'inactive'
+            payment_status_text = 'Paid' if student.is_paid else ('Installment Plan' if on_plan else 'Unpaid')
+            payment_icon = 'credit-card' if student.is_paid else ('calendar-check' if on_plan else 'exclamation-circle')
             
             # Status badges - stacked for mobile
             status_html = f'''
@@ -2928,6 +3064,7 @@ def student_create(request):
 #@login_required
 def student_get(request, student_id):
     """Get student details"""
+    from home.installments import registration_on_active_plan
     try:
         student = Students.objects.select_related('user', 'language').get(id=student_id)
         
@@ -2986,6 +3123,7 @@ def student_get(request, student_id):
             'status': 1 if student.status else 0,
             'active': 1 if student.active else 0,
             'is_paid': student.is_paid,
+            'on_installment_plan': registration_on_active_plan(student),
             'approve_date': student.approve_date.strftime('%Y-%m-%d %H:%M:%S') if student.approve_date else None,
             'created_at': student.created_at.strftime('%Y-%m-%d %H:%M:%S') if student.created_at else 'N/A',
             'updated_at': student.updated_at.strftime('%Y-%m-%d %H:%M:%S') if student.updated_at else 'N/A',
@@ -3087,8 +3225,10 @@ def student_detail(request, student_id, template_name='admin/students/view.html'
         if p.is_proof_pending
     ]
 
+    from home.installments import registration_on_active_plan
     context = {
         'student': student,
+        'registration_on_plan': registration_on_active_plan(student),
         'subjects': summary['subjects'],
         'exams': exams,
         'assignments': assignments,
@@ -6155,7 +6295,7 @@ def support_delete(request, support_id):
 @login_required
 def uploads_list(request):
     uploads = Uploads.objects.select_related(
-        "subject", "video_id", "youtube", "media", "created_by"
+        "subject", "subject__branches", "video_id__youtube", "video_id__media", "youtube", "media", "created_by"
     ).order_by("-id")
 
     context = {"uploads": uploads}
@@ -6194,6 +6334,7 @@ def uploads_edit(request, id):
             upload.save()
             messages.success(request, "Upload updated successfully.")
             return redirect("uploads_list")
+        messages.error(request, "Please correct the errors below.")
     else:
         form = UploadForm(instance=upload)
 
@@ -6205,7 +6346,13 @@ def uploads_edit(request, id):
 
 @login_required
 def uploads_view(request, id):
-    upload = get_object_or_404(Uploads, id=id)
+    upload = get_object_or_404(
+        Uploads.objects.select_related(
+            "subject", "subject__branches", "video_id__youtube", "video_id__media",
+            "youtube", "media", "created_by", "updated_by",
+        ),
+        id=id,
+    )
     return render(request, "admin/uploads/uploads_view.html", {
         "upload": upload
     })
@@ -6419,20 +6566,280 @@ def payment_dashboard(request):
 
     return render(request, "admin/payments/payments_dashboard.html", context)
 
+# Where a payment came from, in the order the KPI cards show them.
+PAYMENT_SOURCES = (
+    ("student", "Student (logged in)", "fa-user-graduate"),
+    ("guest", "Guest / Donor", "fa-user"),
+    ("applicant", "Applicant", "fa-file-signature"),
+    ("church", "Church", "fa-church"),
+    ("fee_plan", "Installment plan", "fa-calendar-check"),
+    ("admin", "Recorded by admin", "fa-user-shield"),
+)
+PAYMENT_SOURCE_LABELS = {key: label for key, label, _ in PAYMENT_SOURCES}
+
+
+def _payment_source(p):
+    """Bucket one payment by who paid and through which form."""
+    code = (p.code or "").upper()
+    group = (p.person_group or "").strip().lower()
+    if code == "FEE_PLAN":
+        return "fee_plan"
+    if code == "ADMIN_FEE":
+        return "admin"
+    if p.church_admin_id or group in ("church", "church_admin"):
+        return "church"
+    if group == "applicant":
+        return "applicant"
+    if p.student_id or group == "student":
+        return "student"
+    return "guest"
+
+
+def _payment_type_label(p):
+    """What the payment was for, read from its code."""
+    code = (p.code or "").upper()
+    if code.startswith("RETEST-"):
+        return "Exam retest"
+    return {
+        "FEE_PLAN": "Installment",
+        "ADMIN_FEE": "Offline payment",
+        "STUDENT_PAY": "Online payment",
+        "GUEST_PAY": "Online payment",
+    }.get(code, "")
+
+
+def _payment_status(p):
+    if p.is_paid:
+        return "paid"
+    if p.is_proof_pending:
+        return "verify"
+    return "pending"
+
+
+def _payment_source_q():
+    """One DB filter per source, mirroring _payment_source(): each excludes the sources before it."""
+    from django.db.models import Q
+    rules = [
+        ("fee_plan", Q(code__iexact="FEE_PLAN")),
+        ("admin", Q(code__iexact="ADMIN_FEE")),
+        ("church", Q(church_admin__isnull=False) | Q(person_group__iexact="church") | Q(person_group__iexact="church_admin")),
+        ("applicant", Q(person_group__iexact="applicant")),
+        ("student", Q(student__isnull=False) | Q(person_group__iexact="student")),
+    ]
+    out, earlier = {}, Q()
+    for key, rule in rules:
+        out[key] = rule & ~earlier if earlier else rule
+        earlier = earlier | rule
+    out["guest"] = ~earlier
+    return out
+
+
+def _payment_status_q():
+    from django.db.models import Q
+    no_proof = Q(zelle_screenshot__isnull=True) | Q(zelle_screenshot="")
+    return {
+        "paid": Q(is_paid=True),
+        "verify": Q(is_paid=False) & ~no_proof,
+        "pending": Q(is_paid=False) & no_proof,
+    }
+
+
 @login_required
 def payments_list(request):
+    from django.db.models import Count, Sum
     sync_retest_payments_in_db()
-    payments = Payments.objects.filter(deleted_at__isnull=True).order_by("-id")
-    return render(request, "admin/payments/payments_list.html", {"payments": payments})
+    base = Payments.objects.filter(deleted_at__isnull=True)
+    source_q = _payment_source_q()
+    status_q = _payment_status_q()
+
+    # Every KPI in one query: a count and a collected total per source, plus the status counts.
+    aggs = {"all_count": Count("id"), "all_paid": Sum("amount", filter=status_q["paid"]),
+            "pending_amount": Sum("amount", filter=~status_q["paid"])}
+    for key in source_q:
+        aggs[f"{key}_count"] = Count("id", filter=source_q[key])
+        aggs[f"{key}_paid"] = Sum("amount", filter=source_q[key] & status_q["paid"])
+    for key in status_q:
+        aggs[f"st_{key}"] = Count("id", filter=status_q[key])
+    totals = base.aggregate(**aggs)
+
+    zero = 0
+    kpis = [{"key": "all", "label": "All payments", "icon": "fa-layer-group",
+             "count": totals["all_count"], "paid": totals["all_paid"] or zero}]
+    kpis += [{"key": key, "label": label, "icon": icon,
+              "count": totals[f"{key}_count"], "paid": totals[f"{key}_paid"] or zero}
+             for key, label, icon in PAYMENT_SOURCES]
+    status_counts = {key: totals[f"st_{key}"] for key in status_q}
+
+    source_filter = request.GET.get("source", "all")
+    if source_filter not in {k["key"] for k in kpis}:
+        source_filter = "all"
+    status_filter = request.GET.get("status", "all")
+    if status_filter not in ("all", *status_q):
+        status_filter = "all"
+    try:
+        start_page = max(int(request.GET.get("page", 1)), 1)
+    except ValueError:
+        start_page = 1
+
+    return render(request, "admin/payments/payments_list.html", {
+        "kpis": kpis,
+        "total_count": totals["all_count"],
+        "status_counts": status_counts,
+        "total_paid": totals["all_paid"] or zero,
+        "pending_amount": totals["pending_amount"] or zero,
+        "source_filter": source_filter,
+        "status_filter": status_filter,
+        "start_page": start_page,
+    })
+
+
+def _payment_row(p):
+    """The cells of one payments-table row, as HTML for DataTables."""
+    from django.utils.html import format_html
+    from django.utils.safestring import mark_safe
+    view_url = reverse("payments_view", args=[p.id])
+    delete_url = reverse("payments_delete", args=[p.id])
+
+    contact = p.email or ""
+    if p.phone:
+        contact = f"{contact} · {p.phone}" if contact else p.phone
+    payer = format_html('<a href="{}" class="p-name">{}</a><div class="p-sub">{}</div>', view_url, p.name or "—", contact)
+    if p.student_id:
+        sid = f" · {p.student.student_id}" if p.student.student_id else ""
+        payer += format_html(
+            '<a href="{}" class="p-link" title="Open student profile"><i class="fas fa-user-graduate"></i> {}{}</a>',
+            reverse("student_detail", args=[p.student_id]), str(p.student), sid,
+        )
+
+    source = _payment_source(p)
+    type_label = _payment_type_label(p)
+    source_html = format_html('<span class="src k-{}">{}</span>', source, PAYMENT_SOURCE_LABELS[source])
+    if type_label:
+        source_html += format_html('<span class="p-type">{}</span>', type_label)
+
+    status = _payment_status(p)
+    status_text = {"paid": "Paid", "verify": "Verify proof", "pending": "Pending"}[status]
+    status_html = format_html('<span class="st st-{}">{}</span><span class="p-method">{}</span>',
+                              status, status_text, p.payment_method_label)
+
+    date_html = format_html('<div class="p-date">{}', p.created_at.strftime("%b %d, %Y") if p.created_at else "—")
+    if p.is_paid and p.updated_at:
+        date_html += format_html("<small>Paid {}</small>", p.updated_at.strftime("%b %d, %Y"))
+    date_html += mark_safe("</div>")
+
+    actions = format_html(
+        '<div class="row-actions">'
+        '<a href="{}" class="ra-btn ra-view" title="View payment" aria-label="View payment {}"><i class="fas fa-eye"></i></a>'
+        '<button type="submit" class="ra-btn ra-del" formaction="{}" title="Delete payment" aria-label="Delete payment {}" '
+        'data-name="{}"><i class="fas fa-trash"></i></button></div>',
+        view_url, p.id, delete_url, p.id, p.name or "this payer",
+    )
+
+    return {
+        "id": p.id,
+        "check": format_html('<input type="checkbox" name="ids" class="bulk-checkbox" value="{}" aria-label="Select payment {}">', p.id, p.id),
+        "payer": payer,
+        "source": source_html,
+        "amount": f"${p.amount:,.2f}" if p.amount else "—",
+        "status": status_html,
+        "date": date_html,
+        "actions": actions,
+    }
+
+
+@login_required
+def payments_datatable(request):
+    """Server-side paging for the payments table: filter, search, sort and slice in the database."""
+    from django.db.models import Q
+    from django.http import JsonResponse
+
+    def _int(name, default):
+        try:
+            return int(request.GET.get(name, default))
+        except (TypeError, ValueError):
+            return default
+
+    draw = _int("draw", 1)
+    start = max(_int("start", 0), 0)
+    length = min(max(_int("length", 25), 1), 100)
+
+    base = Payments.objects.filter(deleted_at__isnull=True)
+    qs = base
+    source = request.GET.get("source", "all")
+    source_q = _payment_source_q()
+    if source in source_q:
+        qs = qs.filter(source_q[source])
+    status = request.GET.get("status", "all")
+    status_q = _payment_status_q()
+    if status in status_q:
+        qs = qs.filter(status_q[status])
+    records_total = qs.count()  # total in the current view, before the search box
+
+    term = (request.GET.get("search[value]") or "").strip()
+    if term:
+        qs = qs.filter(
+            Q(name__icontains=term) | Q(email__icontains=term) | Q(phone__icontains=term)
+            | Q(code__icontains=term) | Q(payment_method__icontains=term)
+            | Q(student__student_id__icontains=term) | Q(student__first_name__icontains=term)
+            | Q(student__last_name__icontains=term) | Q(zelle_reference__icontains=term)
+        )
+    records_filtered = qs.count() if term else records_total
+
+    order_fields = {1: "name", 3: "amount", 4: "is_paid", 5: "created_at"}
+    col = _int("order[0][column]", -1)
+    if col in order_fields:
+        field = order_fields[col]
+        if request.GET.get("order[0][dir]") == "desc":
+            field = "-" + field
+        qs = qs.order_by(field, "-id")
+    else:
+        qs = qs.order_by("-id")  # newest first
+
+    page = qs.select_related("student")[start:start + length]
+    return JsonResponse({
+        "draw": draw,
+        "recordsTotal": records_total,
+        "recordsFiltered": records_filtered,
+        "data": [_payment_row(p) for p in page],
+    })
 
 @login_required
 def payments_view(request, id):
-    payment = get_object_or_404(Payments, id=id, deleted_at__isnull=True)
+    payment = get_object_or_404(
+        Payments.objects.select_related("student", "church_admin", "subjects_id", "fee_account"),
+        id=id, deleted_at__isnull=True,
+    )
     # determine a sensible "paid date" — we use updated_at if the record is marked paid, otherwise -
     paid_date = payment.updated_at if payment.is_paid else None
+    source = _payment_source(payment)
+
+    # The student this payment belongs to: linked directly, or through its installment plan.
+    student = payment.student or (payment.fee_account.student if payment.fee_account_id else None)
+
+    line_items = list(payment.subjects.select_related("subject").all())
+    allocations = list(
+        payment.installment_allocations.select_related("installment").order_by("installment__sequence")
+    )
+
+    # Other payments by the same student, so the admin can jump between them.
+    related_payments = []
+    if student:
+        related_payments = list(
+            Payments.objects.filter(student=student, deleted_at__isnull=True)
+            .exclude(id=payment.id).order_by("-id")[:8]
+        )
+
     return render(request, "admin/payments/payments_view.html", {
         "payment": payment,
-        "paid_date": paid_date
+        "paid_date": paid_date,
+        "source": source,
+        "source_label": PAYMENT_SOURCE_LABELS[source],
+        "type_label": _payment_type_label(payment),
+        "status_key": _payment_status(payment),
+        "student": student,
+        "line_items": line_items,
+        "allocations": allocations,
+        "related_payments": related_payments,
     })
 
 @login_required
@@ -6482,13 +6889,78 @@ def users_list(request):
         }
         return render(request, "admin/users/church_students_list.html", context)
     else:
-        qs = Users.objects.filter(deleted_at__isnull=True).order_by("-id")
-        if user_type == 'normal':
-            qs = qs.filter(church_admin__isnull=True)
-            page_title = "Normal Users"
+        base_qs = Users.objects.filter(deleted_at__isnull=True, church_admin__isnull=True)
+        page_title = "Normal Users"
+
+        # ---- Role KPIs (counts per role, on the same base set as the list) ----
+        role_counts = {
+            row["user_roles__role_id"]: row["c"]
+            for row in base_qs.filter(user_roles__isnull=False)
+            .values("user_roles__role_id")
+            .annotate(c=Count("id", distinct=True))
+        }
+        role_icons = {
+            "admin": ("fa-user-shield", "purple"),
+            "assistant admin": ("fa-user-cog", "blue"),
+            "teacher": ("fa-chalkboard-teacher", "yellow"),
+            "student": ("fa-user-graduate", "blue"),
+            "church user": ("fa-church", "pink"),
+            "guest": ("fa-user-clock", "yellow"),
+            "content manager": ("fa-edit", "purple"),
+        }
+        all_roles = Roles.objects.filter(deleted_at__isnull=True).order_by("id")
+        role_kpis = []
+        for r in all_roles:
+            icon, color = role_icons.get((r.name or "").strip().lower(), ("fa-user-tag", "blue"))
+            role_kpis.append({
+                "id": r.id,
+                "name": r.name,
+                "count": role_counts.get(r.id, 0),
+                "icon": icon,
+                "color": color,
+            })
+        total_users_count = base_qs.count()
+        no_role_count = base_qs.filter(user_roles__isnull=True).count()
+
+        # ---- Role filter ----
+        qs = base_qs
+        selected_role = (request.GET.get("role") or "").strip()
+        selected_role_name = ""
+        if selected_role == "none":
+            qs = qs.filter(user_roles__isnull=True)
+            selected_role_name = "No Role"
+        elif selected_role.isdigit():
+            qs = qs.filter(user_roles__role_id=int(selected_role)).distinct()
+            selected_role_name = next((k["name"] for k in role_kpis if str(k["id"]) == selected_role), "")
         else:
-            qs = qs.filter(church_admin__isnull=True)
-            page_title = "Normal Users"
+            selected_role = ""
+
+        # ---- Search ----
+        search_q = (request.GET.get("q") or "").strip()
+        if search_q:
+            qs = qs.filter(Q(name__icontains=search_q) | Q(username__icontains=search_q) | Q(email__icontains=search_q))
+
+        # ---- Sorting ----
+        sort = request.GET.get("sort") or "newest"
+        sort_map = {
+            "newest": ["-id"],
+            "oldest": ["id"],
+            "name": ["name", "id"],
+            "name_desc": ["-name", "-id"],
+            "role": [],
+            "role_desc": [],
+        }
+        if sort not in sort_map:
+            sort = "newest"
+        if sort.startswith("role"):
+            from django.db.models import F, Min
+            qs = qs.annotate(first_role_name=Min("user_roles__role__name"))
+            role_order = F("first_role_name").asc(nulls_last=True) if sort == "role" else F("first_role_name").desc(nulls_last=True)
+            qs = qs.order_by(role_order, "name")
+        else:
+            qs = qs.order_by(*sort_map[sort])
+
+        qs = qs.prefetch_related("user_roles__role")
 
         try:
             per_page = int(request.GET.get("per_page", 25))
@@ -6518,6 +6990,13 @@ def users_list(request):
             "per_page": per_page,
             "querystring": querystring,
             "page_title": page_title,
+            "role_kpis": role_kpis,
+            "total_users_count": total_users_count,
+            "no_role_count": no_role_count,
+            "selected_role": selected_role,
+            "selected_role_name": selected_role_name,
+            "sort": sort,
+            "search_q": search_q,
         }
         return render(request, "admin/users/users_list.html", context)
 
@@ -6631,9 +7110,28 @@ def users_edit(request, id):
 
 @login_required
 def users_view(request, id):
-    user = get_object_or_404(Users, id=id, deleted_at__isnull=True)
+    user = get_object_or_404(
+        Users.objects.select_related('church_admin'), id=id, deleted_at__isnull=True
+    )
+    # Records this login account is linked to, so the page can jump to them.
+    linked_students = list(
+        Students.objects.filter(user=user)
+        .select_related('course_applied')
+        .order_by('-id')
+    )
+    linked_staff = Staffs.objects.filter(user=user, deleted_at__isnull=True).first()
+    roles = [ur.role.name for ur in user.user_roles.select_related('role') if ur.role]
+    # Churches this user administers (their student record is the church's primary admin).
+    managed_churches = list(
+        ChurchAdmins.objects.filter(student__user=user, deleted_at__isnull=True).order_by('-id')
+    )
     return render(request, "admin/users/users_view.html", {
         "user": user,
+        "linked_students": linked_students,
+        "primary_student": linked_students[0] if linked_students else None,
+        "linked_staff": linked_staff,
+        "roles": roles,
+        "managed_churches": managed_churches,
         "now": timezone.now(),
     })
 
@@ -8716,10 +9214,14 @@ def media_library_json(request):
     search_query = request.GET.get('search', '')
     
     media_list = MediaLibrary.objects.all().order_by('-created_at')
-    
+
+    kind_filter = request.GET.get('kind', '')
+    if kind_filter in MEDIA_KIND_ALIASES:
+        media_list = media_list.filter(_media_type_filter_q(kind_filter))
+
     if search_query:
         media_list = media_list.filter(file_name__icontains=search_query)
-        
+
     per_page = 18 # 6x3 grid
     paginator = Paginator(media_list, per_page)
     
@@ -8749,13 +9251,13 @@ def media_library_json(request):
                 except:
                     media_url = ''
 
-            thumb_url = ''
-            if media.thumb_file_path:
-                thumb_url = media.thumb_file_path
-            elif media.media_type == 'image' and media_url:
+            kind = _media_kind(media)
+            if kind == 'image':
+                thumb_url = _media_thumb_url(media, media_url, kind)
+            elif kind == 'video':
                 thumb_url = media_url
-            elif media.media_type == 'video' and media_url:
-                thumb_url = media_url
+            else:
+                thumb_url = ''
 
             data.append({
                 'id': media.id,
@@ -9523,10 +10025,37 @@ def church_admin_applications_list(request):
     """
     List all church admin applications.
     """
-    applications = ChurchAdminApplication.objects.all().order_by('-id')
-    
+    applications = list(
+        ChurchAdminApplication.objects.select_related('student', 'church_code_settings').order_by('-id')
+    )
+    active_admins = list(
+        ChurchAdmins.objects.filter(deleted_at__isnull=True)
+        .select_related('student', 'church_code', 'church_code__branches')
+        .order_by('-id')
+    )
+
+    # Link each approved application to the church admin record it created,
+    # so the row can open that admin's detail page.
+    admin_by_key = {}
+    for admin in active_admins:
+        key = (admin.student_id, (admin.name_of_church or '').strip().lower())
+        admin_by_key.setdefault(key, admin)
+    for app in applications:
+        app.church_admin = None
+        if app.status == 'approved':
+            app.church_admin = admin_by_key.get(
+                (app.student_id, (app.name_of_church or '').strip().lower())
+            )
+
+    tab = request.GET.get('tab', 'applications')
+    if tab not in ('applications', 'active'):
+        tab = 'applications'
+
     return render(request, 'admin/church_admin_applications.html', {
         'applications': applications,
+        'active_admins': active_admins,
+        'pending_count': sum(1 for a in applications if a.status == 'pending'),
+        'active_tab': tab,
         'page_title': 'Church Admin Applications'
     })
 
@@ -9642,18 +10171,18 @@ def get_church_admin_application_details(request, application_id):
         return JsonResponse({'success': False, 'message': str(e)}, status=500)
 
 
+def _can_bulk_upload(user):
+    """The Admin role, or any role granted the 'bulk-upload-users' permission in Roles & Permissions."""
+    from menu.templatetags.admin_tags import has_permission
+    return has_permission(user, 'bulk-upload-users')
+
+
 @login_required
 def bulk_upload_church_users(request):
     """
     View for bulk uploading Church Admins and Church Users from the administrator panel.
     """
-    try:
-        role_user = request.user.user_roles.first()
-        role_name = role_user.role.name if (role_user and role_user.role) else None
-    except Exception:
-        role_name = None
-
-    if not (request.user.is_superuser or request.user.is_staff or role_name == 'Admin'):
+    if not _can_bulk_upload(request.user):
         messages.error(request, "You do not have permission to access the bulk upload page.")
         return redirect('users_list')
 
@@ -10407,13 +10936,7 @@ def download_bulk_template(request, type_name):
     """
     Generate and download sample Excel file for bulk upload templates.
     """
-    try:
-        role_user = request.user.user_roles.first()
-        role_name = role_user.role.name if (role_user and role_user.role) else None
-    except Exception:
-        role_name = None
-
-    if not (request.user.is_superuser or request.user.is_staff or role_name == 'Admin'):
+    if not _can_bulk_upload(request.user):
         return HttpResponse("Unauthorized", status=403)
 
     import openpyxl
@@ -10464,13 +10987,7 @@ def download_failed_rows(request):
     """
     Download Excel spreadsheet containing only the failed rows from the last bulk upload execution.
     """
-    try:
-        role_user = request.user.user_roles.first()
-        role_name = role_user.role.name if (role_user and role_user.role) else None
-    except Exception:
-        role_name = None
-
-    if not (request.user.is_superuser or request.user.is_staff or role_name == 'Admin'):
+    if not _can_bulk_upload(request.user):
         return HttpResponse("Unauthorized", status=403)
 
     failed_rows = request.session.get('bulk_upload_failed_rows')

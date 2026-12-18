@@ -130,6 +130,7 @@ def student_fee_plan_start(request):
             first_payment=request.POST.get("first_payment"),
             plan_months=request.POST.get("plan_months"),
             monthly_amount=request.POST.get("monthly_amount") or None,
+            frequency=request.POST.get("payment_frequency"),
         )
     except inst.PlanError as exc:
         messages.error(request, str(exc))
@@ -290,6 +291,7 @@ def inactive_plan_start(request):
                 first_payment=request.POST.get("first_payment"),
                 plan_months=request.POST.get("plan_months"),
                 monthly_amount=request.POST.get("monthly_amount") or None,
+                frequency=request.POST.get("payment_frequency"),
             )
     except inst.PlanError as exc:
         messages.error(request, str(exc))

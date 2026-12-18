@@ -34,7 +34,7 @@ REQUEST_TIMEOUT_SECONDS = 12
 CONTACT_INFO = {
     "address": "PO Box 308, Buford, GA 30515-0308",
     "phone": "678-856-1076",
-    "email": "trinitytheologicalseminary@gmail.com",
+    "email": "info@mytts.org",
 }
 
 ACTION_LINKS = [

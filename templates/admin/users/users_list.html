@@ -9,6 +9,9 @@
 .pagination .page-link { display:inline-block; padding:6px 10px; border-radius:6px; border:1px solid transparent; text-decoration:none; color:inherit; }
 .pagination .active .page-link { background:#111827; color:#fff; border-color:transparent; font-weight:700; }
 .pagination .disabled .page-link { color:#9CA3AF; cursor:default; }
+.users-filter-bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:4px 0 8px; }
+.users-kpis .adm-kpi.is-active { border-color:#0d9488; box-shadow:0 0 0 2px rgba(13,148,136,.18); }
+.role-chip { display:inline-block; padding:2px 8px; margin:1px 2px; border-radius:999px; font-size:12px; font-weight:600; background:#eef2ff; color:#3730a3; }
 @media(max-width:600px) {
   .pagination .page-link { padding:6px 8px; font-size:13px; }
 }
@@ -33,26 +36,66 @@
             {% if request.user|has_permission:'manage-users' %}
             <a href="{% url 'users_create' %}" class="btn btn-primary">Create User</a>
             {% endif %}
-            <div style="display:flex;gap:12px;align-items:center;">
-                <form method="get" id="perPageForm" style="display:flex;gap:8px;align-items:center;">
-                    {# Preserve other GET params #}
-                    {% for key, value in request.GET.items %}
-                        {% if key != 'per_page' and key != 'page' %}
-                            <input type="hidden" name="{{ key }}" value="{{ value }}">
-                        {% endif %}
-                    {% endfor %}
-                    <label class="small-muted" for="per_page">Show</label>
-                    <select name="per_page" id="per_page" class="form-select" onchange="document.getElementById('perPageForm').submit();" style="width:90px;">
-                        <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
-                        <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
-                        <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
-                        <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
-                    </select>
-                    <span class="small-muted">per page</span>
-                </form>
-            </div>
         </div>
     </div>
+
+    {# ---------- Role KPIs (click to list those users) ---------- #}
+    {% with kq=request.GET.type|default:"" %}
+    <div class="adm-kpis users-kpis">
+        <a href="?{% if kq %}type={{ kq }}&{% endif %}sort={{ sort }}&per_page={{ per_page }}" class="adm-kpi {% if not selected_role %}is-active{% endif %}">
+            <div><div class="l">All Users</div><div class="v">{{ total_users_count }}</div></div>
+            <div class="stat-icon blue"><i class="fas fa-users"></i></div>
+        </a>
+        {% for k in role_kpis %}
+        <a href="?{% if kq %}type={{ kq }}&{% endif %}role={{ k.id }}&sort={{ sort }}&per_page={{ per_page }}" class="adm-kpi {% if selected_role == k.id|stringformat:'s' %}is-active{% endif %}" title="Show {{ k.name }} users">
+            <div><div class="l">{{ k.name }}</div><div class="v">{{ k.count }}</div></div>
+            <div class="stat-icon {{ k.color }}"><i class="fas {{ k.icon }}"></i></div>
+        </a>
+        {% endfor %}
+        <a href="?{% if kq %}type={{ kq }}&{% endif %}role=none&sort={{ sort }}&per_page={{ per_page }}" class="adm-kpi {% if selected_role == 'none' %}is-active{% endif %}" title="Users without any role">
+            <div><div class="l">No Role</div><div class="v">{{ no_role_count }}</div></div>
+            <div class="stat-icon pink"><i class="fas fa-user-slash"></i></div>
+        </a>
+    </div>
+    {% endwith %}
+
+    {# ---------- Filter / sort bar ---------- #}
+    <form method="get" id="usersFilterForm" class="users-filter-bar">
+        {% if request.GET.type %}<input type="hidden" name="type" value="{{ request.GET.type }}">{% endif %}
+        <input type="text" name="q" value="{{ search_q }}" class="form-control" placeholder="Search name, username, email" style="max-width:260px;">
+        <label class="small-muted" for="role">Role</label>
+        <select name="role" id="role" class="form-select" onchange="this.form.submit();" style="width:180px;">
+            <option value="" {% if not selected_role %}selected{% endif %}>All roles</option>
+            {% for k in role_kpis %}
+            <option value="{{ k.id }}" {% if selected_role == k.id|stringformat:'s' %}selected{% endif %}>{{ k.name }} ({{ k.count }})</option>
+            {% endfor %}
+            <option value="none" {% if selected_role == 'none' %}selected{% endif %}>No Role ({{ no_role_count }})</option>
+        </select>
+        <label class="small-muted" for="sort">Sort by</label>
+        <select name="sort" id="sort" class="form-select" onchange="this.form.submit();" style="width:170px;">
+            <option value="newest" {% if sort == 'newest' %}selected{% endif %}>Newest first</option>
+            <option value="oldest" {% if sort == 'oldest' %}selected{% endif %}>Oldest first</option>
+            <option value="name" {% if sort == 'name' %}selected{% endif %}>Name (A–Z)</option>
+            <option value="name_desc" {% if sort == 'name_desc' %}selected{% endif %}>Name (Z–A)</option>
+            <option value="role" {% if sort == 'role' %}selected{% endif %}>Role (A–Z)</option>
+            <option value="role_desc" {% if sort == 'role_desc' %}selected{% endif %}>Role (Z–A)</option>
+        </select>
+        <label class="small-muted" for="per_page">Show</label>
+        <select name="per_page" id="per_page" class="form-select" onchange="this.form.submit();" style="width:90px;">
+            <option value="10" {% if per_page == 10 %}selected{% endif %}>10</option>
+            <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+            <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+            <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        {% if selected_role or search_q or sort != 'newest' %}
+        <a href="?{% if request.GET.type %}type={{ request.GET.type }}{% endif %}" class="btn btn-secondary btn-sm">Reset</a>
+        {% endif %}
+    </form>
+
+    {% if selected_role_name %}
+    <div class="small-muted" style="margin-top:4px;">Showing <strong>{{ paginator.count }}</strong> user{{ paginator.count|pluralize }} with role <strong>{{ selected_role_name }}</strong></div>
+    {% endif %}
 
     <div class="table-container" style="margin-top:12px;">
         <table class="table" style="width:100%; border-collapse:collapse;">
@@ -61,6 +104,7 @@
                     <th style="width:60px;">S.No</th>
                     <th>User</th>
                     <th>Email</th>
+                    <th style="width:170px;">Role</th>
                     <th style="width:120px;">Status</th>
                     <th style="width:160px;">Created At</th>
                     <th style="width:140px;">Actions</th>
@@ -77,6 +121,9 @@
                         </div>
                     </td>
                     <td>{{ u.email }}</td>
+                    <td>
+                        {% for ur in u.user_roles.all %}<span class="role-chip">{{ ur.role.name }}</span>{% empty %}<span class="small-muted">—</span>{% endfor %}
+                    </td>
                     <td>
                         {% if u.is_active %}
                             <span class="status-badge status-active">Active</span>
@@ -117,7 +164,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="6" class="text-center">No users found.</td>
+                    <td colspan="7" class="text-center">No users found.</td>
                 </tr>
                 {% endfor %}
             </tbody>

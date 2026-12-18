@@ -10,14 +10,14 @@
     <p class="ipl-help mb-0">The seminary office is preparing an installment plan for you. You'll be able to choose your plan here once it's ready.</p>
 
     {% elif iplan.state == "choose" %}
-    <p class="ipl-help"><b>${{ iplan.net|floatformat:2 }}</b> is ready to pay in monthly installments at 0% interest. Choose your plan to start.</p>
+    <p class="ipl-help"><b>${{ iplan.net|floatformat:2 }}</b> is ready to pay in installments at 0% interest. Choose your plan to start.</p>
     {% include 'student/partials/_inactive_plan_form.html' %}
 
     {% elif iplan.state == "verifying" %}
     <p class="ipl-help mb-0">Your {{ iplan.proof.payment_method_label }} payment of <b>${{ iplan.proof.amount|floatformat:2 }}</b> is awaiting verification. Your plan starts once it is confirmed.</p>
 
     {% elif iplan.state == "chosen" %}
-    <p class="ipl-help">{{ iplan.plan.get_plan_months_display }} plan for <b>${{ iplan.net|floatformat:2 }}</b>. Pay your first payment of <b>${{ iplan.plan.first_payment_amount|floatformat:2 }}</b> below to start it.</p>
+    <p class="ipl-help">{{ iplan.plan.get_plan_months_display }} plan, {{ iplan.plan.get_payment_frequency_display|lower }} payments, for <b>${{ iplan.net|floatformat:2 }}</b>. Pay your first payment of <b>${{ iplan.plan.first_payment_amount|floatformat:2 }}</b> below to start it.</p>
     <details>
         <summary>View schedule</summary>
         {% include 'student/partials/_inactive_plan_schedule.html' %}
@@ -37,6 +37,7 @@
         <div class="ledger-stat"><span class="ledger-stat-label">Next, {{ iplan.next_due.due_date|date:"M d" }}</span><span class="ledger-stat-value">${{ iplan.next_due.remaining|floatformat:2 }}</span></div>
         {% endif %}
     </div>
+    <p class="ipl-help">{{ iplan.plan.get_payment_frequency_display }} payments, {{ iplan.plan.get_plan_months_display|lower }}, ending {{ iplan.plan.final_due_date|date:"M d, Y" }}.</p>
     {% include 'student/partials/_inactive_plan_schedule.html' %}
 
     {% if iplan.proof %}

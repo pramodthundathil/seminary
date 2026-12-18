@@ -218,13 +218,13 @@
         {% if schedule %}
         <div class="fpx-sched-top">
             {% if schedule_projected %}
-            <div class="m"><i class="fas fa-info-circle"></i> Projected: the student chose a <b>{{ plan.plan_months }}-month</b> plan with a <b>${{ plan.first_payment_amount|floatformat:2 }}</b> first payment. Dates are fixed when that payment is confirmed.</div>
+            <div class="m"><i class="fas fa-info-circle"></i> Projected: the student chose a <b>{{ plan.plan_months }}-month</b> plan ({{ plan.get_payment_frequency_display|lower }} payments) with a <b>${{ plan.first_payment_amount|floatformat:2 }}</b> first payment. Dates are fixed when that payment is confirmed.</div>
             {% else %}
             <div class="bar">
                 <div class="fpx-plan-meta"><span><b style="color:var(--ink)">${{ row.paid|floatformat:2 }}</b> paid of ${{ account.net_amount|floatformat:2 }}</span><span>{% widthratio row.paid account.net_amount 100 %}%</span></div>
                 <div class="fpx-progress"><div style="width:{% widthratio row.paid account.net_amount 100 %}%"></div></div>
             </div>
-            <div class="m">{{ plan.get_plan_months_display }} plan · started <b>{{ plan.start_date|date:"M d, Y" }}</b> · ends <b>{{ plan.final_due_date|date:"M d, Y" }}</b></div>
+            <div class="m">{{ plan.get_plan_months_display }} plan · {{ plan.get_payment_frequency_display|lower }} payments · started <b>{{ plan.start_date|date:"M d, Y" }}</b> · ends <b>{{ plan.final_due_date|date:"M d, Y" }}</b></div>
             {% endif %}
         </div>
         <div class="fpx-sched">

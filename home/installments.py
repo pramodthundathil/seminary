@@ -3,10 +3,12 @@ Student fee installment plans (0% interest).
 
 Rules (from the seminary's requirement):
 - First payment: at least 20% of the finalized net fee, rounded UP to the cent.
-- 6 / 12-month plans: equal monthly installments; the last one absorbs rounding.
-- 24-month plan: the student picks a monthly amount; the minimum is
+- The student picks how often to pay: monthly, quarterly, every 6 months or yearly.
+  An installment interval can never be longer than the plan (no yearly on a 6-month plan).
+- 6 / 12-month plans: equal installments; the last one absorbs rounding.
+- 24-month plan: the student picks the amount of each installment; the monthly minimum is
   balance / 24 rounded UP to the cent. A higher amount clears it sooner.
-- The first installment is due one month after the confirmed first payment.
+- The first installment is due one interval after the confirmed first payment.
   A plan that starts on the 31st is due on the last day of shorter months.
 - No installment is ever due more than 24 months after the first payment.
 - Confirmed payments go to the oldest unpaid amount first.
@@ -29,6 +31,7 @@ CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 FIRST_PAYMENT_RATE = Decimal("0.20")
 PLAN_MONTHS = (6, 12, 24)
+FREQUENCY_LABELS = {1: "monthly", 3: "quarterly", 6: "6-monthly", 12: "yearly"}  # months between installments
 MAX_TERM_MONTHS = 24
 PLAN_PAYMENT_CODE = "FEE_PLAN"
 
@@ -58,11 +61,25 @@ def minimum_first_payment(net_amount):
     return ceil_cents(to_money(net_amount) * FIRST_PAYMENT_RATE)
 
 
-def minimum_monthly_for_24(balance):
+def minimum_monthly_for_24(balance, frequency=1):
+    """Smallest installment, paid every `frequency` months, that clears `balance` within 24 months."""
     balance = to_money(balance)
     if balance <= ZERO:
         return ZERO
-    return ceil_cents(balance / MAX_TERM_MONTHS)
+    return ceil_cents(balance / (MAX_TERM_MONTHS // frequency))
+
+
+def clean_frequency(value, plan_months):
+    """Months between installments, checked against the plan length. Blank means monthly."""
+    try:
+        frequency = int(value) if value not in (None, "") else 1
+    except (TypeError, ValueError):
+        frequency = 0
+    if frequency not in FREQUENCY_LABELS:
+        raise PlanError("Please choose monthly, quarterly, 6-monthly or yearly payments.")
+    if frequency > plan_months:
+        raise PlanError(f"{FREQUENCY_LABELS[frequency].capitalize()} payments need a longer plan. Please choose 12 or 24 months.")
+    return frequency
 
 
 def add_months(start, months):
@@ -86,38 +103,39 @@ def _equal_split(total, count):
     return [base] * (count - 1) + [last]
 
 
-def build_schedule(balance, plan_months, start_date, monthly_amount=None):
+def build_schedule(balance, plan_months, start_date, monthly_amount=None, frequency=1):
     """
-    Monthly installments for `balance` after the first payment.
-    Returns a list of (sequence, due_date, amount); sequence 1 is due one month after `start_date`.
+    Installments for `balance` after the first payment, one every `frequency` months.
+    Returns a list of (sequence, due_date, amount); sequence 1 is due one interval after `start_date`.
     """
     balance = to_money(balance)
     if balance <= ZERO:
         return []
     if plan_months not in PLAN_MONTHS:
         raise PlanError("Please choose a 6, 12 or 24-month plan.")
+    frequency = clean_frequency(frequency, plan_months)
 
     if plan_months in (6, 12):
-        amounts = _equal_split(balance, plan_months)
+        amounts = _equal_split(balance, plan_months // frequency)
         # A balance of a few cents can leave zero-value months; skip them.
         schedule = [(i, amt) for i, amt in enumerate(amounts, start=1) if amt > ZERO]
     else:
-        minimum = minimum_monthly_for_24(balance)
+        minimum = minimum_monthly_for_24(balance, frequency)
         monthly = to_money(monthly_amount) if monthly_amount not in (None, "") else minimum
         if monthly < minimum:
-            raise PlanError(f"The monthly amount must be at least ${minimum:,.2f} to clear the balance within 24 months.")
+            raise PlanError(f"Each installment must be at least ${minimum:,.2f} to clear the balance within 24 months.")
         monthly = min(monthly, balance)
         months = int((balance / monthly).to_integral_value(rounding=ROUND_CEILING))
         amounts = [monthly] * (months - 1) + [balance - monthly * (months - 1)]
         schedule = list(enumerate(amounts, start=1))
 
-    result = [(seq, add_months(start_date, seq), amt) for seq, amt in schedule]
+    result = [(seq, add_months(start_date, seq * frequency), amt) for seq, amt in schedule]
     if result and result[-1][1] > add_months(start_date, MAX_TERM_MONTHS):
         raise PlanError("A plan cannot run longer than 24 months.")
     return result
 
 
-def validate_plan_request(net_amount, first_payment, plan_months, monthly_amount=None):
+def validate_plan_request(net_amount, first_payment, plan_months, monthly_amount=None, frequency=1):
     """Check a student's choice. Returns (first_payment, plan_months, monthly_amount) normalized."""
     net = to_money(net_amount)
     first = to_money(first_payment)
@@ -140,22 +158,23 @@ def validate_plan_request(net_amount, first_payment, plan_months, monthly_amount
     if plan_months not in PLAN_MONTHS:
         raise PlanError("Please choose a 6, 12 or 24-month plan.")
 
+    frequency = clean_frequency(frequency, plan_months)
     monthly = None
     if plan_months == 24:
-        minimum_monthly = minimum_monthly_for_24(balance)
+        minimum_monthly = minimum_monthly_for_24(balance, frequency)
         monthly = to_money(monthly_amount) if monthly_amount not in (None, "") else minimum_monthly
         if monthly < minimum_monthly:
-            raise PlanError(f"The monthly amount must be at least ${minimum_monthly:,.2f} to clear ${balance:,.2f} within 24 months.")
+            raise PlanError(f"Each {FREQUENCY_LABELS[frequency]} installment must be at least ${minimum_monthly:,.2f} to clear ${balance:,.2f} within 24 months.")
         monthly = min(monthly, balance)
     return first, plan_months, monthly
 
 
-def preview_plan(net_amount, first_payment, plan_months, monthly_amount=None, start_date=None):
+def preview_plan(net_amount, first_payment, plan_months, monthly_amount=None, start_date=None, frequency=1):
     """Everything the student sees before checkout."""
-    first, months, monthly = validate_plan_request(net_amount, first_payment, plan_months, monthly_amount)
+    first, months, monthly = validate_plan_request(net_amount, first_payment, plan_months, monthly_amount, frequency)
     start = start_date or timezone.localdate()
     balance = to_money(net_amount) - first
-    schedule = build_schedule(balance, months, start, monthly)
+    schedule = build_schedule(balance, months, start, monthly, frequency)
     rows = []
     running = balance
     for seq, due, amount in schedule:
@@ -168,7 +187,7 @@ def preview_plan(net_amount, first_payment, plan_months, monthly_amount=None, st
         "plan_months": months,
         "monthly_amount": monthly,
         "minimum_first_payment": minimum_first_payment(net_amount),
-        "minimum_monthly_24": minimum_monthly_for_24(balance),
+        "minimum_monthly_24": minimum_monthly_for_24(balance, clean_frequency(frequency, months)) if balance else ZERO,
         "schedule": rows,
         "final_due_date": rows[-1]["due_date"] if rows else start,
     }
@@ -210,7 +229,7 @@ def schedule_rows(plan, today=None):
 def projected_rows(plan, net_amount, start_date=None):
     """The schedule a pending plan will get once its first payment is confirmed (dates from today)."""
     try:
-        preview = preview_plan(net_amount, plan.first_payment_amount, plan.plan_months, plan.monthly_amount, start_date)
+        preview = preview_plan(net_amount, plan.first_payment_amount, plan.plan_months, plan.monthly_amount, start_date, plan.payment_frequency)
     except PlanError:
         return []
     start = start_date or timezone.localdate()
@@ -510,6 +529,37 @@ def registration_plan_status(student):
     return m.StudentFeeAccount.STATUS_ACTIVE
 
 
+def registration_paid_q():
+    """
+    Students filter: the registration fee is settled for admissions purposes, i.e. paid in full,
+    or moved into an installment plan whose first payment (at least 20%) is confirmed.
+    A plan that is only chosen (first payment not yet confirmed) still counts as unpaid.
+    """
+    from django.db.models import Q
+    m = _models()
+    on_plan = (
+        m.Payments.objects.filter(
+            fee_account__status__in=(m.StudentFeeAccount.STATUS_ACTIVE, m.StudentFeeAccount.STATUS_COMPLETED),
+            subjects_id__isnull=True, deleted_at__isnull=True, student__isnull=False,
+        )
+        .exclude(code__in=["ADMIN_FEE", "STUDENT_PAY", PLAN_PAYMENT_CODE])
+        .exclude(code__startswith="RETEST-")
+        .values("student_id")
+    )
+    return Q(is_paid=True) | Q(id__in=on_plan)
+
+
+def with_registration_paid(queryset):
+    """Annotate Students with `registration_settled`: paid in full, or on a plan whose first payment is confirmed."""
+    from django.db.models import BooleanField, ExpressionWrapper
+    return queryset.annotate(registration_settled=ExpressionWrapper(registration_paid_q(), output_field=BooleanField()))
+
+
+def registration_on_active_plan(student):
+    """True when the registration fee is not paid in full but runs on a plan whose first payment is confirmed."""
+    return not student.is_paid and registration_plan_status(student) == _models().StudentFeeAccount.STATUS_ACTIVE
+
+
 def student_undo_account(account, actor=None):
     """Let a student drop a plan they set up themselves, before any payment is made."""
     m = _models()
@@ -544,7 +594,7 @@ def _after_fee_change(account, actor=None):
         return
 
     if not unpaid:
-        due = add_months(today, 1)
+        due = add_months(today, plan.payment_frequency)
         if plan.final_due_date and due > plan.final_due_date:
             due = max(today, plan.final_due_date)
         next_seq = (plan.installments.order_by("-sequence").values_list("sequence", flat=True).first() or 0) + 1
@@ -581,12 +631,14 @@ def _payer_fields(student):
     }
 
 
-def start_plan(account, first_payment, plan_months, monthly_amount=None):
+def start_plan(account, first_payment, plan_months, monthly_amount=None, frequency=1):
     """Save the student's choice and create the first-payment invoice. The schedule starts only once it is confirmed."""
     m = _models()
     if account.status != m.StudentFeeAccount.STATUS_FINALIZED:
         raise PlanError("This fee is not open for a new plan.")
-    first, months, monthly = validate_plan_request(account.net_amount, first_payment, plan_months, monthly_amount)
+    first, months, monthly = validate_plan_request(account.net_amount, first_payment, plan_months, monthly_amount, frequency)
+    # Paid in full upfront: there is nothing to schedule, so the frequency does not matter
+    frequency = clean_frequency(frequency, months) if first < account.net_amount else 1
 
     with transaction.atomic():
         stale = m.Payments.objects.select_for_update().filter(
@@ -600,6 +652,7 @@ def start_plan(account, first_payment, plan_months, monthly_amount=None):
         if plan is None:
             plan = m.InstallmentPlan(account=account)
         plan.plan_months = months
+        plan.payment_frequency = frequency
         plan.first_payment_amount = first
         plan.monthly_amount = monthly
         plan.status = m.InstallmentPlan.STATUS_PENDING
@@ -615,7 +668,7 @@ def start_plan(account, first_payment, plan_months, monthly_amount=None):
         )
         plan.first_payment = payment
         plan.save(update_fields=["first_payment", "updated_at"])
-        log_event(account, "plan_selected", f"{months}-month plan, first payment ${first:,.2f}" + (f", monthly ${monthly:,.2f}" if monthly else ""))
+        log_event(account, "plan_selected", f"{months}-month plan, {FREQUENCY_LABELS[frequency]} payments, first payment ${first:,.2f}" + (f", installments of ${monthly:,.2f}" if monthly else ""))
     return plan, payment
 
 
@@ -704,12 +757,12 @@ def _activate_plan(account, plan, payment):
 
     monthly = plan.monthly_amount
     if plan.plan_months == 24 and balance > ZERO:
-        minimum = minimum_monthly_for_24(balance)
+        minimum = minimum_monthly_for_24(balance, plan.payment_frequency)
         if monthly is None or monthly < minimum:
             monthly = minimum  # the fee changed between choosing and paying
 
     first_inst = m.Installment.objects.create(plan=plan, sequence=0, due_date=start, amount_due=first)
-    schedule = build_schedule(balance, plan.plan_months, start, monthly) if balance > ZERO else []
+    schedule = build_schedule(balance, plan.plan_months, start, monthly, plan.payment_frequency) if balance > ZERO else []
     for seq, due, amount in schedule:
         m.Installment.objects.create(plan=plan, sequence=seq, due_date=due, amount_due=amount)
 
@@ -728,7 +781,7 @@ def _activate_plan(account, plan, payment):
     _record_allocation(payment, first_inst, first)
     log_event(
         account, "plan_activated",
-        f"First payment ${first:,.2f} confirmed (payment #{payment.id}). {len(schedule)} monthly installment(s), final due date {plan.final_due_date:%b %d, %Y}.",
+        f"First payment ${first:,.2f} confirmed (payment #{payment.id}). {len(schedule)} {FREQUENCY_LABELS[plan.payment_frequency]} installment(s), final due date {plan.final_due_date:%b %d, %Y}.",
     )
     try:
         from home.emails import send_plan_activated_email

@@ -4,7 +4,7 @@
 
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
-<div class="gallery-container">
+<div class="gallery-container upl-list">
     <nav aria-label="Breadcrumb">
         <ol class="adm-crumbs">
             <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
@@ -16,14 +16,12 @@
     <div class="adm-head">
         <div class="adm-avatar"><i class="fas fa-cloud-upload-alt"></i></div>
         <div class="adm-head-txt">
-            <h1>Uploads List</h1>
-            <div class="meta">Study materials and linked media</div>
+            <h1>Uploads</h1>
+            <div class="meta">Study materials and their linked files</div>
         </div>
         <div class="actions">
-            <button type="submit" form="bulkDeleteForm" class="btn btn-danger mr-2" id="bulkDeleteBtn" disabled onclick="return confirm('Are you sure you want to delete selected items?')"><i class="fas fa-trash"></i> Delete Selected</button>
-            <a href="{% url 'uploads_create' %}" class="btn btn-primary">
-                <i class="fas fa-plus"></i> Add Upload
-            </a>
+            <button type="submit" form="bulkDeleteForm" class="btn btn-danger" id="bulkDeleteBtn" disabled onclick="return confirm('Delete the selected uploads?')"><i class="fas fa-trash"></i> Delete Selected</button>
+            <a href="{% url 'uploads_create' %}" class="btn btn-primary"><i class="fas fa-plus"></i> Add Upload</a>
         </div>
     </div>
 
@@ -31,196 +29,167 @@
         <form id="bulkDeleteForm" method="POST" action="{% url 'uploads_bulk_delete' %}">
             {% csrf_token %}
             <table id="uploadsTable" class="display" style="width:100%">
-            <thead>
-                <tr>
-                    <th class="text-center" style="width: 40px;"><input type="checkbox" id="selectAll"></th>
-                    <th class="sno">S.No</th>
-                    <th>Upload Name</th>
-                    <th>Code</th>
-                    <th>Type</th>
-                    <th>Linked Content</th>
-                    <th>Status</th>
-                    <th>Created At</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-
-            <tbody>
-                {% for upload in uploads %}
-                <tr>
-                    <td class="text-center"><input type="checkbox" name="ids" class="bulk-checkbox" value="{{ upload.id }}"></td>
-                    <td>{{ forloop.counter }}</td>
-
-                    <td>
-                        <div style="line-height:1.3;">
-                            <div style="font-weight:600;font-size:14px;color:var(--text-dark);">
-                                {{ upload.upload_name }}
-                            </div>
-                        </div>
-                    </td>
-
-                    <td>{{ upload.code }}</td>
-
-                    <td>
-                        {% if upload.media %}
-                        <span class="badge badge-info">Media</span>
-                        {% elif upload.video_id %}
-                        <span class="badge badge-primary">Video</span>
-                        {% elif upload.youtube %}
-                        <span class="badge badge-danger">YouTube</span>
-                        {% else %}
-                        <span class="badge badge-secondary">Other</span>
-                        {% endif %}
-                        <div style="font-size: 11px; margin-top: 2px;" class="text-uppercase text-muted">
-                            {{ upload.format }}</div>
-                    </td>
-
-                    <td style="font-size: 13px;">
-                        {% if upload.media %}
-                        <i class="fas fa-image text-muted mr-1"></i> {{ upload.media.file_name|truncatechars:20 }}
-                        {% elif upload.video_id %}
-                        <i class="fas fa-video text-muted mr-1"></i> {{ upload.video_id.title|truncatechars:20 }}
-                        {% elif upload.youtube %}
-                        <i class="fab fa-youtube text-muted mr-1"></i> YouTube
-                        {% else %}
-                        -
-                        {% endif %}
-                    </td>
-
-                    <td>
-                        {% if upload.status %}
-                        <span class="status-badge status-active">Active</span>
-                        {% else %}
-                        <span class="status-badge status-inactive">Inactive</span>
-                        {% endif %}
-                    </td>
-
-                    <td>{{ upload.created_at|date:"Y-m-d H:i" }}</td>
-
-                    <td>
-                        <div class="btn-group" role="group">
-                            <a href="{% url 'uploads_view' upload.id %}" class="btn btn-info btn-sm mr-1" title="View Details">
-                                <i class="fas fa-eye"></i>
-                            </a>
-                            <div class="btn-group" role="group">
-                                <button id="btnGroupDrop{{ upload.id }}" type="button" class="btn btn-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                                    Actions
-                                </button>
-                                <div class="dropdown-menu" aria-labelledby="btnGroupDrop{{ upload.id }}">
-                                    <a class="dropdown-item" href="{% url 'uploads_edit' upload.id %}">
-                                        <i class="fas fa-edit mr-2 text-primary"></i> Edit
-                                    </a>
-                                    <div class="dropdown-divider"></div>
-                                    <a class="dropdown-item" href="{% url 'uploads_delete' upload.id %}" onclick="return confirm('Are you sure you want to delete this upload?')">
-                                        <i class="fas fa-trash mr-2 text-danger"></i> <span class="text-danger">Delete</span>
-                                    </a>
+                <thead>
+                    <tr>
+                        <th class="text-center"><input type="checkbox" id="selectAll" aria-label="Select all"></th>
+                        <th>S.No</th>
+                        <th>Upload Name</th>
+                        <th>Subject</th>
+                        <th>Type</th>
+                        <th>Source</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for upload in uploads %}
+                    <tr>
+                        <td class="text-center"><input type="checkbox" name="ids" class="bulk-checkbox" value="{{ upload.id }}" aria-label="Select {{ upload.upload_name }}"></td>
+                        <td class="upl-num">{{ forloop.counter }}</td>
+                        {% with c=upload.content %}
+                        <td>
+                            <div class="upl-namecell">
+                                <a href="{% url 'uploads_view' upload.id %}" class="upl-thumb-sm {% if not c.thumb %}is-empty{% endif %}" title="View upload">
+                                    {% if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}
+                                    <i class="{{ c.icon }}"></i>
+                                </a>
+                                <div class="upl-namecell-txt">
+                                    <a href="{% url 'uploads_view' upload.id %}" class="upl-name">{{ upload.upload_name }}</a>
+                                    {% if upload.description %}<span class="upl-sub" title="{{ upload.description }}">{{ upload.description|truncatechars:60 }}</span>{% endif %}
                                 </div>
                             </div>
-                        </div>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-
-        </table>
+                        </td>
+                        <td>
+                            {% if upload.subject %}
+                                <span class="upl-subj">{{ upload.subject.subject_name }}</span>
+                                {% if upload.subject.branches %}<span class="upl-sub"><i class="fas fa-code-branch"></i> {{ upload.subject.branches.branch_name }}</span>{% endif %}
+                            {% else %}<span class="upl-muted">—</span>{% endif %}
+                        </td>
+                        <td data-order="{{ c.kind }}">
+                            <span class="upl-pill pill-{{ c.kind }}"><i class="{{ c.icon }}"></i> {{ c.label }}</span>
+                            {% if c.ext %}<span class="upl-fmt">{{ c.ext|upper }}</span>{% endif %}
+                        </td>
+                        <td class="upl-linked">
+                            {% if c.source %}
+                                <span class="upl-src-lbl">{{ c.source_label }}</span>
+                                {% if c.kind == 'youtube' %}<a href="{{ c.url }}" target="_blank" rel="noopener"><i class="fab fa-youtube"></i> Watch on YouTube</a>
+                                {% elif c.title %}<span title="{{ c.title }}"><i class="fas fa-film"></i> {{ c.title|truncatechars:28 }}</span>
+                                {% elif c.file_name %}<a href="{{ c.url }}" target="_blank" rel="noopener" title="{{ c.file_name }}"><i class="fas fa-cloud"></i> {{ c.file_name|truncatechars:28 }}</a>{% endif %}
+                            {% else %}<span class="upl-muted">No content attached</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if upload.status %}<span class="upl-status on">Active</span>{% else %}<span class="upl-status off">Inactive</span>{% endif %}
+                        </td>
+                        <td data-order="{{ upload.created_at|date:'U' }}" class="upl-date">{{ upload.created_at|date:"d M Y" }}<span class="upl-sub">{{ upload.created_at|date:"H:i" }}{% if upload.created_by %} · by {{ upload.created_by.name }}{% endif %}</span></td>
+                        <td>
+                            <div class="btn-group" role="group">
+                                <a href="{% url 'uploads_view' upload.id %}" class="btn btn-info btn-sm" title="View details"><i class="fas fa-eye"></i></a>
+                                <div class="btn-group" role="group">
+                                    <button id="btnGroupDrop{{ upload.id }}" type="button" class="btn btn-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Actions</button>
+                                    <div class="dropdown-menu dropdown-menu-end" aria-labelledby="btnGroupDrop{{ upload.id }}">
+                                        <a class="dropdown-item" href="{% url 'uploads_edit' upload.id %}"><i class="fas fa-edit text-primary"></i> Edit</a>
+                                        {% if c.url %}<a class="dropdown-item" href="{{ c.url }}" target="_blank" rel="noopener"><i class="fas fa-external-link-alt text-secondary"></i> Open file</a>{% endif %}
+                                        <div class="dropdown-divider"></div>
+                                        <a class="dropdown-item text-danger" href="{% url 'uploads_delete' upload.id %}" onclick="return confirm('Delete this upload?')"><i class="fas fa-trash"></i> Delete</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endwith %}
+                    {% endfor %}
+                </tbody>
+            </table>
         </form>
     </div>
 </div>
 
+<style>
+    .upl-list .upl-name { font-weight:600; font-size:14px; color:#1B2845; text-decoration:none; display:block; }
+    .upl-list .upl-name:hover { color:#0d9488; text-decoration:underline; }
+    .upl-list .upl-sub { display:block; font-size:12px; color:#64748b; margin-top:2px; }
+    .upl-list .upl-num { color:#64748b; font-variant-numeric:tabular-nums; }
+    .upl-list .upl-subj { font-size:13px; font-weight:600; color:#334155; display:block; }
+    .upl-list .upl-sub i { font-size:10px; color:#94a3b8; margin-right:2px; }
+    .upl-list .upl-pill { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:3px 10px; font-size:11.5px; font-weight:700; white-space:nowrap; line-height:1.4; }
+    .upl-list .upl-pill i { font-size:11px; }
+    .upl-list .pill-video   { background:#e8ecf6; color:#1B2845; }
+    .upl-list .pill-youtube { background:#fee2e2; color:#b91c1c; }
+    .upl-list .pill-pdf     { background:#fef2f2; color:#dc2626; }
+    .upl-list .pill-office  { background:#eff6ff; color:#1d4ed8; }
+    .upl-list .pill-audio   { background:#f5f3ff; color:#6d28d9; }
+    .upl-list .pill-image   { background:#e0f7f7; color:#0f766e; }
+    .upl-list .pill-text, .upl-list .pill-file { background:#fff4e5; color:#b45309; }
+    .upl-list .pill-none    { background:#f1f5f9; color:#64748b; }
+    .upl-list .upl-namecell { display:flex; align-items:center; gap:12px; min-width:220px; }
+    .upl-list .upl-namecell-txt { min-width:0; }
+    .upl-list .upl-thumb-sm { flex:none; width:64px; height:40px; border-radius:6px; overflow:hidden; background:#1e293b; position:relative; display:flex; align-items:center; justify-content:center; text-decoration:none; }
+    .upl-list .upl-thumb-sm img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    .upl-list .upl-thumb-sm i { position:relative; color:#fff; font-size:13px; width:22px; height:22px; border-radius:50%; background:rgba(15,23,42,.65); display:flex; align-items:center; justify-content:center; }
+    .upl-list .upl-thumb-sm.is-empty { background:#f1f5f9; }
+    .upl-list .upl-thumb-sm.is-empty i { background:none; color:#94a3b8; font-size:16px; }
+    .upl-list .upl-src-lbl { display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:#94a3b8; margin-bottom:2px; }
+    .upl-list .upl-fmt { display:block; margin-top:4px; font-size:11px; font-weight:600; letter-spacing:.04em; color:#94a3b8; }
+    .upl-list .upl-linked { font-size:13px; color:#334155; }
+    .upl-list .upl-linked i { color:#94a3b8; width:14px; text-align:center; margin-right:2px; }
+    .upl-list .upl-linked a { color:#0d9488; text-decoration:none; }
+    .upl-list .upl-linked a:hover { text-decoration:underline; }
+    .upl-list .upl-muted { color:#cbd5e1; }
+    .upl-list .upl-date { white-space:nowrap; font-size:13px; }
+    .upl-list .upl-status { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:3px 10px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+    .upl-list .upl-status::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .upl-list .upl-status.on  { background:#d1fae5; color:#047857; }
+    .upl-list .upl-status.off { background:#fee2e2; color:#b91c1c; }
+    .upl-list #uploadsTable input[type=checkbox] { width:16px; height:16px; accent-color:#0d9488; cursor:pointer; vertical-align:middle; }
+</style>
+
 <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
-
 <script>
-    $(document).ready(function () {
-        $('#uploadsTable').DataTable({
-            pageLength: 12,
-            lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
-            order: [],  // newest first, as sent by the view
-            language: {
-                search: "Search:",
-                lengthMenu: "Show _MENU_ uploads",
-                info: "Showing _START_ to _END_ of _TOTAL_ uploads",
-                infoEmpty: "Showing 0 to 0 of 0 uploads",
-                infoFiltered: "(filtered from _MAX_ total uploads)",
-                zeroRecords: "No matching uploads found",
-                emptyTable: "No uploads available"
-            },
-            columnDefs: [
-                { searchable: false, targets: [1] },  // S.No
-                { orderable: false, targets: [0, 1, 8] },
-                { width: '50px', targets: 0 },   // S.No
-                { width: '200px', targets: 1 },  // Upload Name
-                { width: '100px', targets: 2 },  // Code
-                { width: '100px', targets: 3 },  // Type
-                { width: '150px', targets: 4 },  // Linked
-                { width: '80px', targets: 5 },  // Status
-                { width: '120px', targets: 6 },  // Created At
-                { width: '120px', targets: 7 }   // Actions
-            ]
+$(function () {
+    const dt = $('#uploadsTable').DataTable({
+        pageLength: 12,
+        lengthMenu: [[12, 24, 48, 96], [12, 24, 48, 96]],
+        order: [],  // newest first, as sent by the view
+        autoWidth: false,
+        language: {
+            search: "", searchPlaceholder: "Search uploads…",
+            lengthMenu: "Show _MENU_",
+            info: "Showing _START_–_END_ of _TOTAL_ uploads",
+            infoEmpty: "No uploads",
+            infoFiltered: "(filtered from _MAX_)",
+            zeroRecords: "No matching uploads found",
+            emptyTable: "No uploads yet. Click “Add Upload” to create one."
+        },
+        columnDefs: [
+            { targets: [0, 1, 8], orderable: false },
+            { targets: [0, 1, 6, 8], searchable: false },
+            { targets: 0, width: '36px' },
+            { targets: 1, width: '50px' },
+            { targets: 8, width: '140px' }
+        ]
+    });
+
+    const pageBoxes = () => $('input.bulk-checkbox', dt.rows({ page: 'current' }).nodes());
+    function refresh() {
+        const boxes = pageBoxes(), checked = boxes.filter(':checked').length, all = $('#selectAll')[0];
+        all.checked = boxes.length > 0 && checked === boxes.length;
+        all.indeterminate = checked > 0 && checked < boxes.length;
+        $('#bulkDeleteBtn').prop('disabled', dt.$('.bulk-checkbox:checked').length === 0);
+    }
+    $('#selectAll').on('click', function () { pageBoxes().prop('checked', this.checked); refresh(); });
+    $('#uploadsTable tbody').on('change', '.bulk-checkbox', refresh);
+    dt.on('draw.dt', refresh);
+
+    // include checked rows from other pages in the bulk delete
+    $('#bulkDeleteForm').on('submit', function () {
+        const form = this;
+        dt.$('.bulk-checkbox:checked').each(function () {
+            if (!$.contains(document, this)) $('<input type="hidden">').attr('name', this.name).val(this.value).appendTo(form);
         });
     });
-</script>
-
-
-<script>
-    $(document).ready(function() {
-        setTimeout(function() {
-            var dt_table = $('#uploadsTable').DataTable();
-            
-            $('#selectAll').on('click', function() {
-                var rows = dt_table.rows({ 'page': 'current' }).nodes();
-                $('input[type="checkbox"].bulk-checkbox', rows).prop('checked', this.checked);
-                updateBulkDeleteButton();
-            });
-
-            $('#uploadsTable tbody').on('change', 'input[type="checkbox"].bulk-checkbox', function() {
-                updateSelectAllCheckbox();
-                updateBulkDeleteButton();
-            });
-            
-            function updateSelectAllCheckbox() {
-                var currentRows = dt_table.rows({ 'page': 'current' }).nodes();
-                var checkboxes = $('input[type="checkbox"].bulk-checkbox', currentRows);
-                var el = $('#selectAll').get(0);
-                if (el) {
-                    if (checkboxes.length === 0) {
-                        el.checked = false;
-                        el.indeterminate = false;
-                    } else if (checkboxes.filter(':checked').length === checkboxes.length) {
-                        el.checked = true;
-                        el.indeterminate = false;
-                    } else if (checkboxes.filter(':checked').length > 0) {
-                        el.checked = false;
-                        el.indeterminate = true;
-                    } else {
-                        el.checked = false;
-                        el.indeterminate = false;
-                    }
-                }
-            }
-
-            function updateBulkDeleteButton() {
-                var anyChecked = dt_table.$('.bulk-checkbox:checked').length > 0;
-                $('#bulkDeleteBtn').prop('disabled', !anyChecked);
-            }
-
-            $('#bulkDeleteForm').on('submit', function(e) {
-                var form = this;
-                dt_table.$('.bulk-checkbox:checked').each(function(){
-                    if(!$.contains(document, this)){
-                        $(form).append(
-                            $('<input>').attr('type', 'hidden').attr('name', this.name).val(this.value)
-                        );
-                    }
-                });
-            });
-
-            dt_table.on('draw.dt', function() {
-                updateSelectAllCheckbox();
-                updateBulkDeleteButton();
-            });
-        }, 500);
-    });
+});
 </script>
 
 {% endblock %}

@@ -4,6 +4,7 @@
     .ipl-plans { grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); }
     .ipl-mode, .ipl-plans label { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 2px solid #e2e8f0; border-radius: 12px; cursor: pointer; margin: 0; }
     .ipl-plans label { flex-wrap: wrap; gap: 2px 8px; align-items: center; font-size: .9rem; }
+    .ipl-plans label.off { opacity: .45; cursor: not-allowed; }
     .ipl-plans em { flex-basis: 100%; font-style: normal; font-weight: 800; color: #0f172a; }
     .ipl-mode:has(:checked), .ipl-plans label:has(:checked) { border-color: #4f46e5; background: #eef2ff; }
     .ipl-mode input, .ipl-plans input, .ipl-opt input[type=radio] { accent-color: #4f46e5; width: 16px; height: 16px; margin-top: 3px; flex: none; }

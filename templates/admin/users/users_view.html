@@ -3,144 +3,312 @@
 {% block content %}
 
 <style>
-.user-card {
-    max-width: 900px;
-    margin: 0 auto;
+.uv-wrap { max-width: 1100px; margin: 0 auto; }
+
+/* Profile hero */
+.uv-hero {
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+    padding: 24px;
 }
-.info-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 18px;
+.uv-photo {
+    width: 72px; height: 72px; border-radius: 50%; flex-shrink: 0;
+    background: #ccfbf1; color: #0f766e;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; font-weight: 700; overflow: hidden;
+    border: 3px solid #fff; box-shadow: 0 0 0 1px var(--line);
 }
-.info-box dt {
-    color: #6b7280;
-    margin-bottom: 4px;
-    font-size: 13px;
+.uv-photo { position: relative; }
+.uv-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #fff; }
+.uv-hero-main { flex: 1; min-width: 220px; }
+.uv-hero-main h2 { margin: 0 0 2px; font-size: 1.35rem; font-weight: 700; color: var(--ink); }
+.uv-hero-sub { color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.uv-hero-sub i { width: 14px; margin-right: 4px; }
+.uv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.uv-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; line-height: 1.6;
+    background: #f1f5f9; color: #475569;
 }
-.info-box dd {
-    font-size: 15px;
-    margin: 0;
-    font-weight: 600;
-    color: var(--text-dark);
+.uv-chip.ok { background: #dcfce7; color: #166534; }
+.uv-chip.warn { background: #fef9c3; color: #854d0e; }
+.uv-chip.bad { background: #fee2e2; color: #991b1b; }
+.uv-chip.role { background: #e0e7ff; color: #3730a3; }
+.uv-hero-id { text-align: right; color: var(--muted); font-size: 13px; }
+.uv-hero-id strong { display: block; color: var(--ink); font-size: 1.1rem; }
+
+/* Layout */
+.uv-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; align-items: start; }
+.uv-grid > div { display: flex; flex-direction: column; gap: 20px; }
+.uv-grid .adm-card { margin: 0; }
+
+/* Key/value list */
+.uv-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin: 0; }
+.uv-kv > div { padding: 12px 0; border-bottom: 1px solid #f1f5f9; min-width: 0; }
+.uv-kv dt { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 3px; }
+.uv-kv dd { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.uv-kv dd .muted { color: var(--muted); font-weight: 500; }
+
+/* Linked record rows */
+.uv-link {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px; border: 1px solid var(--line); border-radius: 10px;
+    text-decoration: none; color: inherit; transition: .15s;
 }
-@media(max-width:700px){
-    .info-grid { grid-template-columns: 1fr; }
+.uv-link + .uv-link { margin-top: 10px; }
+.uv-link:hover { border-color: #0d9488; background: #f0fdfa; color: inherit; }
+.uv-link .uv-photo { width: 46px; height: 46px; font-size: 17px; border-width: 2px; }
+.uv-link-main { flex: 1; min-width: 0; }
+.uv-link-main .t { font-weight: 700; color: var(--ink); }
+.uv-link-main .s { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uv-link-go { color: #0d9488; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.uv-empty { color: var(--muted); font-size: 14px; display: flex; gap: 10px; align-items: center; }
+.uv-empty i { color: #cbd5e1; font-size: 20px; }
+
+@media (max-width: 900px) {
+    .uv-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+    .uv-kv { grid-template-columns: 1fr; }
+    .uv-hero-id { text-align: left; }
 }
 </style>
 
-<div class="gallery-container user-card">
+<div class="gallery-container uv-wrap">
     <nav aria-label="Breadcrumb">
         <ol class="adm-crumbs">
             <li><a href="{% url 'admin_index' %}"><i class="fas fa-home"></i> Dashboard</a></li>
             <li class="sep"><i class="fas fa-chevron-right"></i></li>
             <li><a href="{% url 'users_list' %}">Users</a></li>
             <li class="sep"><i class="fas fa-chevron-right"></i></li>
-            <li class="current" aria-current="page">User Details</li>
+            <li class="current" aria-current="page">{{ user.name|default:"User Details" }}</li>
         </ol>
     </nav>
 
     <div class="adm-head">
-        <div class="adm-avatar"><i class="fas fa-users"></i></div>
+        <div class="adm-avatar"><i class="fas fa-user"></i></div>
         <div class="adm-head-txt">
-            <h1>User Details</h1>
-            <div class="meta">{{ user.name }}</div>
+            <h1>User Account</h1>
+            <div class="meta">Login account details and the records linked to it</div>
         </div>
         <div class="actions">
             <a href="{% url 'users_list' %}" class="btn btn-outline-secondary">
                 <i class="fas fa-arrow-left"></i> Back
             </a>
+            {% if primary_student %}
+            <a href="{% url 'student_detail' primary_student.id %}" class="btn btn-success">
+                <i class="fas fa-user-graduate"></i> Student Profile
+            </a>
+            {% endif %}
             {% if request.user|has_permission:'manage-users' %}
             <a href="{% url 'users_edit' user.id %}" class="btn btn-primary">
                 <i class="fas fa-edit"></i> Edit
             </a>
             <a href="{% url 'users_delete' user.id %}" class="btn btn-danger"
-               onclick="return confirm('Are you sure you want to delete this user?')">
+               onclick="return confirm('Delete the user account {{ user.name|escapejs }}? They will no longer be able to log in.')">
                 <i class="fas fa-trash"></i> Delete
             </a>
             {% endif %}
         </div>
     </div>
 
+    <!-- Profile summary -->
     <div class="adm-card">
-        <div class="adm-card-h"><h2><i class="fas fa-info-circle"></i> Overview</h2></div>
-        <div class="adm-card-b">
-        
-        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:20px;">
-            <div>
-                <h3 style="margin:0;">{{ user.name }}</h3>
-                <div style="color:#6b7280; font-size:14px;">{{ user.email }}</div>
-                <div style="color:#6b7280; font-size:14px;">Username: {{ user.username }}</div>
-
-                {% if user.is_active %}
-                    <span class="status-badge status-active" style="margin-top:8px;">Active</span>
-                {% else %}
-                    <span class="status-badge status-inactive" style="margin-top:8px;">Inactive</span>
+        <div class="uv-hero">
+            <div class="uv-photo">
+                {% if primary_student and primary_student.photo %}
+                    <img src="{{ primary_student.get_photo_url }}" alt="" onerror="this.remove()">
                 {% endif %}
+                {{ user.name|default:user.username|slice:":1"|upper }}
             </div>
-
-            <div style="text-align:right;">
-                <div style="font-size:13px; color:#6b7280;">User ID</div>
-                <div style="font-weight:700;">#{{ user.id }}</div>
-                <div style="font-size:13px; margin-top:6px; color:#6b7280;">
-                    Last Login:
+            <div class="uv-hero-main">
+                <h2>{{ user.name|default:user.username }}</h2>
+                <div class="uv-hero-sub">
+                    <span><i class="fas fa-envelope"></i>{{ user.email }}</span>
+                    <span><i class="fas fa-at"></i>{{ user.username }}</span>
                 </div>
-                <div>
-                    {% if user.last_login %}
-                        {{ user.last_login|date:"M d, Y H:i" }}
-                    {% else %}
-                        Never
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-
-        <hr style="margin:20px 0; border-color:#eef2f7;">
-
-        <div class="info-grid">
-
-            <div class="info-box">
-                <dt>Course Completed Email</dt>
-                <dd>{{ user.course_completed_email|default:"-" }}</dd>
-
-                <dt style="margin-top:10px;">Email Verified At</dt>
-                <dd>
-                    {% if user.email_verified_at %}
-                        {{ user.email_verified_at|date:"M d, Y H:i" }}
-                    {% else %}
-                        Not verified
-                    {% endif %}
-                </dd>
-
-                <dt style="margin-top:10px;">Locked Exam</dt>
-                <dd>{{ user.locked_exam|default:"0" }}</dd>
-
-                <dt style="margin-top:10px;">Banned At</dt>
-                <dd>
+                <div class="uv-chips">
                     {% if user.banned_at %}
-                        {{ user.banned_at|date:"M d, Y H:i" }}
+                        <span class="uv-chip bad"><i class="fas fa-ban"></i> Banned</span>
+                    {% elif user.is_active %}
+                        <span class="uv-chip ok"><i class="fas fa-circle-check"></i> Active</span>
                     {% else %}
-                        Not banned
+                        <span class="uv-chip bad"><i class="fas fa-circle-xmark"></i> Inactive</span>
                     {% endif %}
-                </dd>
+                    {% if user.email_verified_at %}
+                        <span class="uv-chip ok"><i class="fas fa-envelope-circle-check"></i> Email verified</span>
+                    {% else %}
+                        <span class="uv-chip warn"><i class="fas fa-envelope"></i> Email not verified</span>
+                    {% endif %}
+                    {% for role in roles %}
+                        <span class="uv-chip role"><i class="fas fa-user-tag"></i> {{ role }}</span>
+                    {% endfor %}
+                    {% if user.is_superuser %}
+                        <span class="uv-chip role"><i class="fas fa-crown"></i> Superuser</span>
+                    {% endif %}
+                </div>
             </div>
-
-            <div class="info-box">
-                <dt>Church Admin</dt>
-                <dd>{{ user.church_admin|default:"-" }}</dd>
-
-                <dt style="margin-top:10px;">Account Created</dt>
-                <dd>{{ user.created_at|date:"M d, Y H:i" }}</dd>
-
-                <dt style="margin-top:10px;">Updated At</dt>
-                <dd>{{ user.updated_at|date:"M d, Y H:i" }}</dd>
-
-                <dt style="margin-top:10px;">Expires On</dt>
-                <dd>{{ user.expired_at|default:"-" }}</dd>
+            <div class="uv-hero-id">
+                User ID
+                <strong>#{{ user.id }}</strong>
             </div>
+        </div>
+    </div>
 
+    <div class="uv-grid" style="margin-top:20px;">
+        <div>
+            <!-- Account details -->
+            <div class="adm-card">
+                <div class="adm-card-h"><h2><i class="fas fa-id-card"></i> Account Details</h2></div>
+                <div class="adm-card-b">
+                    <dl class="uv-kv">
+                        <div>
+                            <dt>Full Name</dt>
+                            <dd>{{ user.name|default:"-" }}</dd>
+                        </div>
+                        <div>
+                            <dt>Username</dt>
+                            <dd>{{ user.username|default:"-" }}</dd>
+                        </div>
+                        <div>
+                            <dt>Login Email</dt>
+                            <dd>{{ user.email|default:"-" }}</dd>
+                        </div>
+                        <div>
+                            <dt>Course Completed Email</dt>
+                            <dd>{{ user.course_completed_email|default:"-" }}</dd>
+                        </div>
+                        <div>
+                            <dt>Email Verified</dt>
+                            <dd>
+                                {% if user.email_verified_at %}{{ user.email_verified_at|date:"M d, Y H:i" }}
+                                {% else %}<span class="muted">Not verified</span>{% endif %}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Last Login</dt>
+                            <dd>
+                                {% if user.last_login %}{{ user.last_login|date:"M d, Y H:i" }}
+                                <span class="muted">({{ user.last_login|timesince }} ago)</span>
+                                {% else %}<span class="muted">Never</span>{% endif %}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Account Created</dt>
+                            <dd>{{ user.created_at|date:"M d, Y H:i"|default:"-" }}</dd>
+                        </div>
+                        <div>
+                            <dt>Last Updated</dt>
+                            <dd>{{ user.updated_at|date:"M d, Y H:i"|default:"-" }}</dd>
+                        </div>
+                        <div>
+                            <dt>Access Expires</dt>
+                            <dd>
+                                {% if user.expired_at %}{{ user.expired_at|date:"M d, Y" }}
+                                {% else %}<span class="muted">No expiry</span>{% endif %}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Locked Exam</dt>
+                            <dd>{{ user.locked_exam|default:"0" }}</dd>
+                        </div>
+                        <div>
+                            <dt>Banned</dt>
+                            <dd>
+                                {% if user.banned_at %}{{ user.banned_at|date:"M d, Y H:i" }}
+                                {% else %}<span class="muted">No</span>{% endif %}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Course Completed</dt>
+                            <dd>{% if user.completed %}Yes{% else %}<span class="muted">No</span>{% endif %}</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
         </div>
 
-    </div>
+        <div>
+            <!-- Linked student profile -->
+            <div class="adm-card">
+                <div class="adm-card-h"><h2><i class="fas fa-user-graduate"></i> Student Profile</h2></div>
+                <div class="adm-card-b">
+                    {% for s in linked_students %}
+                    <a class="uv-link" href="{% url 'student_detail' s.id %}" title="Open student profile">
+                        <div class="uv-photo">
+                            {% if s.photo %}<img src="{{ s.get_photo_url }}" alt="" onerror="this.remove()">{% endif %}
+                            {{ s.first_name|slice:":1"|upper }}
+                        </div>
+                        <div class="uv-link-main">
+                            <div class="t">{{ s.first_name }} {{ s.last_name|default:"" }}</div>
+                            <div class="s">
+                                {% if s.student_id %}{{ s.student_id }} · {% endif %}{{ s.course_applied|default:"No course" }}
+                            </div>
+                            <div class="uv-chips" style="margin-top:6px;">
+                                {% if s.active %}<span class="uv-chip ok">Active</span>{% else %}<span class="uv-chip">Inactive</span>{% endif %}
+                                {% if s.status %}<span class="uv-chip ok">Approved</span>{% else %}<span class="uv-chip warn">Not approved</span>{% endif %}
+                            </div>
+                        </div>
+                        <span class="uv-link-go">View <i class="fas fa-arrow-right"></i></span>
+                    </a>
+                    {% empty %}
+                    <div class="uv-empty">
+                        <i class="fas fa-user-slash"></i>
+                        <span>This account isn't linked to a student profile.</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            {% if linked_staff %}
+            <!-- Linked staff profile -->
+            <div class="adm-card">
+                <div class="adm-card-h"><h2><i class="fas fa-chalkboard-teacher"></i> Staff Profile</h2></div>
+                <div class="adm-card-b">
+                    <a class="uv-link" href="{% url 'staffs_view' linked_staff.id %}" title="Open staff profile">
+                        <div class="uv-photo">{{ linked_staff.staff_name|slice:":1"|upper }}</div>
+                        <div class="uv-link-main">
+                            <div class="t">{{ linked_staff.staff_name }}</div>
+                            <div class="s">{{ linked_staff.title|default:"" }}{% if linked_staff.staff_id %} · {{ linked_staff.staff_id }}{% endif %}</div>
+                        </div>
+                        <span class="uv-link-go">View <i class="fas fa-arrow-right"></i></span>
+                    </a>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Church -->
+            <div class="adm-card">
+                <div class="adm-card-h"><h2><i class="fas fa-church"></i> Church</h2></div>
+                <div class="adm-card-b">
+                    {% for church in managed_churches %}
+                    <a class="uv-link" href="{% url 'church_codes_usage_view' church.id %}" title="Open church admin">
+                        <div class="uv-photo"><i class="fas fa-user-shield"></i></div>
+                        <div class="uv-link-main">
+                            <div class="t">{{ church.name_of_church|default:"Church" }}</div>
+                            <div class="s">Church admin · Code {{ church.code }}</div>
+                        </div>
+                        <span class="uv-link-go">View <i class="fas fa-arrow-right"></i></span>
+                    </a>
+                    {% endfor %}
+                    {% if user.church_admin and user.church_admin not in managed_churches %}
+                    <a class="uv-link" href="{% url 'church_codes_usage_view' user.church_admin.id %}" title="Open church">
+                        <div class="uv-photo"><i class="fas fa-church"></i></div>
+                        <div class="uv-link-main">
+                            <div class="t">{{ user.church_admin.name_of_church|default:"Church" }}</div>
+                            <div class="s">Member · Code {{ user.church_admin.code }}</div>
+                        </div>
+                        <span class="uv-link-go">View <i class="fas fa-arrow-right"></i></span>
+                    </a>
+                    {% elif not managed_churches %}
+                    <div class="uv-empty">
+                        <i class="fas fa-church"></i>
+                        <span>Not linked to a church.</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
