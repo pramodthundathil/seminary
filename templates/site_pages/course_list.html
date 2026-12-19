@@ -1,5 +1,5 @@
 {% extends "site_pages/index.html" %}
-{% load static %}
+{% load static custom_filters %}
 {% block content %}
 <style>
     /*course section*/
@@ -354,7 +354,7 @@
                 {% if course.media %}
                 <img src="{{ course.media.file_path.url }}" alt="{{ course.course_name }}" class="course-img">
                 {% else %}
-                <img src="{% static 'img/bth.jpg' %}" alt="{{ course.course_name }}" class="course-img">
+                <img src="{{ course|course_default_image }}" alt="{{ course.course_name }}" class="course-img">
                 {% endif %}
             </div>
 

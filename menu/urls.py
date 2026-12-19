@@ -196,7 +196,7 @@ urlpatterns = [
     path('students/exams/mark-paid/<int:id>/', views.mark_student_exam_retest_paid, name='mark_student_exam_retest_paid'),
     # Answer Sheet Viewing and Grading
     path('admin/students/exam-answer-sheet/<int:exam_id>/', views.view_answer_sheet, name='view_answer_sheet'),
-    path('admin/students/update-answer-marks/', views.update_answer_marks, name='update_answer_marks'),
+    path('admin/students/update-answer-marks/<int:exam_id>/', views.update_answer_marks, name='update_answer_marks'),
     # Student Submitted Exams (Admin-facing)
     path('admin/students/student-submitted-exams/', views.student_submitted_exams_list, name='student_submitted_exams_list'),
     path('admin/students/student-submitted-exams/datatable/', views.student_submitted_exams_datatable, name='student_submitted_exams_datatable'),
@@ -210,7 +210,7 @@ urlpatterns = [
     path('admin/students/assignment-answer-sheet/<int:id>/', views.view_assignment_answer_sheet, name='view_assignment_answer_sheet'),
     path('admin/students/student-assignment/edit/<int:id>/', views.student_assignment_edit, name='student_assignment_edit'),
     path('admin/students/student-assignment/delete/<int:id>/', views.student_assignment_delete, name='student_assignment_delete'),
-    path('admin/students/update-assignment-marks/', views.update_assignment_marks, name='update_assignment_marks'),
+    path('admin/students/update-assignment-marks/<int:id>/', views.update_assignment_marks, name='update_assignment_marks'),
     
     # Assign Assignment AJAX
     path('admin/students/assign-assignment/', views.student_assignments_assign, name='student_assignments_assign'),

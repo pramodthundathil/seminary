@@ -80,3 +80,20 @@ class UploadFileTests(TestCase):
         f = UploadForm(data={"aws_url": "https://bucket.s3.amazonaws.com/L&M # 4 NOTES.mp4"})
         f.is_valid()
         self.assertNotIn("aws_url", f.errors)
+
+    def test_create_video_json_returns_what_the_picker_needs(self):
+        """The upload form selects a new video straight from this response (preview + format)."""
+        self.client.force_login(self.admin)
+        url = reverse("video_library_create_json")
+        res = self.client.post(url, {
+            "title": "Lecture", "upload_type": "media",
+            "video_file": SimpleUploadedFile("lecture.mp4", b"x", content_type="video/mp4"),
+        }).json()
+        self.assertTrue(res["success"], res)
+        self.assertEqual(res["video"]["type"], "video")
+        self.assertTrue(res["video"]["url"].endswith(".mp4"))
+
+        link = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        res = self.client.post(url, {"title": "Talk", "upload_type": "youtube", "youtube_url": link}).json()
+        self.assertTrue(res["success"], res)
+        self.assertEqual((res["video"]["type"], res["video"]["url"]), ("youtube", link))

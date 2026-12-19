@@ -1,0 +1,125 @@
+{% comment %} Sticky "Update All Marks" bar + AJAX saving, shared by the exam and assignment answer sheets.
+   Needs: save_url, total_marks. Each mark is an <input class="marks-input" data-answer-id data-answer-type>
+   with a <button class="btn-save-mark"> inside the same .marks-row. {% endcomment %}
+<style>
+    /* a clipped card would stop the bar from sticking to the screen */
+    #adminMain .adm-card:has(.marks-save-bar) { overflow: visible; }
+    .marks-save-bar { position: sticky; bottom: 12px; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 20px; padding: 14px 20px; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; box-shadow: 0 6px 24px rgba(15, 23, 42, .12); }
+    .marks-save-bar .unsaved { color: #b45309; font-size: 13px; margin-left: 10px; }
+    .marks-save-bar button { padding: 10px 24px; background: #4caf50; color: #fff; border: 0; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    .marks-save-bar button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .marks-input.mark-unsaved { border-color: #f59e0b; }
+    .marks-input.mark-error { border-color: #dc2626; }
+    .mark-status { font-size: 13px; font-weight: 600; color: #15803d; }
+    .mark-status.is-error { color: #dc2626; }
+</style>
+
+<div class="marks-save-bar">
+    <div>
+        <strong>Total Marks: <span id="marksTotal">{{ total_marks|default:0 }}</span></strong>
+        <span class="unsaved" id="marksUnsaved" role="status"></span>
+    </div>
+    <button type="button" id="saveAllMarks"><i class="fas fa-save"></i> Update All Marks</button>
+</div>
+
+<script>
+(function () {
+    const inputs = Array.from(document.querySelectorAll('.marks-input:not(:disabled)'));
+    const saveAllBtn = document.getElementById('saveAllMarks');
+    const toast = (icon, title) => Swal.fire({ toast: true, position: 'top-end', icon, title, timer: 3000, showConfirmButton: false });
+    const keyOf = input => `${input.dataset.answerType}:${input.dataset.answerId}`;
+
+    function setStatus(input, text, isError) {
+        const row = input.closest('.marks-row');
+        let status = row.querySelector('.mark-status');
+        if (!status) {
+            status = document.createElement('span');
+            status.className = 'mark-status';
+            row.appendChild(status);
+        }
+        status.textContent = text;
+        status.classList.toggle('is-error', !!isError);
+        input.classList.toggle('mark-error', !!isError);
+    }
+
+    function refreshUnsaved() {
+        let count = 0;
+        inputs.forEach(input => {
+            const changed = input.value !== input.dataset.saved;
+            input.classList.toggle('mark-unsaved', changed);
+            if (changed) count++;
+        });
+        document.getElementById('marksUnsaved').textContent = count ? `${count} unsaved change${count > 1 ? 's' : ''}` : '';
+    }
+
+    function problemWith(input) {
+        // Older marks above the maximum shouldn't block saving the others
+        if (input.value && input.value === input.dataset.saved) return '';
+        if (input.value.trim() === '') return 'Enter a mark';
+        return input.checkValidity() ? '' : input.validationMessage;
+    }
+
+    async function save(targets, button) {
+        let invalid = null;
+        targets.forEach(input => {
+            const problem = problemWith(input);
+            setStatus(input, problem, !!problem);
+            if (problem && !invalid) invalid = input;
+        });
+        if (invalid) {
+            invalid.focus();
+            toast('error', 'Nothing saved. Please correct the highlighted marks.');
+            return;
+        }
+
+        const sent = new Map(targets.map(input => [input, input.value]));
+        const label = button.innerHTML;
+        const buttons = inputs.map(i => i.closest('.marks-row').querySelector('.btn-save-mark')).concat(saveAllBtn);
+        buttons.forEach(b => { b.disabled = true; });
+        button.textContent = 'Saving...';
+        try {
+            const response = await fetch('{{ save_url }}', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+                body: JSON.stringify({
+                    marks: targets.map(i => ({ id: i.dataset.answerId, type: i.dataset.answerType, marks: i.value }))
+                })
+            });
+            // An expired session redirects to an HTML page instead of returning JSON
+            const data = await response.json().catch(() => ({ message: 'Could not save. Please refresh the page and sign in again.' }));
+            if (!data.success) {
+                const errors = data.errors || {};
+                targets.forEach(i => { if (errors[keyOf(i)]) setStatus(i, errors[keyOf(i)], true); });
+                toast('error', data.message || 'Failed to update marks.');
+                return;
+            }
+            targets.forEach(i => {
+                i.dataset.saved = sent.get(i);
+                setStatus(i, i.value === sent.get(i) ? '✓ Saved' : '');
+            });
+            document.getElementById('marksTotal').textContent = data.total;
+            toast('success', data.message);
+        } catch (e) {
+            toast('error', 'Could not reach the server. Marks were not confirmed as saved.');
+        } finally {
+            buttons.forEach(b => { b.disabled = false; });
+            button.innerHTML = label;
+            refreshUnsaved();
+        }
+    }
+
+    inputs.forEach(input => {
+        input.dataset.saved = input.defaultValue;
+        input.addEventListener('input', () => { setStatus(input, ''); refreshUnsaved(); });
+        // A focused number input changes its value on scroll; drop focus so only the page scrolls
+        input.addEventListener('wheel', () => input.blur(), { passive: true });
+        const button = input.closest('.marks-row').querySelector('.btn-save-mark');
+        button.addEventListener('click', () => save([input], button));
+    });
+    saveAllBtn.disabled = !inputs.length;
+    saveAllBtn.addEventListener('click', () => save(inputs, saveAllBtn));
+    // Browsers may restore typed values on refresh; show those as unsaved
+    refreshUnsaved();
+})();
+</script>

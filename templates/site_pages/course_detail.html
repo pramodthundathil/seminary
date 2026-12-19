@@ -1,5 +1,5 @@
 {% extends "site_pages/index.html" %}
-{% load static %}
+{% load static custom_filters %}
 
 {% block title %}
 <title>{{ course.browser_title|default:course.course_name }} - Trinity Theological Seminary</title>
@@ -1100,7 +1100,7 @@
 <div class="starry-bg">
     <div class="course-wrapper">
         <!-- Hero Section -->
-        <section class="course-hero" style="background-image: linear-gradient(135deg, rgba(15, 23, 42, 0.88) 0%, rgba(30, 41, 59, 0.92) 100%), url('{% if course.media %}{{ course.media.file.url }}{% else %}{% static "img/bth.jpg" %}{% endif %}');">
+        <section class="course-hero" style="background-image: linear-gradient(135deg, rgba(15, 23, 42, 0.88) 0%, rgba(30, 41, 59, 0.92) 100%), url('{% if course.media %}{{ course.media.file.url }}{% else %}{{ course|course_default_image }}{% endif %}');">
             <div class="content-container">
                 <div class="hero-content">
                     <nav class="hero-breadcrumb">
@@ -1194,7 +1194,7 @@
                         {% if related.media %}
                         <img src="{{ related.media.file.url }}" class="card-img" alt="{{ related.course_name }}">
                         {% else %}
-                        <img src="{% static 'img/bth.jpg' %}" alt="{{ course.course_name }}" class="card-img">
+                        <img src="{{ related|course_default_image }}" alt="{{ related.course_name }}" class="card-img">
                         {% endif %}
                         <div class="card-body">
                             <div class="card-code">{{ related.course_code }}</div>

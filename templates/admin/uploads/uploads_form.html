@@ -705,8 +705,10 @@
     }
     window.useSelection = function () {
         if (!selected) return;
-        const c = config[mode];
-        $(c.inputId).value = selected.id;
+        const c = config[mode], input = $(c.inputId), id = String(selected.id);
+        // Items created after the page loaded have no <option> yet; without one the value would not stick.
+        if (![...input.options].some(o => o.value === id)) input.add(new Option(selected.title || selected.name || id, id));
+        input.value = id;
         $(c.previewId).innerHTML = previewHTML(mode, selected);
         $(c.clearBtnId).hidden = false;
         if (mode === 'youtube') formatInput.value = 'url';
@@ -723,10 +725,12 @@
     };
 
     // ---------- create new (inside picker) ----------
-    function afterCreate(item) {
-        switchTab('library');
-        loadItems(1);
-        if (item) selectItem(item, null);
+    // Put the new item straight into the form. If the picker was closed or switched
+    // to another library while the upload ran, leave the form alone.
+    function afterCreate(m, item) {
+        if (!item || mode !== m || !$('pickerModal').classList.contains('open')) return;
+        selected = item;
+        useSelection();
     }
     bindDrop($('mediaDrop'), $('mediaUploadInput'), async file => {
         $('mediaDrop').classList.add('is-busy');
@@ -734,7 +738,7 @@
         try {
             const res = await uploadFile(file, 'media', (l, t, label) => modalUI.update(l, t, label));
             modalUI.done('Uploaded');
-            afterCreate(res.media);
+            afterCreate('media', res.media);
         } catch (err) {
             modalUI.fail(err.message);
         } finally {
@@ -755,7 +759,7 @@
         if (!url) return alert('YouTube URL is required.');
         const fd = new FormData(); fd.append('url', url);
         const res = await postForm(config.youtube.createUrl, fd, 'Adding YouTube video…');
-        if (res) { $('newYoutubeUrl').value = ''; afterCreate(res.youtube); }
+        if (res) { $('newYoutubeUrl').value = ''; afterCreate('youtube', res.youtube); }
     };
     window.toggleVideoSource = function (type) {
         $('videoSourceMedia').hidden = type !== 'media';
@@ -779,7 +783,7 @@
             fd.append('youtube_url', url);
         }
         const res = await postForm(config.video.createUrl, fd, title);
-        if (res) { $('newVideoTitle').value = ''; $('newVideoDesc').value = ''; $('newVideoFile').value = ''; afterCreate(res.video); }
+        if (res) { $('newVideoTitle').value = ''; $('newVideoDesc').value = ''; $('newVideoFile').value = ''; $('newVideoYoutubeUrl').value = ''; afterCreate('video', res.video); }
     };
 })();
 </script>

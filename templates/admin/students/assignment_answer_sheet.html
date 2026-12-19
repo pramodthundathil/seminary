@@ -124,24 +124,21 @@
                 </div>
                 {% endif %}
 
-                {% if ans.marks_optained is not None %}
-                <div class="mt-2 text-success">
+                <div class="mt-2 marks-row {% if ans.marks_optained is not None %}text-success{% endif %}">
                     <strong>Marks Obtained:</strong>
                     <input type="number" class="form-control d-inline-block w-auto marks-input"
-                        data-answer-id="{{ ans.id }}" value="{{ ans.marks_optained }}" step="0.1" style="width: 100px;">
-                    <button class="btn btn-sm btn-primary ms-2" onclick="updateMarks({{ ans.id }})">Update</button>
+                        data-answer-id="{{ ans.id }}" data-answer-type="assignment" value="{{ ans.marks_optained|default_if_none:0 }}"
+                        min="0" {% if ans.question %}max="{{ ans.question.mark }}"{% endif %} step="any" style="width: 100px;">
+                    <button type="button" class="btn btn-sm btn-primary ms-2 btn-save-mark">Update Marks</button>
                 </div>
-                {% else %}
-                <div class="mt-2">
-                    <strong>Marks Obtained:</strong>
-                    <input type="number" class="form-control d-inline-block w-auto marks-input"
-                        data-answer-id="{{ ans.id }}" value="0" step="0.1" style="width: 100px;">
-                    <button class="btn btn-sm btn-primary ms-2" onclick="updateMarks({{ ans.id }})">Save</button>
-                </div>
-                {% endif %}
 
             </div>
             {% endfor %}
+
+            {% if answers %}
+            {% url 'update_assignment_marks' student_assignment.id as save_url %}
+            {% include 'admin/students/_marks_save.html' with total_marks=student_assignment.total_marks %}
+            {% endif %}
 
         </div>
     </div>
@@ -150,41 +147,4 @@
 
 <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script>
-    function updateMarks(answerId) {
-        let input = $(`.marks-input[data-answer-id="${answerId}"]`);
-        let marks = input.val();
-
-        if (marks === '') {
-            Swal.fire('Error', 'Please enter marks', 'error');
-            return;
-        }
-
-        $.ajax({
-            url: '{% url "update_assignment_marks" %}',
-            type: 'POST',
-            data: {
-                'answer_id': answerId,
-                'marks': marks,
-                'csrfmiddlewaretoken': '{{ csrf_token }}'
-            },
-            success: function (response) {
-                if (response.success) {
-                    Swal.fire({
-                        title: 'Success',
-                        text: response.message,
-                        icon: 'success',
-                        timer: 1500,
-                        showConfirmButton: false
-                    });
-                } else {
-                    Swal.fire('Error', response.message, 'error');
-                }
-            },
-            error: function () {
-                Swal.fire('Error', 'Something went wrong', 'error');
-            }
-        });
-    }
-</script>
 {% endblock %}

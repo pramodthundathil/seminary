@@ -3812,7 +3812,7 @@ body {
             align-items: center;
             justify-content: center;
             box-shadow: 0 5px 20px rgba(0, 0, 0, 0.12);
-            z-index: 1052 !important;
+            z-index: 10;
             overflow: visible !important;
             position: relative;
         }

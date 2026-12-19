@@ -40,6 +40,7 @@ from home.emails import (
     send_student_approval_email,
 )
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.views.decorators.csrf import csrf_exempt
 
@@ -8668,76 +8669,79 @@ def view_answer_sheet(request, exam_id):
 
 
 
+def _save_marks(request, answers, mark_field, max_mark, whole_only=False):
+    """
+    Validate and save the marks posted from an answer sheet, all or nothing.
+
+    Body: {"marks": [{"id", "type", "marks"}]}. `answers` maps "type:id" to the answers of that sheet.
+    Returns an error JsonResponse, or None once saved.
+    """
+    try:
+        rows = {f"{row['type']}:{row['id']}": row['marks'] for row in json.loads(request.body)['marks']}
+    except (ValueError, KeyError, TypeError):
+        rows = {}
+    if not rows:
+        return JsonResponse({'success': False, 'message': 'No marks to update.'}, status=400)
+
+    errors, changed = {}, []
+    for key, raw in rows.items():
+        answer = answers.get(key)
+        if answer is None:
+            errors[key] = 'Answer not found on this sheet'
+            continue
+        try:
+            mark = Decimal(str(raw))
+        except InvalidOperation:
+            mark = None
+        if mark is None or not mark.is_finite() or mark < 0:
+            errors[key] = 'Enter a valid mark'
+            continue
+        current = getattr(answer, mark_field)
+        if current is not None and Decimal(str(current)) == mark:
+            continue  # unchanged, so older marks above the maximum don't block the rest
+        limit = max_mark(answer)
+        if limit is not None and mark > limit:
+            errors[key] = f'Marks cannot exceed {limit}'
+        elif whole_only and mark != mark.to_integral_value():
+            errors[key] = 'Enter a whole number'
+        else:
+            setattr(answer, mark_field, mark if whole_only else float(mark))
+            changed.append(answer)
+
+    if errors:
+        return JsonResponse({
+            'success': False,
+            'message': 'Nothing saved. Please correct the highlighted marks.',
+            'errors': errors,
+        }, status=400)
+    for answer in changed:
+        answer.updated_at = timezone.now()
+        answer.save()
+    return None
+
+
 @login_required
 @require_POST
-def update_answer_marks(request):
+def update_answer_marks(request, exam_id):
+    """Save one or all marks of a student's exam answer sheet"""
+    student_exam = get_object_or_404(StudentsExams, id=exam_id, deleted_at__isnull=True)
+    answers = {f'objective:{a.id}': a for a in
+               ObjectiveAnswers.objects.filter(assignment=student_exam).select_related('question')}
+    answers.update({f'descriptive:{a.id}': a for a in
+                    DescriptiveAnswers.objects.filter(assignment=student_exam).select_related('question')})
 
-    """Update marks for a student's answer"""
-
-    try:
-
-        answer_id = request.POST.get('answer_id')
-
-        answer_type = request.POST.get('answer_type')  # 'objective' or 'descriptive'
-
-        marks = request.POST.get('marks')
-
-        
-
-        if not answer_id or not answer_type or marks is None:
-
-            return JsonResponse({'success': False, 'message': 'Missing required fields'}, status=400)
-
-        
-
-        marks = float(marks)
-
-        
-
-        if answer_type == 'objective':
-
-            answer = get_object_or_404(ObjectiveAnswers, id=answer_id)
-
-            # Validate marks don't exceed question marks
-
-            if marks > float(answer.question.marks):
-
-                return JsonResponse({
-
-                    'success': False, 
-
-                    'message': f'Marks cannot exceed {answer.question.marks}'
-
-                }, status=400)
-
-            answer.mark = marks
-
-            answer.save()
-
-        elif answer_type == 'descriptive':
-            answer = get_object_or_404(DescriptiveAnswers, id=answer_id)
-            # Validate marks don't exceed question marks
-            if marks > float(answer.question.mark):
-                return JsonResponse({
-                    'success': False, 
-                    'message': f'Marks cannot exceed {answer.question.mark}'
-                }, status=400)
-
-            answer.mark = marks
-            answer.updated_at = timezone.now()
-            answer.save()
-
-        else:
-
-            return JsonResponse({'success': False, 'message': 'Invalid answer type'}, status=400)
-
-        # Signal will handle score calculation
-        
-        return JsonResponse({'success': True, 'message': 'Marks updated successfully'})
-
-    except Exception as e:
-
-        return JsonResponse({'success': False, 'message': str(e)}, status=400)
+    with transaction.atomic():
+        # Exam marks are stored without decimals
+        error = _save_marks(
+            request, answers, 'mark',
+            lambda a: a.question.marks if isinstance(a, ObjectiveAnswers) else a.question.mark,
+            whole_only=True,
+        )
+    if error:
+        return error
+    # The post_save signal on the answers recalculates the exam score
+    student_exam.refresh_from_db()
+    return JsonResponse({'success': True, 'message': 'Marks updated successfully', 'total': student_exam.show_on_score})
 
 
 # Student Submitted Exams Views
@@ -9092,36 +9096,24 @@ def student_assignment_delete(request, id):
     return JsonResponse({'success': False, 'message': 'Invalid request method.'})
 
 @login_required
-def update_assignment_marks(request):
-    """Update marks for specific answer or total marks"""
-    if request.method == 'POST':
-        answer_id = request.POST.get('answer_id')
-        marks = request.POST.get('marks')
-        
-        try:
-            answer = AssignmentAnswers.objects.get(id=answer_id)
-            answer.marks_optained = float(marks)
-            answer.save()
-            
-            # Recalculate total for student assignment
-            student_assignment = StudentsAssignment.objects.filter(
-                student=answer.student, 
-                assignment=answer.assignment
-            ).first()
-            
-            if student_assignment:
-                total = AssignmentAnswers.objects.filter(
-                    assignment=answer.assignment,
-                    student=answer.student
-                ).aggregate(Sum('marks_optained'))['marks_optained__sum'] or 0
-                student_assignment.total_marks = total
-                student_assignment.save()
-                
-            return JsonResponse({'success': True, 'message': 'Marks updated successfully.'})
-        except (AssignmentAnswers.DoesNotExist, ValueError):
-            return JsonResponse({'success': False, 'message': 'Error updating marks.'})
-            
-    return JsonResponse({'success': False, 'message': 'Invalid request.'})
+@require_POST
+def update_assignment_marks(request, id):
+    """Save one or all marks of a student's assignment answer sheet, then its total"""
+    student_assignment = get_object_or_404(StudentsAssignment, id=id, deleted_at__isnull=True)
+    sheet = AssignmentAnswers.objects.filter(
+        assignment=student_assignment.assignment,
+        student=student_assignment.student,
+    )
+    answers = {f'assignment:{a.id}': a for a in sheet.select_related('question')}
+
+    with transaction.atomic():
+        error = _save_marks(request, answers, 'marks_optained', lambda a: a.question.mark if a.question else None)
+        if error:
+            return error
+        total = sheet.aggregate(total=Sum('marks_optained'))['total'] or 0
+        student_assignment.total_marks = total
+        student_assignment.save()
+    return JsonResponse({'success': True, 'message': 'Marks updated successfully', 'total': total})
 
 @login_required
 @require_POST
@@ -9490,7 +9482,9 @@ def video_library_create_json(request):
             'video': {
                 'id': video.id,
                 'title': video.title,
-                'thumb': thumb_url
+                'thumb': thumb_url,
+                'url': video.media.file_path.url if video.media else video.youtube.file_path,
+                'type': 'video' if video.media else 'youtube',
             }
         })
 

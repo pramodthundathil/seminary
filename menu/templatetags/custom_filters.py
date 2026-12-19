@@ -1,5 +1,6 @@
 from django import template
 from django.conf import settings
+from django.templatetags.static import static
 import os
 import re
 from urllib.parse import urlparse, parse_qs
@@ -127,3 +128,18 @@ def humanize_value(val):
         return ''
     text = str(val).replace('_', ' ').replace('-', ' ').strip()
     return text[:1].upper() + text[1:] if text else ''
+
+
+# static/img/course-default-1.jpg ... course-default-<count>.jpg
+COURSE_DEFAULT_IMAGE_COUNT = 8
+
+
+@register.filter(name='course_default_image')
+def course_default_image(course):
+    """
+    Static URL of the fallback image for a course without its own media.
+    Chosen from the course id, so courses get varied images but each one keeps
+    the same image on every page and every visit.
+    """
+    number = (getattr(course, 'pk', None) or 0) % COURSE_DEFAULT_IMAGE_COUNT + 1
+    return static(f'img/course-default-{number}.jpg')

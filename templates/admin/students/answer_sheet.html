@@ -352,12 +352,12 @@
                 {% endif %}
             </ul>
 
-            <div class="marks-section">
+            <div class="marks-section marks-row">
                 <label><strong>Marks Obtained:</strong></label>
                 <input type="number" class="marks-input" value="{{ item.answer.mark|default:0 }}"
-                    max="{{ item.question.marks }}" min="0" step="0.5" data-answer-id="{{ item.answer.id }}"
+                    max="{{ item.question.marks }}" min="0" step="1" data-answer-id="{{ item.answer.id }}"
                     data-answer-type="objective" {% if not item.answer %}disabled{% endif %}>
-                <button class="btn-update-marks" onclick="updateMarks(this, {{ item.answer.id }}, 'objective')" {% if not item.answer %}disabled{% endif %}>
+                <button type="button" class="btn-update-marks btn-save-mark" {% if not item.answer %}disabled{% endif %}>
                     Update Marks
                 </button>
             </div>
@@ -387,17 +387,22 @@
                 </div>
             </div>
 
-            <div class="marks-section">
+            <div class="marks-section marks-row">
                 <label><strong>Marks Obtained:</strong></label>
                 <input type="number" class="marks-input" value="{{ item.answer.mark|default:0 }}"
-                    max="{{ item.question.mark }}" min="0" step="0.5" data-answer-id="{{ item.answer.id }}"
+                    max="{{ item.question.mark }}" min="0" step="1" data-answer-id="{{ item.answer.id }}"
                     data-answer-type="descriptive" {% if not item.answer %}disabled{% endif %}>
-                <button class="btn-update-marks" onclick="updateMarks(this, {{ item.answer.id }}, 'descriptive')" {% if not item.answer %}disabled{% endif %}>
+                <button type="button" class="btn-update-marks btn-save-mark" {% if not item.answer %}disabled{% endif %}>
                     Update Marks
                 </button>
             </div>
         </div>
         {% endfor %}
+        {% endif %}
+
+        {% if objective_questions or descriptive_questions %}
+        {% url 'update_answer_marks' student_exam.id as save_url %}
+        {% include 'admin/students/_marks_save.html' with total_marks=student_exam.show_on_score %}
         {% endif %}
 
         {% if not objective_questions and not descriptive_questions %}
@@ -410,43 +415,4 @@
 </div>
 
 <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
-<script>
-    function updateMarks(button, answerId, answerType) {
-        const input = button.previousElementSibling;
-        const marks = parseFloat(input.value);
-
-        if (isNaN(marks) || marks < 0) {
-            Swal.fire('Error', 'Please enter a valid mark value.', 'error');
-            return;
-        }
-
-        button.disabled = true;
-        button.textContent = 'Updating...';
-
-        $.ajax({
-            url: '{% url "update_answer_marks" %}',
-            type: 'POST',
-            headers: { 'X-CSRFToken': '{{ csrf_token }}' },
-            data: {
-                answer_id: answerId,
-                answer_type: answerType,
-                marks: marks
-            },
-            success: function (response) {
-                if (response.success) {
-                    Swal.fire('Success', 'Marks updated successfully!', 'success');
-                } else {
-                    Swal.fire('Error', response.message || 'Failed to update marks.', 'error');
-                }
-            },
-            error: function () {
-                Swal.fire('Error', 'An error occurred while updating marks.', 'error');
-            },
-            complete: function () {
-                button.disabled = false;
-                button.textContent = 'Update Marks';
-            }
-        });
-    }
-</script>
 {% endblock %}
